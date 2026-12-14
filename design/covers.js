@@ -186,6 +186,7 @@ const GrayCovers = (() => {
   function source(post,options) {
     return describe(post).manual || 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(post,options));
   }
-  return {describe,svg,source,kinds};
+  // Offline renders use the same registration marks as the generated covers.
+  return {describe,svg,source,kinds,frame};
 })();
 if (typeof module !== 'undefined') module.exports = GrayCovers;
