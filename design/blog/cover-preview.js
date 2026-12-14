@@ -1,5 +1,5 @@
-// Gallery and sample metadata are confined to the v0.6 preview. They don't
-// participate in the SVG generator or determine the order of the timeline.
+// The standalone cover study opens every collection. The site loads the
+// gallery on demand and shares each compact image with both timelines.
 function mountCoverGallery(root, entries, featured) {
   const find = selector => root.querySelector(selector);
   const pictures = find('[data-cover-families]');
@@ -10,11 +10,8 @@ function mountCoverGallery(root, entries, featured) {
   const byType = new Map(GrayCovers.kinds.map(k=>[k,[]]));
   const selected = new Map();
   let active = 'terrain';
-  for (const [name,post] of entries) {
-    const {kind,manual} = GrayCovers.describe(post);
-    post.image = GrayCovers.source(post,{compact:true});
-    if (!manual) byType.get(kind).push([name,post]);
-  }
+  let pendingCover;
+  const thumbnail=post=>post.image??=GrayCovers.source(post,{compact:true});
   const frame = root.closest('#ga-reader-stage');
   const load = (img,post,src,compact=false) => {
     // If the author-specified file has disappeared, the article still gets
@@ -36,33 +33,52 @@ function mountCoverGallery(root, entries, featured) {
     hero.alt=GrayCovers.describe(pinned).label;
     for (const plate of root.querySelectorAll('img[data-diagram]')) plate.src=hero.src;
   },{once:true});
-  for (const [kind,group] of byType) {
-    if (!group.length) continue;
-    const [name,post]=group[0];
-    const {label,code} = GrayCovers.describe(post);
-    const button = document.createElement('button');
-    button.type='button';
-    button.className='gc-family cursor-interaction';
-    button.dataset.kind=kind;
-    button.setAttribute('aria-label',label);
-    const image = new Image(960,360);
-    image.alt='';
-    image.src=post.image;
-    const caption = document.createElement('span');
-    const sub = document.createElement('small');
-    sub.textContent=code;
-    caption.append(label,sub,document.createElement('i'));
-    button.append(image,caption);
-    pictures.append(button);
-    selected.set(kind,name);
-    button.addEventListener('click',()=>{
-      choose(kind,selected.get(kind));
-      save();
-      const box = main.getBoundingClientRect();
-      if (box.top < (frame?.getBoundingClientRect().top || 0)) {
-        main.scrollIntoView({block:'start',behavior:root.hasAttribute('data-still')?'instant':'smooth'});
+  function mount(){
+    for(const [name,post] of entries){
+      const {kind,manual}=GrayCovers.describe(post);
+      if(!manual)byType.get(kind).push([name,post]);
+    }
+    for (const [kind,group] of byType) {
+      if (!group.length) continue;
+      const [name,post]=group[0];
+      const {label,code} = GrayCovers.describe(post);
+      const button = document.createElement('button');
+      button.type='button';
+      button.className='gc-family cursor-interaction';
+      button.dataset.kind=kind;
+      button.setAttribute('aria-label',label);
+      const image = new Image(960,360);
+      image.alt='';
+      image.src=thumbnail(post);
+      const caption = document.createElement('span');
+      const sub = document.createElement('small');
+      sub.textContent=code;
+      caption.append(label,sub,document.createElement('i'));
+      button.append(image,caption);
+      pictures.append(button);
+      selected.set(kind,name);
+      button.addEventListener('click',()=>{
+        choose(kind,selected.get(kind));
+        save();
+        const box = main.getBoundingClientRect();
+        if (box.top < (frame?.getBoundingClientRect().top || 0)) {
+          main.scrollIntoView({block:'start',behavior:root.hasAttribute('data-still')?'instant':'smooth'});
+        }
+      });
+    }
+    for(const [kind,group] of byType){
+      if(group.some(([name])=>name===pendingCover)){
+        active=kind;
+        selected.set(kind,pendingCover);
+        break;
       }
-    });
+    }
+    if(!selected.has(active))active=selected.keys().next().value;
+    if(active)choose(active,selected.get(active));
+    else {
+      find('.gc-detail').hidden=true;
+      pictures.textContent='暂无使用自动封面的文章。';
+    }
   }
   function choose(kind,key) {
     const group=byType.get(kind);
@@ -74,7 +90,7 @@ function mountCoverGallery(root, entries, featured) {
     selected.set(active,name);
     for (const b of pictures.children) {
       b.setAttribute('aria-pressed',String(b.dataset.kind===kind));
-      if (b.dataset.kind===kind) b.querySelector('img').src=post.image;
+      if (b.dataset.kind===kind) b.querySelector('img').src=thumbnail(post);
     }
     main.src=GrayCovers.source(post);
     main.alt=post.title+' · '+label;
@@ -134,15 +150,10 @@ function mountCoverGallery(root, entries, featured) {
   function restore(state) {
     const key=state?.privateContent?.cover;
     if (!key) return;
+    pendingCover=key;
     for (const [kind,group] of byType) if (group.some(([name])=>name===key)) choose(kind,key);
-  }
-  if(!selected.has(active))active=selected.keys().next().value;
-  if(active)choose(active,selected.get(active));
-  else {
-    find('.gc-detail').hidden=true;
-    pictures.textContent='暂无使用自动封面的文章。';
   }
   restore(window.openai?.widgetState);
   window.addEventListener('openai:set_globals',event=>restore(event.detail?.globals?.widgetState));
-  return {load,save,restore};
+  return {load,save,restore,mount,thumbnail,selection:()=>selected.get(active)??pendingCover};
 }

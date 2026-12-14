@@ -1,13 +1,8 @@
-// v0.7 standalone preview. All lists share the same articles and reader.
-function mountSite(root,entries,months,renderList,element) {
+// The shell is shared across routes. Build each collection on first use.
+function mountSite(root,entries,renderList,element) {
   const one=s=>root.querySelector(s);
   const all=s=>[...root.querySelectorAll(s)];
   const grid=one('.gs-grid');
-  const branches=[['design','视觉设计','terrain'],['code','前端开发','blueprint'],['notes','写作与排版','signal']];
-  for(const [,post] of entries){
-    const label=post.category;
-    if(!branches.some(([,name])=>name===label))branches.push(['group-'+label,label,GrayCovers.describe(post).kind]);
-  }
   const groups=new Map();
   let active;
   function select(key) {
@@ -18,41 +13,65 @@ function mountSite(root,entries,months,renderList,element) {
     one('[data-category-title]').textContent=label;
     renderList(one('[data-category-list]'),posts);
   }
-  for (const [key,label,style] of branches) {
-    const posts=entries.filter(([,post])=>post.category===label);
-    if(!posts.length)continue;
-    groups.set(key,{label,posts});
-    const button=element('button','','gs-branch');
-    button.type='button';button.dataset.category=key;
-    const art=new Image(960,360);
-    art.src=GrayCovers.source({cover_type:style,cover_id:key},{compact:true});
-    art.alt='';
-    button.append(art,element('strong',label),element('span',`${posts.length} 篇`));
-    button.onclick=()=>select(key);
-    grid.append(button);
+  function categories(savedKey) {
+    const branches=[['design','视觉设计','terrain'],['code','前端开发','blueprint'],['notes','写作与排版','signal']];
+    for(const [,post] of entries){
+      const label=post.category;
+      if(!branches.some(([,name])=>name===label))branches.push(['group-'+label,label,GrayCovers.describe(post).kind]);
+    }
+    for (const [key,label,style] of branches) {
+      const posts=entries.filter(([,post])=>post.category===label);
+      if(!posts.length)continue;
+      groups.set(key,{label,posts});
+      const button=element('button','','gs-branch');
+      button.type='button';button.dataset.category=key;
+      const art=new Image(960,360);
+      art.src=GrayCovers.source({cover_type:style,cover_id:key},{compact:true});
+      art.alt='';
+      button.append(art,element('strong',label),element('span',`${posts.length} 篇`));
+      button.onclick=()=>select(key);
+      grid.append(button);
+    }
+    select(groups.has(savedKey)?savedKey:groups.keys().next().value);
   }
-  select(groups.keys().next().value);
-  for(const tag of all('[data-filter]')) {
-    const matches=entries.filter(([,post])=>post.tags.includes(tag.dataset.filter));
-    tag.append(element('small',String(matches.length).padStart(2,'0')));
+  let counts;
+  function tagCounts(){
+    if(counts)return counts;
+    counts=new Map();
+    for(const [,post] of entries)for(const tag of post.tags)counts.set(tag,(counts.get(tag)||0)+1);
+    return counts;
   }
-  const monthsBar=one('.gs-months');
-  const starts=all('.ga-archive-layout .ga-period');
-  for(const [i,[month,posts]] of [...months].entries()) {
-    const heading=starts[i];
-    heading.tabIndex=-1;
-    const button=element('button',month.slice(5)+' 月');
-    button.append(element('small',String(posts.length).padStart(2,'0')));
-    button.type='button';
-    button.setAttribute('aria-label',month.replace('-',' 年 ')+' 月，'+posts.length+' 篇');
-    button.onclick=()=>{
-      heading.focus({preventScroll:true});
-      heading.scrollIntoView({block:'start',behavior:root.hasAttribute('data-still')?'instant':'smooth'});
-    };
-    monthsBar.append(button);
+  function tags(){
+    const picker=one('.ga-tag-picker');
+    picker.replaceChildren();
+    for(const [label,count] of tagCounts()){
+      const button=element('button',label,'cursor-interaction');
+      button.type='button';button.dataset.filter=label;
+      button.append(element('small',String(count).padStart(2,'0')));
+      picker.append(button);
+    }
   }
-  one('[data-about-art]').src=GrayCovers.source({cover_type:'terrain',cover_id:'gray-archive'},{compact:true});
-  renderList(one('[data-start-list]'),entries.filter(([name])=>['layers','writing','hexo'].includes(name)));
+  function archive(months){
+    const monthsBar=one('.gs-months');
+    const starts=all('.ga-archive-layout .ga-period');
+    for(const [i,[month,posts]] of [...months].entries()) {
+      const heading=starts[i];
+      heading.tabIndex=-1;
+      const button=element('button',month.slice(5)+' 月');
+      button.append(element('small',String(posts.length).padStart(2,'0')));
+      button.type='button';
+      button.setAttribute('aria-label',month.replace('-',' 年 ')+' 月，'+posts.length+' 篇');
+      button.onclick=()=>{
+        heading.focus({preventScroll:true});
+        heading.scrollIntoView({block:'start',behavior:root.hasAttribute('data-still')?'instant':'smooth'});
+      };
+      monthsBar.append(button);
+    }
+  }
+  function about(){
+    one('[data-about-art]').src=GrayCovers.source({cover_type:'terrain',cover_id:'gray-archive'},{compact:true});
+    renderList(one('[data-start-list]'),entries.filter(([name])=>['layers','writing','hexo'].includes(name)));
+  }
   one('[data-find]').onclick=()=>one('[data-open-search]').click();
   const navTitles={home:'首页',categories:'文章分类',archive:'文章归档',tags:'文章标签',about:'关于这个博客',covers:'封面图鉴',missing:'没有找到这一页'};
   root.addEventListener('ga:view',event=>{
@@ -60,14 +79,15 @@ function mountSite(root,entries,months,renderList,element) {
     if(name) document.title=name+' · 灰域档案';
   });
   // Search visible text, not markup. Exclude the duplicate MathML and source strings.
-  const searchable=entries.map(([id,post])=>{
+  let searchable;
+  function indexPost([id,post]){
     const rich=post.markdown==null?one('#ga-entry-'+id)?.content.cloneNode(true):null;
     rich?.querySelectorAll('.katex-mathml,script,style').forEach(node=>node.remove());
     const body=post.markdown ?? rich?.textContent ?? post.body.flat().join(' ');
     const category=post.category;
     const summary=[post.lead,body].join(' ').replace(/\s+/g,' ');
     return {id,post,summary,text:[post.title,...post.tags,category,summary].join(' ').toLocaleLowerCase()};
-  });
+  }
   const results=one('[data-search-results]');
   const input=one('.ga-search-field input');
   const reset=one('[data-reset-search]');
@@ -89,7 +109,9 @@ function mountSite(root,entries,months,renderList,element) {
   }
   function search(query) {
     const words=query.split(/\s+/).filter(Boolean);
-    const matches=words.length ? searchable.filter(row=>words.every(word=>row.text.includes(word))) : searchable.slice(0,5);
+    // With an empty query only the first five excerpts are visible.
+    const matches=words.length ? (searchable??=entries.map(indexPost)).filter(row=>words.every(word=>row.text.includes(word)))
+      : (searchable?.slice(0,5)??entries.slice(0,5).map(indexPost));
     reset.hidden=!words.length;
     one('[data-hits]').textContent=query ? `找到 ${matches.length} 篇文章` : '最近发布';
     renderList(results,matches.map(row=>[row.id,row.post]));
@@ -97,10 +119,10 @@ function mountSite(root,entries,months,renderList,element) {
     if(!matches.length) {
       const empty=element('div','','gs-empty');
       empty.append(element('strong','没有找到匹配的文章'),element('p','试试更短的关键词，或选择一个标签。'));
-      for(const item of all('.ga-tag-picker [data-filter]')) {
-        const button=element('button',item.dataset.filter);
+      for(const label of tagCounts().keys()) {
+        const button=element('button',label);
         button.type='button';
-        button.onclick=()=>{ input.value=item.dataset.filter; search(input.value); input.focus() };
+        button.onclick=()=>{ input.value=label; search(input.value); input.focus() };
         empty.append(button);
       }
       results.replaceChildren(empty);
@@ -130,17 +152,12 @@ function mountSite(root,entries,months,renderList,element) {
       (rows[next]||input).focus();
     }
   });
-  return {select,category:()=>active,search,renderMarkdown:renderLocalArticle};
+  return {categories,tags,archive,about,category:()=>active,search,renderMarkdown:renderLocalArticle};
 }
 
 // Keep the archive chronological. Only the featured slot follows priority.
 function setupBlog(root,entries,featured){
   const one=s=>root.querySelector(s);
-  const labels=new Set(entries.flatMap(([,post])=>post.tags));
-  one('.ga-tag-picker').replaceChildren(...[...labels].map(name=>{
-    const button=document.createElement('button');button.type='button';button.textContent=name;
-    button.className='cursor-interaction';button.dataset.filter=name;return button;
-  }));
   const edit=document.createElement('a');edit.dataset.write='';edit.dataset.editPost='';edit.textContent='编辑本文 ↗';
   one('.ga-reader .ga-kicker').append(edit);
   one('.ga-latest').hidden=entries.length<2;

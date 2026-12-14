@@ -61,6 +61,7 @@
       if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
+    prepare(view);
     if (previous !== view) root.dispatchEvent(new CustomEvent('ga:view', {detail:{previous,view}}));
     if (!initial) {
       const stage = root.closest('#ga-reader-stage');
@@ -134,7 +135,10 @@
       } else if (link.hasAttribute('data-article')) {
         read(link.dataset.article, fromSearch ? searchTrigger : link);
       } else {
-        if (link.dataset.view === 'tags') setTag(link.dataset.tag);
+        if (link.dataset.view === 'tags' && link.dataset.tag) {
+          if (ready.has('tags')) setTag(link.dataset.tag);
+          else activeTag=link.dataset.tag;
+        }
         if (link.dataset.route) setMode(link.dataset.route);
         show(link.dataset.view);
       }
@@ -168,22 +172,24 @@
   const archiveList = root.querySelector('[data-archive-list]');
   const archiveRoute = root.querySelector('[data-archive-route]');
   root.querySelector('[data-count]').textContent = entries.length + ' 篇';
-  const months = new Map();
-  for (const row of entries) {
-    const month = row[1].date.slice(0,7);
-    if (!months.has(month)) months.set(month, []);
-    months.get(month).push(row);
+  function mountArchive(){
+    const months = new Map();
+    for (const row of entries) {
+      const month = row[1].date.slice(0,7);
+      if (!months.has(month)) months.set(month, []);
+      months.get(month).push(row);
+    }
+    for (const [month, records] of months) {
+      const group = element('section','','ga-archive-layout');
+      const dateHeading = element('h2','','ga-period');
+      dateHeading.append(element('span','','ga-diamond'), month.slice(0,4) + ' 年 ' + month.slice(5) + ' 月');
+      const rows = element('div','','ga-archive-list');
+      renderList(rows,records);
+      group.append(dateHeading,rows);
+      archiveList.append(group);
+    }
+    site?.archive(months);
   }
-  for (const [month, records] of months) {
-    const group = element('section','','ga-archive-layout');
-    const dateHeading = element('h2','','ga-period');
-    dateHeading.append(element('span','','ga-diamond'), month.slice(0,4) + ' 年 ' + month.slice(5) + ' 月');
-    const rows = element('div','','ga-archive-list');
-    renderList(rows,records);
-    group.append(dateHeading,rows);
-    archiveList.append(group);
-  }
-  setTag(activeTag);
   const heights = [.86, .04, .64, .33, 1, .46, .08, .8, .55, .12, .72, .22];
   const level = index => heights[index % heights.length];
   function card([name,post], index, records) {
@@ -218,7 +224,7 @@
     const surface = element('div','','ga-card-surface');
     const picture = new Image(960,336);
     picture.alt='';
-    if (galleryView) galleryView.load(picture,post,post.image,true);
+    if (galleryView) galleryView.load(picture,post,galleryView.thumbnail(post),true);
     else picture.src=post.image;
     const content = element('div','','ga-card-content');
     content.append(element('p',post.tag),element('h3',post.title),element('span','','ga-arrow'));
@@ -323,11 +329,39 @@
     new ResizeObserver(measure).observe(viewport);
     measure();
   }
-  mount(root.querySelector('[data-home-window]'),entries.filter(row=>row!==featured));
-  mount(root.querySelector('[data-archive-window]'),entries);
+  const homeRail=root.querySelector('[data-home-window]');
+  const archiveRail=root.querySelector('[data-archive-window]');
+  const saved=workspace && history.state?.bookmark;
+  const ready=new Set();
+  if(integrated)site=mountSite(root,entries,renderList,element);
+  // Prepare before ga:view so focus, cover location and transitions see the
+  // finished panel. Keep the mounted nodes and their listeners on return.
+  function prepare(view){
+    const key=view==='archive' && archiveList.hidden?'timeline':view;
+    if(ready.has(key))return;
+    switch(key){
+      case 'home':
+        mount(homeRail,entries.filter(row=>row!==featured));
+        if(saved?.home)homeRail.scrollLeft=saved.home;
+        break;
+      case 'timeline':
+        mount(archiveRail,entries);
+        if(saved?.rail)archiveRail.scrollLeft=saved.rail;
+        break;
+      case 'archive': mountArchive();break;
+      case 'tags': site?.tags();setTag(activeTag);break;
+      case 'categories': site?.categories(saved?.category);break;
+      case 'covers': galleryView?.mount();break;
+      case 'about': site?.about();break;
+    }
+    ready.add(key);
+  }
+  // Keep the standalone design studies fully populated for comparison.
+  if(!integrated)for(const view of ['home','archive','timeline','tags','covers'])prepare(view);
   function setMode(mode) {
     archiveList.hidden=mode==='timeline';
     archiveRoute.hidden=!archiveList.hidden;
+    if(activePanel==='archive')prepare('archive');
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
   }
   for (const b of root.querySelectorAll('[data-mode]')) b.addEventListener('click',()=>{
@@ -338,18 +372,16 @@
   const restore=state=>{const m=state?.privateContent?.mode;if (m==='timeline'||m==='list') setMode(m);};
   restore(window.openai?.widgetState);
   window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
-  if (root.hasAttribute('data-site')) site=mountSite(root,entries,months,renderList,element);
   // Store reader state only in this history entry. No draft contents or
   // arbitrary return URLs are passed to the independent author page.
-  const homeRail=root.querySelector('[data-home-window]');
-  const archiveRail=root.querySelector('[data-archive-window]');
   if (workspace) root.addEventListener('click',e=>{
     const action=e.target.closest('[data-write]');
     if (!action || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
     const bookmark={panel:activePanel, prior:priorPanel, post:currentPost, sourceTop,
       tag:activeTag, mode:archiveRoute.hidden?'list':'timeline', y:window.scrollY,
-      home:homeRail.scrollLeft, rail:archiveRail.scrollLeft, category:site?.category(),
-      gallery:root.querySelector('[data-cover-open]')?.dataset.article,
+      home:ready.has('home')?homeRail.scrollLeft:saved?.home,
+      rail:ready.has('timeline')?archiveRail.scrollLeft:saved?.rail, category:site?.category()??saved?.category,
+      gallery:galleryView?.selection(),
       fromContents:!!action.closest('#ga-contents'), managing:action.dataset.write==='manage', edit:action.hasAttribute('data-edit-post'),
       folds:[...root.querySelectorAll('.ga-code')].map(node=>node.open),
       search:dialog.open?{query:searchInput.value,top:searchResults.scrollTop}:null};
@@ -363,17 +395,14 @@
   if(integrated)window.addEventListener('pageshow',event=>{
     if(event.persisted && GrayLibrary.load().revision!==library.revision)location.reload();
   });
-  const saved=workspace && history.state?.bookmark;
   if (saved && panels.some(p=>p.dataset.panel===saved.panel)) {
     setMode(saved.mode);
-    setTag(saved.tag);
-    site?.select(saved.category);
+    if(integrated)activeTag=saved.tag;
+    else setTag(saved.tag);
     galleryView?.restore?.({privateContent:{cover:saved.gallery}});
     const missing=saved.panel==='reading'&&!Object.hasOwn(articles,saved.post);
     const from=missing?'archive':saved.panel==='reading'?saved.prior:saved.panel;
     show(from,true);
-    homeRail.scrollLeft=saved.home;
-    archiveRail.scrollLeft=saved.rail;
     let restored;
     if (!missing && saved.panel==='reading') {
       const panel=panels.find(p=>p.dataset.panel===from);
@@ -401,7 +430,7 @@
   } else if (site) {
     const target=location.hash.slice(1)||'home';
     if(target==='timeline') {setMode('timeline');show('archive',true)}
-    else if(target==='search') openSearch();
+    else if(target==='search') {show('home',true);openSearch()}
     else if(target.startsWith('post/') && Object.hasOwn(articles,target.slice(5))) read(target.slice(5),root.querySelector('.ga-primary'),true);
     else if(target.startsWith('ga-') && articles.layers && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);
     else show(target!=='reading' && panels.some(p=>p.dataset.panel===target)?target:'missing',true);

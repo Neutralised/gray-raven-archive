@@ -35,7 +35,7 @@ async function check(browser,width,reduced){
     const styles=await q(selector).evaluateAll((buttons,ink)=>buttons.map(button=>{
       const style=getComputedStyle(button);
       const {x,right,height}=button.getBoundingClientRect();
-      if(x<0||right>innerWidth||height<38)throw Error('Invalid bounds: '+button.textContent);
+      if(x<0||right>innerWidth||height<38)throw Error('Invalid bounds: '+button.textContent+' '+JSON.stringify({x,right,height,innerWidth}));
       return [height,style.backgroundColor,style.backgroundImage,style.boxShadow,style.clipPath,
         style.fontSize,style.fontWeight,style.paddingInline,ink&&style.color];
     }),compareInk);
@@ -96,6 +96,8 @@ async function check(browser,width,reduced){
     assert.equal(await q('#query').inputValue(),'地图');
     await click('.am-row[data-id=map] [data-action=priority]');
     assert.equal((await records('#operation')).length,reduced?0:1);
+    // Sample final geometry, avoiding fractional coordinates during the dialog slide.
+    await q('#operation').evaluate(dialog=>Promise.all(dialog.getAnimations().map(a=>a.finished)));
     await peers('#operation .aw-downloads .aw-btn');
     await click('#cancel');await back();
     assert.equal((await records('.ga-feature')).length,reduced?0:1);
