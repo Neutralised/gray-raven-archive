@@ -1,10 +1,10 @@
     <section id="manager" hidden aria-labelledby="manage-title">
       <div class="am-head">
         <div><small>GRAY ARCHIVE　/　WORKSPACE</small><h1 id="manage-title">文章管理</h1></div>
-        <button class="aw-btn primary" id="create">＋ 新建文章</button>
+        <button class="aw-btn" id="create">＋ 新建文章</button>
       </div>
       <div class="am-toolbar">
-        <div id="filters" role="group" aria-label="文章状态">
+        <div id="filters" class="ga-options" role="group" aria-label="文章状态">
           <button data-filter="all">全部文章 <b></b></button><button data-filter="live">已展示 <b></b></button>
           <button data-filter="draft">草稿 <b></b></button><button data-filter="trash">回收站 <b></b></button>
         </div>
@@ -29,6 +29,6 @@
         <p id="explain"></p>
         <div class="aw-suggest"><input id="value" type="text" autocomplete="off" aria-label="批量设置值"><div class="aw-results" id="value-options" role="listbox" hidden></div></div>
         <div id="validation" role="alert"></div>
-        <div class="aw-downloads"><button id="cancel" class="aw-btn">取消</button><button id="apply" class="aw-btn primary">确认</button></div>
+        <div class="aw-downloads"><button id="cancel" class="aw-btn">取消</button><button id="apply" class="aw-btn">确认</button></div>
       </div>
     </dialog>

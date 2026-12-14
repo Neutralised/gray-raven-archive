@@ -10,16 +10,13 @@ body {margin:0; background:#eaf1f8;}
   & .aw-bar {min-height:70px; gap:24px;}
   & .aw-return {display:inline-flex; align-items:center; gap:7px; white-space:nowrap; border-left:1px solid var(--rule); padding-left:24px; font-weight:700; font-size:15px; color:#175d92;}
   & .aw-return:hover {text-decoration:underline; text-underline-offset:4px;}
-  & .aw-actions {margin-left:auto;}
+  & .aw-actions {margin-left:auto;gap:8px;}
   & .ga-motion-toggle {display:flex; align-items:center; gap:8px; padding:6px 12px; color:#2a5374; background:none; border:none; font-weight:600; font-size:14px;}
-  & .aw-btn {display:inline-flex; white-space:nowrap; align-items:center; justify-content:center; padding:0 16px; min-height:38px; gap:13px; border:1px solid #8caac2; background:#f6fafe; color:var(--ink); font:650 14px/1.2 var(--ga-sans); transition:background .16s;}
-  & .aw-btn:hover {background:#deefff; color:#115e9c;}
-  & .aw-btn.primary {color:#fff; border:none; border-left:4px solid #4faaf1; background:linear-gradient(115deg,#172c3b 74%,#304c60 74%); clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);}
-  & .aw-btn.primary:hover {background:#135885;}
   & .aw-link {font-size:14px; border:none; padding:3px; color:var(--accent); font-weight:650; background:none;}
   & .aw-link:hover {text-decoration:underline; text-underline-offset:4px;}
   & .aw-top {justify-content:space-between; margin-block:24px 18px; flex-wrap:wrap;}
-  & .aw-drafts select {width:min(44vw,300px); height:38px; background:#f7fbff; padding:4px 10px; border:1px solid #91aabf; font-size:14px; font-weight:640;}
+  & .aw-drafts {gap:8px;}
+  & .aw-drafts select {width:min(38vw,300px); height:var(--ga-control-height); background:#f7fbff; padding:4px 10px; border:1px solid #91aabf; font-size:14px; font-weight:640;}
   & .aw-state {color:#27465c; font-size:13px; font-weight:600; gap:9px;}
   & .aw-state i {height:7px; width:7px; rotate:45deg; background:#1463a0;}
   & .aw-state[data-warning] {color:#873313;}
@@ -76,20 +73,17 @@ body {margin:0; background:#eaf1f8;}
   & dialog::backdrop {background:#0e253861; backdrop-filter:blur(3px);}
   & .aw-export {padding:20px; font-size:14px; overflow-wrap:anywhere;}
   & #source {background:#eef5fa; padding:14px; max-height:44svh; white-space:pre-wrap; overflow:auto; font:14px/1.65 var(--ga-mono);}
-  & .aw-downloads {margin-top:20px; justify-content:end; flex-wrap:wrap;}
+  & .aw-downloads {gap:8px; margin-top:20px; justify-content:end; flex-wrap:wrap;}
   @media(max-height:810px) { & .aw-editor {position:relative;top:0;} }
   @media(max-width:860px) {
     & .aw-columns {display:block;}
     & .aw-return {padding-left:12px; font-size:14px;}
     & .aw-editor {position:relative; top:0;}
-    & .aw-tabs {position:sticky; top:0; z-index:2; background:#e9f2fa; display:grid; grid-template-columns:1fr 1fr; margin:10px 0;}
-    & .aw-tabs button {height:42px; border:none; background:transparent; font-weight:650;}
-    & .aw-tabs [aria-pressed=true] {background:#223e53; color:white; border-left:4px solid #4daef2;}
+    & .aw-tabs {position:sticky; top:0; z-index:2; display:grid; grid-template-columns:1fr 1fr; margin:10px 0;}
     &[data-pane=edit] .aw-preview, &[data-pane=preview] .aw-editor {display:none;}
     & .aw-top {margin:16px 0 10px; gap:10px;}
     & .aw-actions {gap:8px;}
     & .aw-bar {gap:8px;}
-    & .aw-btn {font-size:13px; padding:0 11px;}
     & textarea {height:340px;}
   }
   @media(max-width:590px) {
@@ -111,8 +105,7 @@ body {margin:0; background:#eaf1f8;}
     & #rendered .katex {font-size:1.03em;}
   }
   @media(max-width:380px) {
-    & .ga-motion-toggle span, & .primary span {display:none;}
+    & .ga-motion-toggle span {display:none;}
     & .aw-fields>label {grid-column:1/-1;}
-    & .aw-btn {padding:0 9px;}
   }
 }

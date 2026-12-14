@@ -11,16 +11,23 @@ function mountManager(library,editor){
   function button(label,fn,action){
     const btn=make('button',label,'aw-link');btn.type='button';btn.onclick=fn;btn.dataset.action=action;return btn;
   }
-  function show(managing){
+  function show(managing,initial=false){
+    const changed=root.hasAttribute('data-manage')!==managing;
     panel.hidden=!managing;
-    try {history.replaceState({...history.state,managing,article:editor.active()},'')}catch { /* file preview */ }
+    // Both tools share one history entry so that returning to the blog is one step.
+    const url=new URL(location.href);
+    url.hash=managing?'manage':'';
+    try {history.replaceState({...history.state,managing,article:editor.active()},'',url)}catch { /* file preview */ }
     root.toggleAttribute('data-manage',managing);
-    el('manage-toggle').textContent=managing?'返回写作台':'文章管理';
+    el('manage-toggle').textContent=managing?'写作台':'文章管理';
     el('manage-toggle').disabled=managing&&!editor.active();
     document.title=(managing?'文章管理':'写作台')+' · 灰域档案';
     if(managing)render();
-    else editor.status('本地编辑 · 修改后自动保存');
-    window.scrollTo(0,0);
+    else if(!initial)editor.status('本地编辑 · 修改后自动保存');
+    if(changed||initial){
+      if(!initial)window.scrollTo(0,0);
+      root.dispatchEvent(new CustomEvent('ga:workspace',{detail:{managing,initial}}));
+    }
   }
   function matches(row,tab){
     if(tab==='trash')return !!row.deleted;
@@ -138,7 +145,11 @@ function mountManager(library,editor){
   el('apply').onclick=()=>{try{apply()}catch(e){el('validation').textContent=e.name==='QuotaExceededError'?'存储空间已满，操作未保存。':e.message}};
   value.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&!e.defaultPrevented)el('apply').click()});
   el('cancel').onclick=el('cancel-x').onclick=()=>dialog.close();
-  for(const tab of tabs)tab.onclick=()=>{filter=tab.dataset.filter;group.value='';el('query').value='';render()};
+  for(const tab of tabs)tab.onclick=()=>{
+    const direction=tabs.indexOf(tab)-tabs.findIndex(item=>item.dataset.filter===filter);
+    filter=tab.dataset.filter;group.value='';el('query').value='';render();
+    if(direction)root.dispatchEvent(new CustomEvent('ga:filter',{detail:Math.sign(direction)}));
+  };
   selectAll.onchange=()=>{selected=new Set(selectAll.checked?[...list.querySelectorAll('input')].map(c=>c.value):[]);selection()};
   el('unselect').onclick=()=>{selected.clear();selection()};
   el('query').oninput=group.onchange=el('order').onchange=render;

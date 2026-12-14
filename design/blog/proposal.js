@@ -23,7 +23,7 @@
   let currentPost;
   let sourceTop=0;
   let site;
-  const write = root.querySelector('[data-write]');
+  const workspace = root.querySelector('.ga-workspace');
   function dateText(date) { return date.replaceAll('-', '.'); }
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -343,26 +343,27 @@
   // arbitrary return URLs are passed to the independent author page.
   const homeRail=root.querySelector('[data-home-window]');
   const archiveRail=root.querySelector('[data-archive-window]');
-  if (write) root.addEventListener('click',e=>{
+  if (workspace) root.addEventListener('click',e=>{
     const action=e.target.closest('[data-write]');
     if (!action || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
     const bookmark={panel:activePanel, prior:priorPanel, post:currentPost, sourceTop,
       tag:activeTag, mode:archiveRoute.hidden?'list':'timeline', y:window.scrollY,
       home:homeRail.scrollLeft, rail:archiveRail.scrollLeft, category:site?.category(),
       gallery:root.querySelector('[data-cover-open]')?.dataset.article,
-      fromContents:!!action.closest('#ga-contents'),
+      fromContents:!!action.closest('#ga-contents'), managing:action.dataset.write==='manage', edit:action.hasAttribute('data-edit-post'),
       folds:[...root.querySelectorAll('.ga-code')].map(node=>node.open),
-      search:dialog.open?{query:searchInput.value,top:searchResults.scrollTop}:null,
-      motion:root.querySelector('[data-motion]')?.getAttribute('aria-pressed')};
+      search:dialog.open?{query:searchInput.value,top:searchResults.scrollTop}:null};
     try { history.replaceState({...history.state,bookmark},''); } catch { return; }
-    // Modified clicks keep the plain link and open the editor independently.
+    // Preserve both the #manage destination and any ?edit= article ID.
+    const destination=new URL(action.href);
+    destination.searchParams.set('from','blog');
     e.preventDefault();
-    location.assign(action.getAttribute('href')+'#return');
+    location.assign(destination.href);
   });
   if(integrated)window.addEventListener('pageshow',event=>{
     if(event.persisted && GrayLibrary.load().revision!==library.revision)location.reload();
   });
-  const saved=write && history.state?.bookmark;
+  const saved=workspace && history.state?.bookmark;
   if (saved && panels.some(p=>p.dataset.panel===saved.panel)) {
     setMode(saved.mode);
     setTag(saved.tag);
@@ -386,10 +387,13 @@
       openSearch(); searchInput.value=saved.search.query; filterSearch(); searchResults.scrollTop=saved.search.top;
     }
     const finish=()=>{
-      const motion=root.querySelector('[data-motion]');
-      if (motion && saved.motion!==motion.getAttribute('aria-pressed')) motion.click();
-      const note=saved.fromContents && root.querySelector('#ga-contents [data-write]');
-      if (!saved.search) (note && note.getClientRects().length ? note : write).focus({preventScroll:true});
+      if (!saved.search) {
+        const selector=saved.managing?'[data-write="manage"]':'[data-write=""]';
+        const note=saved.fromContents && root.querySelector('#ga-contents '+selector);
+        const edit=saved.edit && root.querySelector('[data-edit-post]');
+        const target=note||edit;
+        (target && target.getClientRects().length ? target : workspace.querySelector(selector)).focus({preventScroll:true});
+      }
       window.scrollTo(0,saved.y);
     };
     window.addEventListener('pageshow',e=>{ if(!e.persisted) Promise.resolve(restored).then(()=>requestAnimationFrame(finish)) },{once:true});

@@ -3,7 +3,8 @@
   if (!root?.hasAttribute('data-motion-preview')) return;
   const one = selector => root.querySelector(selector);
   const nav = one('.ga-navigation');
-  const dialog = one('.ga-search-dialog, #output');
+  const author = root.hasAttribute('data-author');
+  const dialogs = [...root.querySelectorAll('.ga-search-dialog, #output, #operation')];
   const toggle = one('[data-motion]');
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const settings = { stagger: true, swing: 40, period: 6, contourSwing: 44, contourPeriod: 7, speed: 100, relief: 100 };
@@ -26,7 +27,7 @@
   }
   function hold() {
     // A view change must never pause or recreate the background animation.
-    root.toggleAttribute('data-hold',dialog.open || document.hidden || !inFrame);
+    root.toggleAttribute('data-hold',dialogs.some(dialog=>dialog.open) || document.hidden || !inFrame);
   }
   function switchMotion(next) {
     enabled=next;
@@ -35,11 +36,20 @@
     toggle.setAttribute('aria-pressed',String(enabled));
     if (!enabled) stopAll();
   }
-  switchMotion(enabled);
   toggle.addEventListener('click',()=>switchMotion(!enabled));
   media.addEventListener('change',()=>switchMotion(!media.matches));
   document.addEventListener('visibilitychange',hold);
-  new MutationObserver(hold).observe(dialog,{attributes:true,attributeFilter:['open']});
+  const modalObserver=new MutationObserver(hold);
+  function revealDialog(dialog) {
+    animate(dialog,[{opacity:.2,translate:'0 -7px'},{opacity:1,translate:'0 0'}],210);
+    animate(dialog.querySelector('.ga-search-field'),[{opacity:.3,clipPath:'polygon(0 0,65% 0,57% 100%,0 100%)'},{opacity:1,clipPath:'polygon(0 0,107% 0,100% 100%,0 100%)'}],230);
+  }
+  for(const dialog of dialogs){
+    modalObserver.observe(dialog,{attributes:true,attributeFilter:['open']});
+    dialog.addEventListener('beforetoggle',event=>{
+      if(event.newState==='open')revealDialog(dialog);
+    });
+  }
   if ('IntersectionObserver' in window) new IntersectionObserver(([entry])=>{inFrame=entry.isIntersecting; hold();}).observe(root);
   hold();
 
@@ -48,6 +58,26 @@
   const sky = one('.ga-sky');
   const contours = one('.ga-contours');
   const clock = sky.querySelector('.ga-facet');
+  // Keep a single tab's motion setting and animation phase across documents.
+  // The CSS delays still control the independent timing of each facet and line.
+  const motionKey='gray-archive.motion';
+  function resumeMotion(){
+    let previous;
+    try {previous=JSON.parse(sessionStorage.getItem(motionKey))} catch { /* storage disabled */ }
+    switchMotion(previous?.reduced===media.matches ? previous.enabled : !media.matches);
+    if(Number.isFinite(previous?.time)){
+      for(const layer of root.querySelectorAll('.ga-sky, .ga-contours')){
+        for(const loop of layer.getAnimations({subtree:true}))loop.currentTime=previous.time;
+      }
+    }
+    return previous?.author;
+  }
+  const fromAuthor=resumeMotion();
+  window.addEventListener('pagehide',()=>{
+    const time=clock.getAnimations()[0]?.currentTime;
+    try {sessionStorage.setItem(motionKey,JSON.stringify({author,enabled,reduced:media.matches,time}))} catch { /* storage disabled */ }
+  });
+  window.addEventListener('pageshow',event=>{if(event.persisted)resumeMotion()});
   const backdrop = document.createElement('div');
   backdrop.className = 'ga-backdrop';
   backdrop.setAttribute('aria-hidden', 'true');
@@ -122,8 +152,30 @@
   new ResizeObserver(fitBackdrop).observe(root);
   fitBackdrop();
 
-  // The author page reuses the ambient layer, with its own controls below.
-  if (root.hasAttribute('data-author')) return;
+  function reveal(target, direction=1, delay=0, distance=13) {
+    animate(target,[{opacity:.18,transform:`translateX(${direction*distance}px)`},{opacity:1,transform:'translateX(0)'}],260,delay);
+  }
+  function stagger(groups,direction){
+    groups.forEach((el,i)=>reveal(el,direction,i*42));
+  }
+  if(author){
+    function showWorkspace(managing,initial){
+      stopAll();
+      const groups=managing ? '.am-head, .am-toolbar, .am-board' : '.aw-top, .aw-publish, .aw-columns';
+      stagger(root.querySelectorAll(groups),initial||!managing?1:-1);
+    }
+    root.addEventListener('ga:workspace',({detail})=>showWorkspace(detail.managing,detail.initial));
+    root.addEventListener('ga:filter',({detail})=>reveal(one('#list'),detail,0,8));
+    root.addEventListener('ga:pane',({detail})=>{
+      const preview=detail==='preview';
+      reveal(one(preview?'.aw-preview':'.aw-editor'),preview?1:-1,0,12);
+    });
+    window.addEventListener('pageshow',event=>{
+      if(event.persisted)showWorkspace(root.hasAttribute('data-manage'),true);
+    });
+    return;
+  }
+  const dialog=one('.ga-search-dialog');
   const buttons = [...nav.querySelectorAll('a')];
   const marker=document.createElement('span');
   marker.className='ga-glider';
@@ -148,27 +200,36 @@
     ink.setAttribute('class','ga-signal');
     path.parentNode.append(ink);
   }
-  function reveal(target, direction=1, delay=0, distance=13) {
-    animate(target,[{opacity:.18,transform:`translateX(${direction*distance}px)`},{opacity:1,transform:'translateX(0)'}],260,delay);
-  }
   function slideReading(panel) {
     const surface=panel.querySelector('.ga-reading-surface');
     animate(surface,[{opacity:.4,transform:'translateY(11px)'},{opacity:1,transform:'none'}],255);
     animate(panel.querySelector('.ga-reading-header'),[{opacity:.4,transform:'translateX(10px)'},{opacity:1,transform:'none'}],270,30);
   }
+  function revealPage(current,direction) {
+    const view=current.dataset.panel;
+    if (view==='reading') {slideReading(current);return;}
+    // The page shell stays put, including the ambient background and timeline scrollers.
+    const groups=[...current.children].filter(el=>!el.hidden && !(view==='home' && el.matches('.ga-page-heading')));
+    stagger(groups,direction);
+    const tick=current.querySelector('.ga-section-glyph,.ga-scale');
+    animate(tick,[{opacity:0,translate:`${direction*6}px 0`},{opacity:1,translate:'0 0'}],235,90);
+  }
   root.addEventListener('ga:view',({detail:{previous,view}})=>{
     stopAll();
     hold();
     placeMarker(true);
-    const current=one(`[data-panel="${view}"]`);
-    if (view==='reading') {slideReading(current);return;}
     const index=v=>buttons.findIndex(a=>a.dataset.view===v);
     const direction=previous==='reading' || index(previous)>index(view) ? -1 : 1;
-    // The page shell stays put, including the ambient background and timeline scrollers.
-    const groups=[...current.children].filter(el=>!el.hidden && !(view==='home' && el.matches('.ga-page-heading')));
-    groups.forEach((el,i)=>reveal(el,direction,i*42));
-    const tick=current.querySelector('.ga-section-glyph,.ga-scale');
-    animate(tick,[{opacity:0,translate:`${direction*6}px 0`},{opacity:1,translate:'0 0'}],235,90);
+    revealPage(one('[data-panel]:not([hidden])'),direction);
+  });
+  // Returning via history may reuse a live document or build a new one.
+  function returnToBlog(){
+    stopAll();
+    if(dialog.open)revealDialog(dialog);
+    else revealPage(one('[data-panel]:not([hidden])'),-1);
+  }
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted || fromAuthor)returnToBlog();
   });
   root.addEventListener('click',event=>{
     const mode=event.target.closest('[data-mode]');
@@ -189,12 +250,6 @@
   prose.addEventListener('toggle',event=>{
     if (event.target.matches('details[open]')) animate(event.target.querySelector('pre'),[{opacity:.2,translate:'0 -4px'},{opacity:1,translate:'0 0'}],160);
   },true);
-  dialog.addEventListener('beforetoggle',event=>{
-    if (event.newState==='open') {
-      animate(dialog,[{opacity:.2,translate:'0 -7px'},{opacity:1,translate:'0 0'}],210);
-      animate(one('.ga-search-field'),[{opacity:.3,clipPath:'polygon(0 0,65% 0,57% 100%,0 100%)'},{opacity:1,clipPath:'polygon(0 0,107% 0,100% 100%,0 100%)'}],230);
-    }
-  });
   dialog.addEventListener('click',event=>{
     if (event.target!==dialog) return;
     const box=dialog.getBoundingClientRect();

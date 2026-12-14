@@ -33,7 +33,8 @@
   & :is(.gs-links,.gs-query,.gs-search-bottom) :is(button,a):hover {text-decoration:underline;text-underline-offset:4px;}
   & .ga-search-dialog {width:min(650px,calc(100% - 28px));max-height:90svh;}
   & .gs-query, & .gs-search-bottom {font-size:13px;font-weight:620;margin:16px 0 0;color:#364f65;}
-  & .gs-search-bottom a {color:#155e97;min-height:32px;display:inline-flex;align-items:center;}
+  & .gs-search-bottom {flex-wrap:wrap;gap:4px 12px;}
+  & .gs-search-bottom .gs-shortcuts {margin-left:auto;}
   & .gs-search-bottom small {font:500 12px var(--ga-mono);}
   & .ga-search-results {margin-top:10px;max-height:46svh;}
   & .ga-search-results .ga-archive-row {grid-template-columns:1fr auto;gap:5px 12px;padding:14px 17px;}
@@ -45,8 +46,12 @@
   & .gs-empty {padding:22px;}
   & .gs-empty p {margin:8px 0 14px;}
   & .gs-empty button {display:inline-flex;margin:0 6px 6px 0;font-size:13px;padding:5px 10px;}
-  & .gs-write-note {display:flex;align-items:center;justify-content:center;min-height:42px;color:#175e93;border-top:1px solid #bdcfdd;font-size:14px;font-weight:650;}
-  & .gs-write-note:hover {background:#e3f1fc;}
+  & .gs-shortcuts {display:grid;grid-template-columns:1fr 1fr;align-items:center;}
+  & #ga-contents {scroll-padding-bottom:52px;}
+  & #ga-contents .gs-shortcuts {position:sticky;bottom:0;z-index:1;background:#f1f7fc;border-top:1px solid #bdcfdd;}
+  & .gs-shortcuts a {display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 6px;color:#175e93;font-size:13px;font-weight:650;white-space:nowrap;transition:background-color var(--ga-quick);}
+  & .gs-shortcuts a + a {border-left:1px solid #c4d4e0;}
+  & .gs-shortcuts a:is(:hover,:focus-visible) {background:#e3f1fc;}
 }
 @container ga (max-width:760px){
   #gray-archive-preview[data-site] {

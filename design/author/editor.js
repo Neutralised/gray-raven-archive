@@ -176,7 +176,8 @@
   el('save').onclick=()=>{labels.flush();save()};
   el('publish').onclick=()=>{labels.flush();clearTimeout(timer);persist(true)};
   const back=el('back-blog');
-  const canReturn=location.hash==='#return' && history.length>1;
+  const params=new URLSearchParams(location.search);
+  const canReturn=(params.get('from')==='blog'||location.hash==='#return') && history.length>1;
   if (canReturn) back.lastChild.textContent=' 返回原页';
   for (const link of [back,root.querySelector('.ga-brand')]) link.addEventListener('click',event=>{
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -194,7 +195,9 @@
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();labels.flush();if(active)save()}
   });
   for (const tab of document.querySelectorAll('[data-pane-to]')) tab.onclick=()=>{
+    if (tab.dataset.paneTo===root.dataset.pane) return;
     showPane(tab.dataset.paneTo);
+    root.dispatchEvent(new CustomEvent('ga:pane',{detail:root.dataset.pane}));
     if (el('gray-archive-preview').getBoundingClientRect().top<-120) tab.parentNode.scrollIntoView();
   };
   const snippets={heading:['## ','小标题',''],bold:['**','重点','**'],quote:['> ','引用',''],
@@ -244,11 +247,11 @@
   el('close').onclick=()=>dialog.close();
   dialog.onclose=()=>URL.revokeObjectURL(el('md-download').href);
   const manager=mountManager(library,{active:()=>active,open,flush,status});
-  const requested=history.state?.article||new URLSearchParams(location.search).get('edit')||library.active;
+  const requested=history.state?.article||params.get('edit')||library.active;
   const current=library.rows.get(requested);
   const start=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
   open(start?.working);
   if(library.unavailable)status('无法读取文章库，请先导出备份',true);
   else status(library.raw?'已恢复本机文章库':'示例文章 · 仅本地');
-  if(!start||(history.state?.managing??(location.hash==='#manage')))manager.show(true);
+  manager.show(!start||(history.state?.managing??(location.hash==='#manage')),true);
 })();

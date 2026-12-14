@@ -134,11 +134,13 @@
 #gray-archive-preview a.ga-primary:is(:hover,:focus-visible)::after { transform:translateX(190px) skewX(-23deg); transition:transform 375ms var(--ga-ease); }
 #gray-archive-preview .ga-feature-corner { transition:translate var(--ga-action) var(--ga-ease),border-color var(--ga-quick); }
 #gray-archive-preview .ga-feature:has(.ga-primary:is(:hover,:focus-visible)) .ga-feature-corner { translate:-6px -6px; border-color:var(--ga-blue); }
-#gray-archive-preview .ga-search-button .ga-search-icon { transition:background-color var(--ga-quick),translate var(--ga-action) var(--ga-ease); }
-#gray-archive-preview .ga-search-button:is(:hover,:focus-visible) .ga-search-icon { background:var(--ga-blue); translate:0 -2px; }
-#gray-archive-preview .ga-switch button, #gray-archive-preview .ga-tag-picker button { position:relative; overflow:hidden; }
-#gray-archive-preview :is(.ga-switch,.ga-tag-picker) button::after { content:''; position:absolute; inset:auto 0 0; height:2px; background:#359ee3; transform-origin:left; transform:scaleX(0); transition:transform var(--ga-action) var(--ga-ease); }
-#gray-archive-preview :is(.ga-switch,.ga-tag-picker) button:is(:hover,:focus-visible,[aria-pressed=true])::after {transform:scaleX(1);}
+#gray-archive-preview:has(.ga-workspace) .ga-search-button {color:#35516b;gap:3px;}
+#gray-archive-preview:has(.ga-workspace) .ga-search-button .ga-search-icon {color:inherit;background:transparent;box-shadow:none;}
+#gray-archive-preview .ga-search-button .ga-search-icon {transition:color var(--ga-quick),translate var(--ga-action) var(--ga-ease);}
+#gray-archive-preview .ga-search-button:is(:hover,:focus-visible) .ga-search-icon {color:var(--ga-blue);translate:0 -2px;}
+#gray-archive-preview :is(.ga-switch,.ga-tag-picker,.ga-options) button { position:relative; overflow:hidden; }
+#gray-archive-preview :is(.ga-switch,.ga-tag-picker,.ga-options) button::after { content:''; position:absolute; inset:auto 0 0; height:2px; background:#359ee3; transform-origin:left; transform:scaleX(0); transition:transform var(--ga-action) var(--ga-ease); }
+#gray-archive-preview :is(.ga-switch,.ga-tag-picker,.ga-options) button:is(:hover,:focus-visible,[aria-pressed=true])::after {transform:scaleX(1);}
 
 /* Keep the cover edges anchored to the polyline. Only the ink changes. */
 #gray-archive-preview .ga-card-surface { transition:box-shadow var(--ga-quick),border-color var(--ga-quick); }
@@ -226,36 +228,74 @@
 @media (prefers-reduced-motion:reduce) {
   #gray-archive-preview:not([data-motion-opt-in]) :is(.ga-facet, .ga-contour) {animation-play-state:paused;}
 }
-/* The pen is a separate destination. Keep it visible beside search at every width. */
-#gray-archive-preview .ga-write {display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:38px; background:linear-gradient(116deg,#1c364b 75%,#33546d 75%); color:white; padding:0 15px 0 13px; border-left:3px solid #58b2f6; clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%); font:650 14px/1 var(--ga-sans); white-space:nowrap; transition:background-color var(--ga-quick);}
-#gray-archive-preview .ga-write:is(:hover,:focus-visible) {background:#145e99;box-shadow:inset 0 0 0 2px #70c7ff;}
-#gray-archive-preview .ga-write svg {transition:translate var(--ga-quick);}
-#gray-archive-preview .ga-write:hover svg {translate:1px -2px;}
-#gray-archive-preview:has(.ga-write) .ga-header-inner {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);}
-@container ga (max-width:1080px) {
-  #gray-archive-preview:has(.ga-write) .ga-tools {gap:12px;}
-  #gray-archive-preview:has(.ga-write) .ga-search-button kbd {display:none;}
-  #gray-archive-preview:has(.ga-write) .ga-navigation a {min-width:60px; padding-inline:8px;}
+/* Peer actions keep the same clipped surface in every interaction state. */
+#gray-archive-preview[data-motion-preview] {
+  --ga-control-fill:#eff6fc;
+  --ga-control-edge:#91adc4;
+  --ga-control-ink:#234865;
+  --ga-control-accent:#0c5e9b;
+  --ga-control-hover:#dceefe;
+  --ga-control-height:38px;
+  --ga-control-pad:14px;
+  --ga-control-size:14px;
 }
-@container ga (max-width:900px) {
-  #gray-archive-preview:has(.ga-write) .ga-motion-toggle span, #gray-archive-preview:has(.ga-write) .ga-search-button>span:not(.ga-search-icon) {display:none;}
-  #gray-archive-preview:has(.ga-write) .ga-tools {gap:4px;}
-  #gray-archive-preview:has(.ga-write) :is(.ga-motion-toggle,.ga-search-button) {min-width:40px; min-height:44px; justify-content:center;}
-  #gray-archive-preview:has(.ga-write) .ga-navigation a {min-width:50px; padding-inline:7px;}
+#gray-archive-preview[data-motion-preview] :is(.ga-workspace a,.aw-btn) {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--ga-control-height);
+  padding:0 var(--ga-control-pad);border:0;white-space:nowrap;font:650 var(--ga-control-size)/1.2 var(--ga-sans);
+  color:var(--ga-control-ink);background-color:var(--ga-control-fill);
+  background-image:linear-gradient(-45deg,var(--ga-control-edge) 5px,transparent 5.5px),linear-gradient(115deg,transparent 77%,#709dc214 77%);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%);
+  box-shadow:inset 0 0 0 1px var(--ga-control-edge);
+  transition:background-color var(--ga-quick),box-shadow var(--ga-quick),color var(--ga-quick);
 }
-@container ga (max-width:735px) {
-  #gray-archive-preview:has(.ga-write) .ga-header-inner {grid-template-columns:1fr auto; min-height:0; gap:0 4px;}
-  #gray-archive-preview:has(.ga-write) .ga-tools {grid-row:1;grid-column:2;}
-  #gray-archive-preview:has(.ga-write) .ga-brand {min-height:56px;}
-  #gray-archive-preview:has(.ga-write) .ga-navigation {grid-column:1/-1; grid-row:2; border-top:1px solid #d3dddd;}
-  #gray-archive-preview:has(.ga-write) .ga-navigation a {flex:1;min-height:44px; min-width:0; padding:0 2px;}
-  #gray-archive-preview .ga-write {font-size:13px; gap:6px; padding-inline:9px;}
+#gray-archive-preview[data-motion-preview] :is(.ga-workspace a,.aw-btn):not(:disabled):is(:hover,:focus-visible) {
+  color:var(--ga-control-accent);background-color:var(--ga-control-hover);
+  box-shadow:inset 0 0 0 1px currentColor,inset 0 -2px currentColor;
 }
-@container ga (max-width:399px) {
-  #gray-archive-preview:has(.ga-write) .ga-tools {gap:0;}
-  #gray-archive-preview .ga-write svg {display:none;}
-  #gray-archive-preview:has(.ga-write) .ga-brand {gap:6px;}
-  #gray-archive-preview:has(.ga-write) :is(.ga-motion-toggle,.ga-search-button) {min-width:36px; width:36px;}
-  #gray-archive-preview:has(.ga-write) .ga-wordmark span {font-size:15px;}
-  #gray-archive-preview:has(.ga-write) .ga-wordmark small {font-size:9px;}
+#gray-archive-preview[data-motion-preview] :is(.ga-workspace a,.aw-btn):focus-visible {outline:2px solid currentColor;outline-offset:-4px;}
+#gray-archive-preview[data-motion-preview] .aw-btn:disabled {opacity:.55;cursor:default;}
+/* Selected tabs retain their neighbours' luminance. The rule marks the active view. */
+#gray-archive-preview[data-motion-preview] .ga-options {background:var(--ga-control-fill);box-shadow:0 0 0 1px var(--ga-control-edge);}
+#gray-archive-preview[data-motion-preview] .ga-options button {border:0;background:transparent;font-size:var(--ga-control-size);font-weight:650;min-height:42px;color:var(--ga-control-ink);}
+#gray-archive-preview[data-motion-preview] :is(.ga-options,.ga-switch) button {transition:background-color var(--ga-quick),color var(--ga-quick);}
+#gray-archive-preview[data-motion-preview] :is(.ga-options,.ga-switch) button:is(:hover,:focus-visible) {background-color:#e5f2ff;color:var(--ga-control-accent);}
+#gray-archive-preview[data-motion-preview] :is(.ga-options,.ga-switch) button[aria-pressed=true] {background:var(--ga-control-hover);color:var(--ga-control-accent);border-color:var(--ga-control-edge);box-shadow:inset 0 -3px #217bbb;}
+@media(max-width:860px){
+  #gray-archive-preview[data-motion-preview] {--ga-control-height:40px;--ga-control-size:13px;--ga-control-pad:10px;}
+}
+#gray-archive-preview .ga-workspace {display:flex;gap:8px;}
+#gray-archive-preview .ga-workspace svg {transition:translate var(--ga-quick);}
+#gray-archive-preview .ga-workspace a:is(:hover,:focus-visible) svg {translate:1px -2px;}
+#gray-archive-preview:has(.ga-workspace) .ga-header-inner {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);}
+@container ga (max-width:1120px) {
+  #gray-archive-preview:has(.ga-workspace) .ga-tools {gap:12px;}
+  #gray-archive-preview:has(.ga-workspace) .ga-search-button kbd {display:none;}
+  #gray-archive-preview:has(.ga-workspace) .ga-navigation a {min-width:60px;padding-inline:8px;}
+}
+@container ga (max-width:990px) {
+  #gray-archive-preview:has(.ga-workspace) .ga-motion-toggle span, #gray-archive-preview:has(.ga-workspace) .ga-search-button>span:not(.ga-search-icon) {display:none;}
+  #gray-archive-preview:has(.ga-workspace) .ga-tools {gap:4px;}
+  #gray-archive-preview:has(.ga-workspace) :is(.ga-motion-toggle,.ga-search-button) {min-width:40px;min-height:44px;justify-content:center;}
+  #gray-archive-preview:has(.ga-workspace) .ga-navigation a {min-width:50px;padding-inline:7px;}
+  #gray-archive-preview .ga-workspace {--ga-control-pad:9px;}
+}
+@container ga (max-width:790px) {
+  #gray-archive-preview:has(.ga-workspace) .ga-header-inner {grid-template-columns:1fr auto;min-height:0;gap:0 4px;}
+  #gray-archive-preview:has(.ga-workspace) .ga-tools {grid-row:1;grid-column:2;}
+  #gray-archive-preview:has(.ga-workspace) .ga-brand {min-height:56px;}
+  #gray-archive-preview:has(.ga-workspace) .ga-navigation {grid-column:1/-1;grid-row:2;border-top:1px solid #d3dddd;}
+  #gray-archive-preview:has(.ga-workspace) .ga-navigation a {flex:1;min-height:44px;min-width:0;padding:0 2px;}
+  #gray-archive-preview .ga-workspace {--ga-control-size:13px;--ga-control-height:40px;}
+}
+@container ga (max-width:470px) {
+  #gray-archive-preview .ga-workspace {gap:5px;}
+  #gray-archive-preview .ga-workspace svg {display:none;}
+  #gray-archive-preview:has(.ga-workspace) .ga-tools {gap:0;}
+  #gray-archive-preview:has(.ga-workspace) .ga-brand {gap:6px;}
+  #gray-archive-preview:has(.ga-workspace) :is(.ga-motion-toggle,.ga-search-button) {min-width:36px;width:36px;}
+  #gray-archive-preview:has(.ga-workspace) .ga-wordmark span {font-size:15px;}
+  #gray-archive-preview:has(.ga-workspace) .ga-wordmark small {font-size:9px;}
+}
+@container ga (max-width:375px) {
+  #gray-archive-preview:has(.ga-workspace) .ga-wordmark {display:none;}
 }

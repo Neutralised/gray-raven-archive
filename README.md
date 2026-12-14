@@ -1,8 +1,8 @@
 # 灰域档案 · Hexo 主题原型
 
-[博客首页](design/site-preview.html) · [文章管理](design/author-preview.html#manage) · [写作台](design/author-preview.html) · [设计记录](design/设计记录.md)
+[博客首页](design/site-preview.html) · [文章管理](design/author-preview.html#manage) · [写作台](design/author-preview.html) · [设计记录](design/设计记录.md) · [界面设计准则](design/设计准则.md)
 
-在同一个浏览器中打开整站预览，点击右上角的「写作台」，再选「文章管理」。阅读正文时也可选择「编辑本文」。预览支持直接打开本地 HTML，跨页面共享本地数据已在 Edge 测试。若浏览器隔离本地文件存储，可在仓库根目录运行 `python -m http.server 8080 --bind 127.0.0.1 --directory design`，访问 `http://127.0.0.1:8080/site-preview.html`。不同来源的浏览器存储彼此独立。
+在同一个浏览器中打开整站预览，在右上角直接选择「文章管理」或「写作台」。长文目录和搜索框底部也有这两个入口，正文还可选择「编辑本文」。管理与编辑之间切换后，点击「返回原页」即可回到离开时的位置。预览支持直接打开本地 HTML，跨页面共享本地数据已在 Edge 测试。若浏览器隔离本地文件存储，可在仓库根目录运行 `python -m http.server 8080 --bind 127.0.0.1 --directory design`，访问 `http://127.0.0.1:8080/site-preview.html`。不同来源的浏览器存储彼此独立。
 
 ## 文章如何流转
 
@@ -34,4 +34,4 @@ node tools/build-site.cjs
 node tests/run.cjs
 ```
 
-构建只需 Node.js。测试使用可被 Node 解析的 Playwright 和本机 Microsoft Edge，自动创建隔离的测试环境。`node tests/test-management.cjs --screenshots` 可重新生成后台预览图。测试不会读写实际浏览器配置。
+构建只需 Node.js。测试使用可被 Node 解析的 Playwright 和本机 Microsoft Edge，自动创建隔离的测试环境。`node tests/test-management.cjs --screenshots` 可重新生成后台预览图，`node tests/test-workspace.cjs --screenshots` 可重新生成双入口与统一按钮预览图。测试不会读写实际浏览器配置。

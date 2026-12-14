@@ -96,9 +96,9 @@ async function check(browser,width){
     if(width===1440){
       await q('.ga-code').first().evaluate(node=>node.open=false);
       await page.evaluate(()=>scrollTo(0,1024));await settled();
-      assert(await q('.gs-write-note').isVisible());
+      assert(await q('#ga-contents .gs-write-note').isVisible());
       await snap('reading');
-      await roundTrip('.gs-write-note');
+      await roundTrip('#ga-contents .gs-write-note');
       assert.equal(await q('.ga-code').first().evaluate(node=>node.open),false);
       const y=await page.evaluate(()=>scrollY);
       assert(Math.abs(y-1024)<5,'article returned at '+y);
@@ -112,7 +112,7 @@ async function check(browser,width){
     await q('.gs-empty button').first().click();
     await input.fill('地图');
     if(width===1440)await snap('search');
-    await roundTrip('.gs-search-bottom a');
+    await roundTrip('.gs-search-bottom .gs-write-note');
     assert.equal(await input.inputValue(),'地图');
     await input.fill('CSS 网格');
     await input.press('ArrowDown');

@@ -86,7 +86,7 @@
         </button>
         <button id="manage-toggle" class="aw-btn">文章管理</button>
         <button id="save" class="aw-btn">保存草稿</button>
-        <button id="export" class="aw-btn primary">导出 <span aria-hidden="true">↗</span></button>
+        <button id="export" class="aw-btn">导出文章</button>
       </div>
     </div>
   </header>
@@ -94,10 +94,10 @@
     <section id="manager" hidden aria-labelledby="manage-title">
       <div class="am-head">
         <div><small>GRAY ARCHIVE　/　WORKSPACE</small><h1 id="manage-title">文章管理</h1></div>
-        <button class="aw-btn primary" id="create">＋ 新建文章</button>
+        <button class="aw-btn" id="create">＋ 新建文章</button>
       </div>
       <div class="am-toolbar">
-        <div id="filters" role="group" aria-label="文章状态">
+        <div id="filters" class="ga-options" role="group" aria-label="文章状态">
           <button data-filter="all">全部文章 <b></b></button><button data-filter="live">已展示 <b></b></button>
           <button data-filter="draft">草稿 <b></b></button><button data-filter="trash">回收站 <b></b></button>
         </div>
@@ -122,15 +122,15 @@
         <p id="explain"></p>
         <div class="aw-suggest"><input id="value" type="text" autocomplete="off" aria-label="批量设置值"><div class="aw-results" id="value-options" role="listbox" hidden></div></div>
         <div id="validation" role="alert"></div>
-        <div class="aw-downloads"><button id="cancel" class="aw-btn">取消</button><button id="apply" class="aw-btn primary">确认</button></div>
+        <div class="aw-downloads"><button id="cancel" class="aw-btn">取消</button><button id="apply" class="aw-btn">确认</button></div>
       </div>
     </dialog>
     <div class="aw-top">
-      <div class="aw-drafts"><select id="drafts" aria-label="切换文章"></select><button class="aw-btn" id="new">＋ 新建文章</button><button class="aw-link" id="delete">删除</button></div>
+      <div class="aw-drafts"><select id="drafts" aria-label="切换文章"></select><button class="aw-btn" id="new">＋ 新建文章</button><button class="aw-btn" id="delete">删除</button></div>
       <div class="aw-state"><i></i><span id="status" role="status">示例草稿 · 仅本地</span></div>
     </div>
-    <div class="aw-publish"><span id="visibility"></span><button id="publish" class="aw-btn primary">更新博客预览</button></div>
-    <div class="aw-tabs" role="group" aria-label="写作视图"><button data-pane-to="edit" aria-pressed="true">编辑</button><button data-pane-to="preview" aria-pressed="false">实时预览</button></div>
+    <div class="aw-publish"><span id="visibility"></span><button id="publish" class="aw-btn">更新博客预览</button></div>
+    <div class="aw-tabs ga-options" role="group" aria-label="写作视图"><button data-pane-to="edit" aria-pressed="true">编辑</button><button data-pane-to="preview" aria-pressed="false">实时预览</button></div>
     <div class="aw-columns">
       <section class="aw-editor" aria-label="编辑文章">
         <div class="aw-strip"><h2>文章设置</h2><span>FRONT MATTER</span></div>
@@ -182,7 +182,7 @@
     <div class="aw-export"><p>将 Markdown 存入 <code>source/_posts/</code>。封面字段需由主题读取。</p>
       <pre id="source"></pre>
       <p id="asset-path"></p>
-      <div class="aw-downloads"><a id="image-download" class="aw-btn" download>下载封面</a><a class="aw-btn primary" id="md-download" download>下载 .md</a></div>
+      <div class="aw-downloads"><a id="image-download" class="aw-btn" download>下载封面</a><a class="aw-btn" id="md-download" download>下载 .md</a></div>
     </div>
   </dialog>
 </div>
