@@ -154,6 +154,21 @@
     save();
   };
   el('save').onclick=save;
+  const back=el('back-blog');
+  const canReturn=location.hash==='#return' && history.length>1;
+  if (canReturn) back.lastChild.textContent=' 返回原页';
+  for (const link of [back,root.querySelector('.ga-brand')]) link.addEventListener('click',event=>{
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (dirty) save();
+    if (dirty) {
+      event.preventDefault();
+      status('草稿未保存，请先导出后再离开',true);
+      el('export').focus();
+    } else if (link===back && canReturn) {
+      event.preventDefault();
+      history.back();
+    }
+  });
   window.addEventListener('pagehide',()=>{if(dirty) save()});
   document.addEventListener('keydown',event=>{
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();save()}

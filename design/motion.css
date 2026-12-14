@@ -226,3 +226,36 @@
 @media (prefers-reduced-motion:reduce) {
   #gray-archive-preview:not([data-motion-opt-in]) :is(.ga-facet, .ga-contour) {animation-play-state:paused;}
 }
+/* The pen is a separate destination. Keep it visible beside search at every width. */
+#gray-archive-preview .ga-write {display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:38px; background:linear-gradient(116deg,#1c364b 75%,#33546d 75%); color:white; padding:0 15px 0 13px; border-left:3px solid #58b2f6; clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%); font:650 14px/1 var(--ga-sans); white-space:nowrap; transition:background-color var(--ga-quick);}
+#gray-archive-preview .ga-write:is(:hover,:focus-visible) {background:#145e99;box-shadow:inset 0 0 0 2px #70c7ff;}
+#gray-archive-preview .ga-write svg {transition:translate var(--ga-quick);}
+#gray-archive-preview .ga-write:hover svg {translate:1px -2px;}
+#gray-archive-preview:has(.ga-write) .ga-header-inner {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);}
+@container ga (max-width:1080px) {
+  #gray-archive-preview:has(.ga-write) .ga-tools {gap:12px;}
+  #gray-archive-preview:has(.ga-write) .ga-search-button kbd {display:none;}
+  #gray-archive-preview:has(.ga-write) .ga-navigation a {min-width:60px; padding-inline:8px;}
+}
+@container ga (max-width:900px) {
+  #gray-archive-preview:has(.ga-write) .ga-motion-toggle span, #gray-archive-preview:has(.ga-write) .ga-search-button>span:not(.ga-search-icon) {display:none;}
+  #gray-archive-preview:has(.ga-write) .ga-tools {gap:4px;}
+  #gray-archive-preview:has(.ga-write) :is(.ga-motion-toggle,.ga-search-button) {min-width:40px; min-height:44px; justify-content:center;}
+  #gray-archive-preview:has(.ga-write) .ga-navigation a {min-width:50px; padding-inline:7px;}
+}
+@container ga (max-width:735px) {
+  #gray-archive-preview:has(.ga-write) .ga-header-inner {grid-template-columns:1fr auto; min-height:0; gap:0 4px;}
+  #gray-archive-preview:has(.ga-write) .ga-tools {grid-row:1;grid-column:2;}
+  #gray-archive-preview:has(.ga-write) .ga-brand {min-height:56px;}
+  #gray-archive-preview:has(.ga-write) .ga-navigation {grid-column:1/-1; grid-row:2; border-top:1px solid #d3dddd;}
+  #gray-archive-preview:has(.ga-write) .ga-navigation a {flex:1;min-height:44px; min-width:0; padding:0 2px;}
+  #gray-archive-preview .ga-write {font-size:13px; gap:6px; padding-inline:9px;}
+}
+@container ga (max-width:399px) {
+  #gray-archive-preview:has(.ga-write) .ga-tools {gap:0;}
+  #gray-archive-preview .ga-write svg {display:none;}
+  #gray-archive-preview:has(.ga-write) .ga-brand {gap:6px;}
+  #gray-archive-preview:has(.ga-write) :is(.ga-motion-toggle,.ga-search-button) {min-width:36px; width:36px;}
+  #gray-archive-preview:has(.ga-write) .ga-wordmark span {font-size:15px;}
+  #gray-archive-preview:has(.ga-write) .ga-wordmark small {font-size:9px;}
+}

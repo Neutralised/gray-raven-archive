@@ -23,6 +23,10 @@
   let priorPanel = 'home';
   let activeTag = '界面设计';
   let readingEntry = null;
+  let currentPost;
+  let sourceTop=0;
+  let site;
+  const write = root.querySelector('[data-write]');
   function dateText(date) { return date.replaceAll('-', '.'); }
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -34,7 +38,7 @@
     container.replaceChildren();
     for (const [name, article] of entries) {
       const link = element('a', '', 'ga-archive-row');
-      link.href = '#ga-reading-title';
+      link.href = root.hasAttribute('data-site') ? '#post/'+name : '#ga-reading-title';
       link.dataset.article = name;
       const time = element('time', dateText(article.date));
       time.dateTime = article.date;
@@ -67,7 +71,9 @@
   }
   function read(name, trigger, initial = false) {
     const article = articles[name];
-    if (!article) return;
+    if (!Object.hasOwn(articles,name)) return;
+    currentPost = name;
+    if (activePanel !== 'reading') sourceTop=window.scrollY;
     readingTitle.textContent = article.title;
     root.querySelector('[data-reading-meta]').textContent = `${article.tag} ／ ${dateText(article.date)}`;
     root.querySelector('[data-reading-lead]').textContent = article.lead;
@@ -93,6 +99,7 @@
   }
   function filterSearch() {
     const query = searchInput.value.trim().toLocaleLowerCase();
+    if (site) return site.search(query);
     const hits = Object.entries(articles).filter(([, article]) => [article.title, article.tag, article.lead].some(value => value.toLocaleLowerCase().includes(query)));
     renderList(searchResults, hits);
   }
@@ -208,7 +215,7 @@
       item.append(svg);
     }
     const link = element('a','','ga-card');
-    link.href='#ga-reading-title';
+    link.href=root.hasAttribute('data-site') ? '#post/'+name : '#ga-reading-title';
     link.dataset.article=name;
     link.setAttribute('aria-label',dateText(post.date) + '，' + post.title + '，' + post.tag);
     const node = element('div','','ga-node');
@@ -337,7 +344,64 @@
   const restore=state=>{const m=state?.privateContent?.mode;if (m==='timeline'||m==='list') setMode(m);};
   restore(window.openai?.widgetState);
   window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
-  if (galleryView && location.hash === '#timeline') {
+  if (root.hasAttribute('data-site')) site=mountSite(root,entries,months,renderList,element);
+  // Store reader state only in this history entry. No draft contents or
+  // arbitrary return URLs are passed to the independent author page.
+  const homeRail=root.querySelector('[data-home-window]');
+  const archiveRail=root.querySelector('[data-archive-window]');
+  if (write) root.addEventListener('click',e=>{
+    const action=e.target.closest('[data-write]');
+    if (!action || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
+    const bookmark={panel:activePanel, prior:priorPanel, post:currentPost, sourceTop,
+      tag:activeTag, mode:archiveRoute.hidden?'list':'timeline', y:window.scrollY,
+      home:homeRail.scrollLeft, rail:archiveRail.scrollLeft, category:site?.category(),
+      gallery:root.querySelector('[data-cover-open]')?.dataset.article,
+      fromContents:!!action.closest('#ga-contents'),
+      folds:[...root.querySelectorAll('.ga-code')].map(node=>node.open),
+      search:dialog.open?{query:searchInput.value,top:searchResults.scrollTop}:null,
+      motion:root.querySelector('[data-motion]')?.getAttribute('aria-pressed')};
+    try { history.replaceState({...history.state,bookmark},''); } catch { return; }
+    // Modified clicks keep the plain link and open the editor independently.
+    e.preventDefault();
+    location.assign(action.getAttribute('href')+'#return');
+  });
+  const saved=write && history.state?.bookmark;
+  if (saved && panels.some(p=>p.dataset.panel===saved.panel)) {
+    setMode(saved.mode);
+    setTag(saved.tag);
+    site?.select(saved.category);
+    galleryView?.restore?.({privateContent:{cover:saved.gallery}});
+    const from=saved.panel==='reading'?saved.prior:saved.panel;
+    show(from,true);
+    homeRail.scrollLeft=saved.home;
+    archiveRail.scrollLeft=saved.rail;
+    if (saved.panel==='reading') {
+      const panel=panels.find(p=>p.dataset.panel===from);
+      const trigger=[...panel.querySelectorAll('[data-article]')].find(a=>a.dataset.article===saved.post && a.getClientRects().length) || searchTrigger;
+      window.scrollTo(0,saved.sourceTop);
+      read(saved.post,trigger,true);
+      root.querySelectorAll('.ga-code').forEach((node,i)=>{node.open=saved.folds[i]??true});
+    }
+    if (saved.search) {
+      openSearch(); searchInput.value=saved.search.query; filterSearch(); searchResults.scrollTop=saved.search.top;
+    }
+    const finish=()=>{
+      const motion=root.querySelector('[data-motion]');
+      if (motion && saved.motion!==motion.getAttribute('aria-pressed')) motion.click();
+      const note=saved.fromContents && root.querySelector('#ga-contents [data-write]');
+      if (!saved.search) (note && note.getClientRects().length ? note : write).focus({preventScroll:true});
+      window.scrollTo(0,saved.y);
+    };
+    window.addEventListener('pageshow',e=>{ if(!e.persisted) requestAnimationFrame(finish) },{once:true});
+    history.replaceState({...history.state,bookmark:null},'');
+  } else if (site) {
+    const target=location.hash.slice(1)||'home';
+    if(target==='timeline') {setMode('timeline');show('archive',true)}
+    else if(target==='search') openSearch();
+    else if(target.startsWith('post/') && Object.hasOwn(articles,target.slice(5))) read(target.slice(5),root.querySelector('.ga-primary'),true);
+    else if(target.startsWith('ga-') && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);
+    else show(target!=='reading' && panels.some(p=>p.dataset.panel===target)?target:'missing',true);
+  } else if (galleryView && location.hash === '#timeline') {
     setMode('timeline');
     show('archive',true);
   } else if (galleryView && (!location.hash || location.hash === '#covers')) {

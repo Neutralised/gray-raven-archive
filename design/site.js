@@ -1,0 +1,133 @@
+// v0.7 standalone preview. All lists share the same articles and reader.
+function mountSite(root,entries,months,renderList,element) {
+  const one=s=>root.querySelector(s);
+  const all=s=>[...root.querySelectorAll(s)];
+  const grid=one('.gs-grid');
+  const branches=[
+    ['design','视觉设计','terrain','界面设计','设计手记'],
+    ['code','前端开发','blueprint','开发笔记'],
+    ['notes','写作与排版','signal','写作笔记']
+  ];
+  const groups=new Map();
+  let active;
+  function select(key) {
+    if(!groups.has(key)) return;
+    active=key;
+    const {label,posts}=groups.get(key);
+    for (const item of grid.children) item.setAttribute('aria-pressed',String(item.dataset.category===key));
+    one('[data-category-title]').textContent=label;
+    renderList(one('[data-category-list]'),posts);
+  }
+  for (const [key,label,style,...tags] of branches) {
+    const posts=entries.filter(([,post])=>tags.includes(post.tag));
+    groups.set(key,{label,posts});
+    const button=element('button','','gs-branch');
+    button.type='button';button.dataset.category=key;
+    const art=new Image(960,360);
+    art.src=GrayCovers.source({cover_type:style,cover_id:key},{compact:true});
+    art.alt='';
+    button.append(art,element('strong',label),element('span',`${posts.length} 篇`));
+    button.onclick=()=>select(key);
+    grid.append(button);
+  }
+  select(branches[0][0]);
+  for(const tag of all('[data-filter]')) {
+    const matches=entries.filter(([,post])=>post.tag===tag.dataset.filter);
+    tag.append(element('small',String(matches.length).padStart(2,'0')));
+  }
+  const monthsBar=one('.gs-months');
+  const starts=all('.ga-archive-layout .ga-period');
+  for(const [i,[month,posts]] of [...months].entries()) {
+    const heading=starts[i];
+    heading.tabIndex=-1;
+    const button=element('button',month.slice(5)+' 月');
+    button.append(element('small',String(posts.length).padStart(2,'0')));
+    button.type='button';
+    button.setAttribute('aria-label',month.replace('-',' 年 ')+' 月，'+posts.length+' 篇');
+    button.onclick=()=>{
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start',behavior:root.hasAttribute('data-still')?'instant':'smooth'});
+    };
+    monthsBar.append(button);
+  }
+  one('[data-about-art]').src=GrayCovers.source({cover_type:'terrain',cover_id:'gray-archive'},{compact:true});
+  renderList(one('[data-start-list]'),entries.filter(([name])=>['layers','writing','hexo'].includes(name)));
+  one('[data-find]').onclick=()=>one('[data-open-search]').click();
+  const navTitles={home:'首页',categories:'文章分类',archive:'文章归档',tags:'文章标签',about:'关于这个博客',covers:'封面图鉴',missing:'没有找到这一页'};
+  root.addEventListener('ga:view',event=>{
+    const name=navTitles[event.detail.view];
+    if(name) document.title=name+' · 灰域档案';
+  });
+  // Search visible text, not markup. Exclude the duplicate MathML and source strings.
+  const searchable=entries.map(([id,post])=>{
+    const rich=one('#ga-entry-'+id)?.content.cloneNode(true);
+    rich?.querySelectorAll('.katex-mathml,script,style').forEach(node=>node.remove());
+    const body=rich?.textContent || post.body.flat().join(' ');
+    const category=[...groups.values()].find(group=>group.posts.some(([name])=>name===id))?.label;
+    const summary=[post.lead,body].join(' ').replace(/\s+/g,' ');
+    return {id,post,summary,text:[post.title,post.tag,category,summary].join(' ').toLocaleLowerCase()};
+  });
+  const results=one('[data-search-results]');
+  const input=one('.ga-search-field input');
+  const reset=one('[data-reset-search]');
+  reset.onclick=()=>{input.value='';search('');input.focus()};
+  function emphasize(node,words) {
+    const source=node.textContent, lower=source.toLocaleLowerCase();
+    let start=0;
+    node.replaceChildren();
+    while(start<source.length){
+      let index=-1, length=0;
+      for(const word of words){
+        const pos=lower.indexOf(word,start);
+        if(pos!==-1 && (index===-1 || pos<index)){index=pos;length=word.length}
+      }
+      if(index===-1){node.append(source.slice(start));break}
+      node.append(source.slice(start,index),element('mark',source.slice(index,index+length)));
+      start=index+length;
+    }
+  }
+  function search(query) {
+    const words=query.split(/\s+/).filter(Boolean);
+    const matches=words.length ? searchable.filter(row=>words.every(word=>row.text.includes(word))) : searchable.slice(0,5);
+    reset.hidden=!words.length;
+    one('[data-hits]').textContent=query ? `找到 ${matches.length} 篇文章` : '最近发布';
+    renderList(results,matches.map(row=>[row.id,row.post]));
+    results.scrollTop=0;
+    if(!matches.length) {
+      const empty=element('div','','gs-empty');
+      empty.append(element('strong','没有找到匹配的文章'),element('p','试试更短的关键词，或选择一个标签。'));
+      for(const item of all('.ga-tag-picker [data-filter]')) {
+        const button=element('button',item.dataset.filter);
+        button.type='button';
+        button.onclick=()=>{ input.value=item.dataset.filter; search(input.value); input.focus() };
+        empty.append(button);
+      }
+      results.replaceChildren(empty);
+      return;
+    }
+    for (const [i,link] of [...results.children].entries()) {
+      const {summary}=matches[i];
+      const lower=summary.toLocaleLowerCase();
+      const hit=words.find(word=>lower.includes(word));
+      const start=hit ? Math.max(0,lower.indexOf(hit)-12):0;
+      const excerpt=element('p',(start?'…':'')+summary.slice(start,start+65)+(start+65<summary.length?'…':''));
+      link.append(excerpt);
+      if (words.length) for(const node of link.querySelectorAll('strong,.ga-row-tag,p')) emphasize(node,words);
+    }
+  }
+  one('.ga-search-dialog').addEventListener('keydown',event=>{
+    if (event.isComposing||event.metaKey||event.altKey||event.ctrlKey) return;
+    const rows=[...results.querySelectorAll('a')];
+    if(!rows.length) return;
+    const pos=rows.indexOf(event.target);
+    if (event.target!==input && pos===-1) return;
+    if (event.key==='Enter' && event.target===input) {
+      event.preventDefault();rows[0].click();
+    } else if(event.key==='ArrowDown'||event.key==='ArrowUp') {
+      event.preventDefault();
+      const next=event.key==='ArrowDown'?pos+1:pos===-1?rows.length-1:pos-1;
+      (rows[next]||input).focus();
+    }
+  });
+  return {select,category:()=>active,search};
+}

@@ -182,7 +182,7 @@
     for (const [entry, next] of [[older,false],[newer,true]]) {
       if (!entry) continue;
       const link = make('a', '', next ? 'ga-next' : 'ga-prev');
-      link.href = '#ga-reading-title';
+      link.href = root.hasAttribute('data-site') ? '#post/'+entry[0] : '#ga-reading-title';
       link.dataset.article = entry[0];
       const label = make('span', next ? '下一篇' : '上一篇');
       label.append(make('i','','ga-arrow'));
@@ -193,7 +193,7 @@
   function remember(origin,trigger,initial) {
     const rail = trigger.closest('.ga-window');
     source = {top:scroller.scrollTop, rail, left:rail?.scrollLeft, trigger, width:root.clientWidth, initial};
-    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',about:'返回关于'}[origin];
+    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于'}[origin];
     for (const label of all('[data-return-name]')) label.textContent = text;
   }
   root.addEventListener('ga:return', () => {

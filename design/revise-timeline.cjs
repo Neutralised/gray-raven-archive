@@ -6,7 +6,7 @@ const covers = process.argv.includes('--covers');
 const reader = covers || process.argv.includes('--reader');
 const motion = reader || process.argv.includes('--motion');
 const source = covers ? 'cover-preview.html' : reader ? 'reading-preview.html' : motion ? 'motion-preview.html' : 'timeline-window-proposal.html';
-const markup = read(source).split('<body>')[1].split('</body>')[0].trim();
+const markup = read(source).split('<body>')[1].split('</body>')[0].replace(/<a class="ga-write"[^>]*>[\s\S]*?<\/a>/g,'').trim();
 const output = process.argv[2];
 const allowed = covers ? ['gray-archive-covers.html'] : reader ? ['gray-archive-reader.html','gray-archive-typeset.html','gray-archive-continuous.html'] : motion ? ['gray-archive-motion.html','gray-archive-background.html','gray-archive-phases.html','gray-archive-baseline.html'] : ['gray-archive-route.html'];
 if (!output || !allowed.includes(path.basename(output))) throw Error('Specify ' + allowed.join(' or '));

@@ -33,7 +33,7 @@ function build() {
   };
   return read('author/template.html').replaceAll('\r\n','\n')
     .replace('<!-- sky -->',piece('<div class="ga-sky"','<header class="ga-masthead"'))
-    .replace('<!-- brand -->',piece('<a class="ga-brand"','<nav class="ga-navigation"').replace('#ga-home-title','cover-preview.html#home'))
+    .replace('<!-- brand -->',piece('<a class="ga-brand"','<nav class="ga-navigation"').replace('#ga-home-title','site-preview.html'))
     .replace('<!-- motion -->',piece('<button class="ga-motion-toggle"','<button class="ga-search-button'));
 }
 if (require.main===module) {

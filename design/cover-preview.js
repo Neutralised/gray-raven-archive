@@ -11,7 +11,7 @@ function mountCoverGallery(root, entries) {
   const selected = new Map();
   const examples = {
     layers:{cover:find('.ga-figure img').getAttribute('src'),show_cover:false,cover_type:'blueprint'},
-    map:{category:'地图'}, '2026-12-06':{cover_type:'signal'}, '2026-11-25':{category:'教程'}, '2026-11-18':{category:'几何'},
+    map:{category:'地图'}, writing:{cover_type:'signal'}, '2026-11-25':{category:'教程'}, '2026-11-18':{category:'几何'},
     '2026-11-09':{cover_type:'terrain'}, '2026-10-21':{cover_type:'signal'},
     '2026-10-11':{cover_type:'terrain'}, '2026-09-27':{category:'数学'},
     '2026-09-04':{cover_type:'blueprint'}, '2026-08-06':{category:'随笔'},
@@ -89,6 +89,7 @@ function mountCoverGallery(root, entries) {
     main.alt=post.title+' · '+label;
     title.textContent=post.title;
     title.dataset.article=open.dataset.article=name;
+    if(root.hasAttribute('data-site')) title.href=open.href='#post/'+name;
     find('[data-cover-type]').textContent=label;
     find('[data-cover-tag]').textContent=post.tag;
     const date=find('[data-cover-date]');
@@ -146,5 +147,5 @@ function mountCoverGallery(root, entries) {
   choose(active,selected.get(active));
   restore(window.openai?.widgetState);
   window.addEventListener('openai:set_globals',event=>restore(event.detail?.globals?.widgetState));
-  return {load,save};
+  return {load,save,restore};
 }

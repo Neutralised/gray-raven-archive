@@ -8,7 +8,8 @@ body {margin:0; background:#eaf1f8;}
   & :is(button,select,input,textarea,a):focus-visible {outline-offset:2px;}
   & .aw-bar, & .aw-actions, & .aw-top, & .aw-drafts, & .aw-state, & .aw-strip, & .aw-tools, & .aw-picture, & .aw-downloads {display:flex; align-items:center; gap:12px; min-width:0;}
   & .aw-bar {min-height:70px; gap:24px;}
-  & .aw-place {border-left:1px solid var(--rule); padding-left:24px; font-weight:700; font-size:15px; color:#365166;}
+  & .aw-return {display:inline-flex; align-items:center; gap:7px; white-space:nowrap; border-left:1px solid var(--rule); padding-left:24px; font-weight:700; font-size:15px; color:#175d92;}
+  & .aw-return:hover {text-decoration:underline; text-underline-offset:4px;}
   & .aw-actions {margin-left:auto;}
   & .ga-motion-toggle {display:flex; align-items:center; gap:8px; padding:6px 12px; color:#2a5374; background:none; border:none; font-weight:600; font-size:14px;}
   & .aw-btn {display:inline-flex; white-space:nowrap; align-items:center; justify-content:center; padding:0 16px; min-height:38px; gap:13px; border:1px solid #8caac2; background:#f6fafe; color:var(--ink); font:650 14px/1.2 var(--ga-sans); transition:background .16s;}
@@ -79,11 +80,12 @@ body {margin:0; background:#eaf1f8;}
   @media(max-height:810px) { & .aw-editor {position:relative;top:0;} }
   @media(max-width:860px) {
     & .aw-columns {display:block;}
+    & .aw-return {padding-left:12px; font-size:14px;}
     & .aw-editor {position:relative; top:0;}
     & .aw-tabs {position:sticky; top:0; z-index:2; background:#e9f2fa; display:grid; grid-template-columns:1fr 1fr; margin:10px 0;}
     & .aw-tabs button {height:42px; border:none; background:transparent; font-weight:650;}
     & .aw-tabs [aria-pressed=true] {background:#223e53; color:white; border-left:4px solid #4daef2;}
-    &[data-pane=edit] .aw-preview, &[data-pane=preview] .aw-editor, & .aw-place {display:none;}
+    &[data-pane=edit] .aw-preview, &[data-pane=preview] .aw-editor {display:none;}
     & .aw-top {margin:16px 0 10px; gap:10px;}
     & .aw-actions {gap:8px;}
     & .aw-bar {gap:8px;}
@@ -92,7 +94,7 @@ body {margin:0; background:#eaf1f8;}
   }
   @media(max-width:590px) {
     & .aw-bar {flex-wrap:wrap; min-height:0; padding:12px 0;}
-    & .aw-place {display:block; font-size:14px; padding-left:12px; margin-left:5px;}
+    & .aw-return {display:block; font-size:14px; padding-left:12px; margin-left:5px;}
     & .aw-actions {width:100%; justify-content:flex-end;}
     & .ga-motion-toggle {margin-right:auto; padding:6px 0;}
     & .aw-drafts {width:100%; gap:8px;}
