@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <!-- Built by build-author.cjs from author/template.html and the reading page. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'">
+  <title>写作台 · 灰域档案</title>
+  <link rel="stylesheet" href="proposal.css">
+  <link rel="stylesheet" href="motion.css">
+  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="author/editor.css">
+  <script defer src="motion.js"></script>
+  <script defer src="covers.js"></script>
+  <script defer src="author/vendor/markdown-it.min.js"></script>
+  <script defer src="author/markdown.js"></script>
+  <script defer src="author/editor.js"></script>
+</head>
+<body>
+<div id="gray-archive-preview" data-motion-preview data-author data-pane="edit">
+  <div class="ga-sky" aria-hidden="true">
+    <svg viewBox="0 0 1440 930" preserveAspectRatio="xMidYMin slice" focusable="false">
+      <defs>
+        <linearGradient id="ga-slate" x1="0" x2="0.28" y1="0" y2="1">
+          <stop stop-color="#7293b6" stop-opacity=".68"/><stop offset="1" stop-color="#bdd3e6" stop-opacity=".08"/>
+        </linearGradient>
+        <linearGradient id="ga-light" x1="0.6" x2="0.35" y1="0" y2="1">
+          <stop stop-color="#fcfeff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".87"/>
+        </linearGradient>
+        <linearGradient id="ga-haze" x1="0.68" x2="0.2" y1="1" y2="0">
+          <stop stop-color="#95afcf" stop-opacity=".78"/><stop offset="1" stop-color="#d1e1ef" stop-opacity=".04"/>
+        </linearGradient>
+        <linearGradient id="ga-fold" x1="0" x2="0" y1="0" y2="1">
+          <stop stop-color="#839eba" stop-opacity=".03"/><stop offset=".35" stop-color="#8daac8" stop-opacity=".65"/><stop offset="1" stop-color="#d9e7f1" stop-opacity=".16"/>
+        </linearGradient>
+      </defs>
+      <g fill="url(#ga-slate)">
+        <g class="ga-facet" style="--ga-phase: .43"><polygon points="-210,0 340,0 65,503"/></g>
+        <g class="ga-facet" style="--ga-phase: .27"><polygon points="130,0 590,0 358,423" opacity=".52"/></g>
+        <g class="ga-facet" style="--ga-phase: .77"><polygon points="657,-24 1260,-24 960,520" opacity=".45"/></g>
+        <g class="ga-facet" style="--ga-phase: .93"><polygon points="1110,-2 1610,-2 1360,458"/></g>
+        <g class="ga-facet" style="--ga-phase: .34"><polygon points="-115,305 386,305 134,772" opacity=".68" fill="url(#ga-fold)"/></g>
+        <g class="ga-facet" style="--ga-phase: .84"><polygon points="910,287 1550,287 1229,873" opacity=".5" fill="url(#ga-fold)"/></g>
+      </g>
+      <g fill="url(#ga-haze)">
+        <g class="ga-facet" style="--ga-phase: .51"><polygon points="-245,930 123,236 489,930"/></g>
+        <g class="ga-facet" style="--ga-phase: .65"><polygon points="-10,930 216,505 434,930" opacity=".4"/></g>
+        <g class="ga-facet" style="--ga-phase: .38"><polygon points="389,927 730,282 1071,930" opacity=".55"/></g>
+        <g class="ga-facet" style="--ga-phase: .18"><polygon points="172,930 419,364 685,930" opacity=".66"/></g>
+        <g class="ga-facet" style="--ga-phase: .68"><polygon points="585,930 911,390 1185,930" opacity=".60"/></g>
+        <g class="ga-facet" style="--ga-phase: .01"><polygon points="967,930 1333,243 1695,930"/></g>
+        <g class="ga-facet" style="--ga-phase: .15"><polygon points="1251,930 1469,523 1686,930"/></g>
+      </g>
+      <g fill="url(#ga-light)">
+        <g class="ga-facet" style="--ga-phase: .09"><polygon points="-146,55 438,55 146,611" opacity=".87"/></g>
+        <g class="ga-facet" style="--ga-phase: .72"><polygon points="211,255 803,255 507,817"/></g>
+        <g class="ga-facet" style="--ga-phase: .22"><polygon points="707,120 1335,120 1021,717" opacity=".57"/></g>
+        <g class="ga-facet" style="--ga-phase: .59"><polygon points="1097,459 1560,459 1329,899" opacity=".86"/></g>
+        <g class="ga-facet" style="--ga-phase: .88"><polygon points="367,942 602,505 831,942" opacity=".76"/></g>
+      </g>
+    </svg>
+  </div>
+  <div class="ga-contours" aria-hidden="true">
+    <div class="ga-contour ga-contour-left"></div>
+    <div class="ga-contour ga-contour-right"></div>
+  </div>
+  <header class="ga-masthead">
+    <div class="ga-wrap aw-bar">
+      <a class="ga-brand" href="cover-preview.html#home" data-view="home" aria-label="灰域档案首页">
+        <span class="ga-mark" aria-hidden="true"><i></i></span>
+        <span class="ga-wordmark"><span>灰域档案</span><small>GRAY ARCHIVE</small></span>
+      </a>
+      <span class="aw-place">写作台</span>
+      <div class="aw-actions">
+        <button class="ga-motion-toggle" type="button" data-motion aria-label="界面动效" aria-pressed="true">
+          <svg viewBox="0 0 22 18" width="22" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M2 7v4m4-7v10m4-13v16m4-12v8m4-6v4"/>
+            <path class="ga-stop-mark" d="M1 17 20 1" stroke-width="2.2"/>
+          </svg>
+          <span>动效</span>
+        </button>
+        <button id="save" class="aw-btn">保存草稿</button>
+        <button id="export" class="aw-btn primary">导出 Markdown <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="ga-wrap aw-main">
+    <div class="aw-top">
+      <div class="aw-drafts"><select id="drafts" aria-label="切换本地草稿"></select><button class="aw-btn" id="new">＋ 新建文章</button></div>
+      <div class="aw-state"><i></i><span id="status" role="status">示例草稿 · 仅本地</span></div>
+    </div>
+    <div class="aw-tabs" role="group" aria-label="写作视图"><button data-pane-to="edit" aria-pressed="true">编辑</button><button data-pane-to="preview" aria-pressed="false">实时预览</button></div>
+    <div class="aw-columns">
+      <section class="aw-editor" aria-label="编辑文章">
+        <div class="aw-strip"><h2>文章设置</h2><span>FRONT MATTER</span></div>
+        <div class="aw-fields">
+          <label class="wide">标题<input id="title" type="text" placeholder="输入文章标题" autocomplete="off"></label>
+          <label class="wide">导语<input id="description" type="text" placeholder="选填，留空时隐藏这一行" autocomplete="off"></label>
+          <label>分类<input id="category" type="text" placeholder="例如，数学" autocomplete="off"></label>
+          <label>封面<select id="style">
+            <option value="auto">跟随分类</option>
+            <optgroup label="按文章生成" id="kinds"></optgroup>
+            <option value="custom">自选图片…</option>
+          </select></label>
+          <div class="wide aw-picture"><label><input id="visible" type="checkbox">在文首显示封面</label>
+            <button class="aw-link" id="replace">选择图片</button>
+            <input type="file" id="file" accept="image/jpeg,image/webp,image/png" hidden>
+          </div>
+        </div>
+        <div class="aw-strip"><h2>正文</h2><span id="count"></span></div>
+        <div class="aw-body">
+          <div class="aw-tools" role="group" aria-label="插入 Markdown">
+            <button data-insert="heading" title="二级标题">H2</button><button data-insert="bold" title="加粗"><b>B</b></button>
+            <button data-insert="quote" title="引用">❝</button><button data-insert="code" title="代码块">&lt;/&gt;</button><button data-insert="inline" title="行内公式" aria-label="插入行内公式">𝑥²</button><button data-insert="math" title="独立公式" aria-label="插入独立公式">∑</button><button data-insert="table" title="表格">▦</button>
+            <small>MARKDOWN</small>
+          </div>
+          <textarea id="body" spellcheck="false" aria-label="Markdown 正文" placeholder="从这里开始写作…"></textarea>
+        </div>
+      </section>
+      <section class="aw-preview ga-reader" aria-label="实时预览">
+        <div class="aw-strip"><h2>实时预览</h2><span id="preview-state">本地渲染</span></div>
+        <article class="ga-reading-surface">
+          <header class="ga-reading-header">
+            <div class="ga-kicker"><span data-reading-meta id="preview-category"></span></div>
+            <h1 id="preview-title"></h1>
+            <p class="ga-reading-lead" id="preview-lead"></p>
+            <img width="960" height="360" alt="" id="cover">
+          </header>
+          <div class="ga-reading-prose" id="rendered"></div>
+        </article>
+      </section>
+    </div>
+    <footer class="aw-foot">草稿保存在当前浏览器。预览不请求外部图片，也不执行 Hexo 标签插件。</footer>
+  </main>
+  <dialog id="output" aria-labelledby="export-title">
+    <div class="aw-strip"><h2 id="export-title">导出文章</h2><button class="aw-link" id="close">关闭 ×</button></div>
+    <div class="aw-export"><p>将 Markdown 存入 <code>source/_posts/</code>。封面字段需由主题读取。</p>
+      <pre id="source"></pre>
+      <p id="asset-path"></p>
+      <div class="aw-downloads"><a id="image-download" class="aw-btn" download>下载封面</a><a class="aw-btn primary" id="md-download" download>下载 .md</a></div>
+    </div>
+  </dialog>
+</div>
+</body>
+</html>

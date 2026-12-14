@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <!-- Built by build-author.cjs from author/template.html and the reading page. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'">
+  <title>写作台 · 灰域档案</title>
+  <link rel="stylesheet" href="proposal.css">
+  <link rel="stylesheet" href="motion.css">
+  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="author/editor.css">
+  <script defer src="motion.js"></script>
+  <script defer src="covers.js"></script>
+  <script defer src="author/vendor/markdown-it.min.js"></script>
+  <script defer src="author/markdown.js"></script>
+  <script defer src="author/editor.js"></script>
+</head>
+<body>
+<div id="gray-archive-preview" data-motion-preview data-author data-pane="edit">
+  <!-- sky -->
+  <header class="ga-masthead">
+    <div class="ga-wrap aw-bar">
+      <!-- brand -->
+      <span class="aw-place">写作台</span>
+      <div class="aw-actions">
+        <!-- motion -->
+        <button id="save" class="aw-btn">保存草稿</button>
+        <button id="export" class="aw-btn primary">导出 Markdown <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="ga-wrap aw-main">
+    <div class="aw-top">
+      <div class="aw-drafts"><select id="drafts" aria-label="切换本地草稿"></select><button class="aw-btn" id="new">＋ 新建文章</button></div>
+      <div class="aw-state"><i></i><span id="status" role="status">示例草稿 · 仅本地</span></div>
+    </div>
+    <div class="aw-tabs" role="group" aria-label="写作视图"><button data-pane-to="edit" aria-pressed="true">编辑</button><button data-pane-to="preview" aria-pressed="false">实时预览</button></div>
+    <div class="aw-columns">
+      <section class="aw-editor" aria-label="编辑文章">
+        <div class="aw-strip"><h2>文章设置</h2><span>FRONT MATTER</span></div>
+        <div class="aw-fields">
+          <label class="wide">标题<input id="title" type="text" placeholder="输入文章标题" autocomplete="off"></label>
+          <label class="wide">导语<input id="description" type="text" placeholder="选填，留空时隐藏这一行" autocomplete="off"></label>
+          <label>分类<input id="category" type="text" placeholder="例如，数学" autocomplete="off"></label>
+          <label>封面<select id="style">
+            <option value="auto">跟随分类</option>
+            <optgroup label="按文章生成" id="kinds"></optgroup>
+            <option value="custom">自选图片…</option>
+          </select></label>
+          <div class="wide aw-picture"><label><input id="visible" type="checkbox">在文首显示封面</label>
+            <button class="aw-link" id="replace">选择图片</button>
+            <input type="file" id="file" accept="image/jpeg,image/webp,image/png" hidden>
+          </div>
+        </div>
+        <div class="aw-strip"><h2>正文</h2><span id="count"></span></div>
+        <div class="aw-body">
+          <div class="aw-tools" role="group" aria-label="插入 Markdown">
+            <button data-insert="heading" title="二级标题">H2</button><button data-insert="bold" title="加粗"><b>B</b></button>
+            <button data-insert="quote" title="引用">❝</button><button data-insert="code" title="代码块">&lt;/&gt;</button><button data-insert="inline" title="行内公式" aria-label="插入行内公式">𝑥²</button><button data-insert="math" title="独立公式" aria-label="插入独立公式">∑</button><button data-insert="table" title="表格">▦</button>
+            <small>MARKDOWN</small>
+          </div>
+          <textarea id="body" spellcheck="false" aria-label="Markdown 正文" placeholder="从这里开始写作…"></textarea>
+        </div>
+      </section>
+      <section class="aw-preview ga-reader" aria-label="实时预览">
+        <div class="aw-strip"><h2>实时预览</h2><span id="preview-state">本地渲染</span></div>
+        <article class="ga-reading-surface">
+          <header class="ga-reading-header">
+            <div class="ga-kicker"><span data-reading-meta id="preview-category"></span></div>
+            <h1 id="preview-title"></h1>
+            <p class="ga-reading-lead" id="preview-lead"></p>
+            <img width="960" height="360" alt="" id="cover">
+          </header>
+          <div class="ga-reading-prose" id="rendered"></div>
+        </article>
+      </section>
+    </div>
+    <footer class="aw-foot">草稿保存在当前浏览器。预览不请求外部图片，也不执行 Hexo 标签插件。</footer>
+  </main>
+  <dialog id="output" aria-labelledby="export-title">
+    <div class="aw-strip"><h2 id="export-title">导出文章</h2><button class="aw-link" id="close">关闭 ×</button></div>
+    <div class="aw-export"><p>将 Markdown 存入 <code>source/_posts/</code>。封面字段需由主题读取。</p>
+      <pre id="source"></pre>
+      <p id="asset-path"></p>
+      <div class="aw-downloads"><a id="image-download" class="aw-btn" download>下载封面</a><a class="aw-btn primary" id="md-download" download>下载 .md</a></div>
+    </div>
+  </dialog>
+</div>
+</body>
+</html>

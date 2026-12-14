@@ -3,8 +3,7 @@
   if (!root?.hasAttribute('data-motion-preview')) return;
   const one = selector => root.querySelector(selector);
   const nav = one('.ga-navigation');
-  const buttons = [...nav.querySelectorAll('a')];
-  const dialog = one('.ga-search-dialog');
+  const dialog = one('.ga-search-dialog, #output');
   const toggle = one('[data-motion]');
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const settings = { stagger: true, swing: 40, period: 6, contourSwing: 44, contourPeriod: 7, speed: 100, relief: 100 };
@@ -123,6 +122,9 @@
   new ResizeObserver(fitBackdrop).observe(root);
   fitBackdrop();
 
+  // The author page reuses the ambient layer, with its own controls below.
+  if (root.hasAttribute('data-author')) return;
+  const buttons = [...nav.querySelectorAll('a')];
   const marker=document.createElement('span');
   marker.className='ga-glider';
   marker.setAttribute('aria-hidden','true');
