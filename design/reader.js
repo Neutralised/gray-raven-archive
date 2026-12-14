@@ -193,7 +193,7 @@
   function remember(origin,trigger,initial) {
     const rail = trigger.closest('.ga-window');
     source = {top:scroller.scrollTop, rail, left:rail?.scrollLeft, trigger, width:root.clientWidth, initial};
-    const text = rail ? '返回时间线' : {home:'返回首页',archive:'返回归档',tags:'返回标签',about:'返回关于'}[origin];
+    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',about:'返回关于'}[origin];
     for (const label of all('[data-return-name]')) label.textContent = text;
   }
   root.addEventListener('ga:return', () => {

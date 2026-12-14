@@ -2,21 +2,28 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
-const reader = process.argv.includes('--reader');
+const covers = process.argv.includes('--covers');
+const reader = covers || process.argv.includes('--reader');
 const motion = reader || process.argv.includes('--motion');
-const source = reader ? 'reading-preview.html' : motion ? 'motion-preview.html' : 'timeline-window-proposal.html';
+const source = covers ? 'cover-preview.html' : reader ? 'reading-preview.html' : motion ? 'motion-preview.html' : 'timeline-window-proposal.html';
 const markup = read(source).split('<body>')[1].split('</body>')[0].trim();
 const output = process.argv[2];
-const allowed = reader ? ['gray-archive-reader.html','gray-archive-typeset.html','gray-archive-continuous.html'] : motion ? ['gray-archive-motion.html','gray-archive-background.html','gray-archive-phases.html','gray-archive-baseline.html'] : ['gray-archive-route.html'];
+const allowed = covers ? ['gray-archive-covers.html'] : reader ? ['gray-archive-reader.html','gray-archive-typeset.html','gray-archive-continuous.html'] : motion ? ['gray-archive-motion.html','gray-archive-background.html','gray-archive-phases.html','gray-archive-baseline.html'] : ['gray-archive-route.html'];
 if (!output || !allowed.includes(path.basename(output))) throw Error('Specify ' + allowed.join(' or '));
 // A bounded reading viewport keeps sticky navigation and actual scroll progress usable in auto-sized embeds.
 const focus = path.basename(output)==='gray-archive-continuous.html' ? ' data-start="ga-offset"' : path.basename(output)==='gray-archive-typeset.html' ? ' data-start="ga-dimensions"' : '';
 const stage = reader ? '<div id="ga-reader-stage"' + focus + ' role="region" aria-label="灰域档案长文阅读">' + markup + '</div>' : markup;
 const mathCss = reader ? read('katex/katex.min.css').replace(/fonts\/[\w-]+\.woff2/g, file =>
   'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname,'katex',file)).toString('base64')) : '';
-const fragment = [stage, '<style>', read('proposal.css'),motion?read('motion.css'):'',mathCss,reader?read('reader.css'):'',
-  '</style>', '<script>',reader?read('reader.js'):'',read('proposal.js'),motion?read('motion.js'):'','</script>'].join('\n')
-  .replace(/art\/[\w-]+\.webp/g,file=>'data:image/webp;base64,' + fs.readFileSync(path.join(__dirname,file)).toString('base64'));
+// The v0.6 demo replaces the seven static thumbnails with the drawing functions.
+const scripts = covers ? require('./build-covers.cjs').js.map(read) : [];
+const embedArt = file => {
+  if (covers && !['art/map-bg.webp','art/diagram.webp','art/route-study.webp'].includes(file)) return file;
+  return 'data:image/webp;base64,' + fs.readFileSync(path.join(__dirname,file)).toString('base64');
+};
+const fragment = [stage, '<style>', read('proposal.css'),motion?read('motion.css'):'',mathCss,reader?read('reader.css'):'',covers?read('cover-preview.css'):'',
+  '</style>', '<script>',...scripts,reader?read('reader.js'):'',read('proposal.js'),motion?read('motion.js'):'','</script>'].join('\n')
+  .replace(/art\/[\w-]+\.webp/g,embedArt);
 if (fragment.includes('\\n') || fragment.includes('\\"') || Buffer.byteLength(fragment)>1000000) throw Error('Invalid markup or file size: ' + Buffer.byteLength(fragment));
 fs.writeFileSync(output,fragment);
 console.log(output,Buffer.byteLength(fragment));

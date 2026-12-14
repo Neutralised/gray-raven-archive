@@ -156,12 +156,15 @@
   ];
   for (const [date,title,tag,lead,text] of notes) articles[date] = {date,title,tag,lead,body:[['笔记',text]]};
   const entries = Object.entries(articles).sort((a,b) => b[1].date.localeCompare(a[1].date));
-  const covers = {
-    prism:'art/prism.webp', map:'art/map.webp', writing:'art/writing.webp', hexo:'art/hexo.webp',
-    grid:'art/grid.webp', orbit:'art/orbit.webp', lattice:'art/lattice.webp'
-  };
-  const gallery = ['prism','map','writing','hexo','grid','orbit','lattice','prism','map','grid','orbit','writing','hexo','prism','lattice','orbit','map'];
-  entries.forEach(([, article], index) => article.image = covers[gallery[index % gallery.length]]);
+  const galleryView = root.hasAttribute('data-cover-preview') ? mountCoverGallery(root,entries) : null;
+  if (!galleryView) {
+    const covers = {
+      prism:'art/prism.webp', map:'art/map.webp', writing:'art/writing.webp', hexo:'art/hexo.webp',
+      grid:'art/grid.webp', orbit:'art/orbit.webp', lattice:'art/lattice.webp'
+    };
+    const gallery = ['prism','map','writing','hexo','grid','orbit','lattice','prism','map','grid','orbit','writing','hexo','prism','lattice','orbit','map'];
+    entries.forEach(([, article], index) => article.image = covers[gallery[index % gallery.length]]);
+  }
   const archiveList = root.querySelector('[data-archive-list]');
   const archiveRoute = root.querySelector('[data-archive-route]');
   root.querySelector('[data-count]').textContent = entries.length + ' 篇';
@@ -215,7 +218,8 @@
     const surface = element('div','','ga-card-surface');
     const picture = new Image(960,336);
     picture.alt='';
-    picture.src=post.image;
+    if (galleryView) galleryView.load(picture,post,post.image,true);
+    else picture.src=post.image;
     const content = element('div','','ga-card-content');
     content.append(element('p',post.tag),element('h3',post.title),element('span','','ga-arrow'));
     surface.append(picture,content);
@@ -327,12 +331,18 @@
   }
   for (const b of root.querySelectorAll('[data-mode]')) b.addEventListener('click',()=>{
     setMode(b.dataset.mode);
-    window.openai?.setWidgetState?.({privateContent:{mode:b.dataset.mode}})?.catch(()=>{});
+    if (galleryView) galleryView.save();
+    else window.openai?.setWidgetState?.({privateContent:{mode:b.dataset.mode}})?.catch(()=>{});
   });
   const restore=state=>{const m=state?.privateContent?.mode;if (m==='timeline'||m==='list') setMode(m);};
   restore(window.openai?.widgetState);
   window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
-  if (root.hasAttribute('data-reader-preview') && location.hash !== '#home') {
+  if (galleryView && location.hash === '#timeline') {
+    setMode('timeline');
+    show('archive',true);
+  } else if (galleryView && (!location.hash || location.hash === '#covers')) {
+    show('covers',true);
+  } else if (root.hasAttribute('data-reader-preview') && location.hash !== '#home') {
     read('layers', root.querySelector('.ga-primary'), true);
   }
   if (globalThis.Tweak && !root.hasAttribute('data-motion-preview')) {
