@@ -3,10 +3,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
-const file=s=>path.resolve(__dirname,s);
+const file=s=>path.resolve(__dirname,'../design',s);
 const site=pathToFileURL(file('site-preview.html')).href;
 const snapshots=process.argv.includes('--screenshots');
-assert.equal(fs.readFileSync(file('site-preview.html'),'utf8').replaceAll('\r\n','\n'),require('./build-site.cjs').build());
+assert.equal(fs.readFileSync(file('site-preview.html'),'utf8').replaceAll('\r\n','\n'),require('../tools/build-site.cjs').build());
 async function check(browser,width){
   const errors=[],leaks=[];
   const mobile=width<500;
@@ -14,8 +14,8 @@ async function check(browser,width){
   page.setDefaultTimeout(4300);
   const q=s=>page.locator(s);
   page.on('pageerror',err=>errors.push(err.message));
-  page.on('request',r=>{if (r.url().includes('/author/') && r.frame().url().includes('site-preview'))leaks.push(r.url())});
-  const snap=async name=>{if(snapshots){await page.waitForTimeout(330);await page.screenshot({path:file('site-'+name+'.png')})}};
+  page.on('request',r=>{if ((r.url().includes('/author/')||r.url().includes('/shared/vendor/')||r.url().includes('/shared/markdown.js')) && r.frame().url().includes('site-preview'))leaks.push(r.url())});
+  const snap=async name=>{if(snapshots){await page.waitForTimeout(330);await page.screenshot({path:file('../docs/screenshots/site-'+name+'.png')})}};
   const settled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const panel=()=>q('[data-panel]:visible').getAttribute('data-panel');
   const bounds=async()=>{

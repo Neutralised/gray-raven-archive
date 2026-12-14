@@ -4,7 +4,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 
-const preview = pathToFileURL(path.join(__dirname, 'reading-preview.html')).href;
+const preview = pathToFileURL(path.join(__dirname,'../design','reading-preview.html')).href;
 const host = 'table, th, td {color:#c7d4ff; background:#152538}';
 
 function luminance(rgb) {

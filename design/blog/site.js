@@ -3,11 +3,11 @@ function mountSite(root,entries,months,renderList,element) {
   const one=s=>root.querySelector(s);
   const all=s=>[...root.querySelectorAll(s)];
   const grid=one('.gs-grid');
-  const branches=[
-    ['design','视觉设计','terrain','界面设计','设计手记'],
-    ['code','前端开发','blueprint','开发笔记'],
-    ['notes','写作与排版','signal','写作笔记']
-  ];
+  const branches=[['design','视觉设计','terrain'],['code','前端开发','blueprint'],['notes','写作与排版','signal']];
+  for(const [,post] of entries){
+    const label=post.category;
+    if(!branches.some(([,name])=>name===label))branches.push(['group-'+label,label,GrayCovers.describe(post).kind]);
+  }
   const groups=new Map();
   let active;
   function select(key) {
@@ -18,8 +18,9 @@ function mountSite(root,entries,months,renderList,element) {
     one('[data-category-title]').textContent=label;
     renderList(one('[data-category-list]'),posts);
   }
-  for (const [key,label,style,...tags] of branches) {
-    const posts=entries.filter(([,post])=>tags.includes(post.tag));
+  for (const [key,label,style] of branches) {
+    const posts=entries.filter(([,post])=>post.category===label);
+    if(!posts.length)continue;
     groups.set(key,{label,posts});
     const button=element('button','','gs-branch');
     button.type='button';button.dataset.category=key;
@@ -30,9 +31,9 @@ function mountSite(root,entries,months,renderList,element) {
     button.onclick=()=>select(key);
     grid.append(button);
   }
-  select(branches[0][0]);
+  select(groups.keys().next().value);
   for(const tag of all('[data-filter]')) {
-    const matches=entries.filter(([,post])=>post.tag===tag.dataset.filter);
+    const matches=entries.filter(([,post])=>post.tags.includes(tag.dataset.filter));
     tag.append(element('small',String(matches.length).padStart(2,'0')));
   }
   const monthsBar=one('.gs-months');
@@ -60,12 +61,12 @@ function mountSite(root,entries,months,renderList,element) {
   });
   // Search visible text, not markup. Exclude the duplicate MathML and source strings.
   const searchable=entries.map(([id,post])=>{
-    const rich=one('#ga-entry-'+id)?.content.cloneNode(true);
+    const rich=post.markdown==null?one('#ga-entry-'+id)?.content.cloneNode(true):null;
     rich?.querySelectorAll('.katex-mathml,script,style').forEach(node=>node.remove());
-    const body=rich?.textContent || post.body.flat().join(' ');
-    const category=[...groups.values()].find(group=>group.posts.some(([name])=>name===id))?.label;
+    const body=post.markdown ?? rich?.textContent ?? post.body.flat().join(' ');
+    const category=post.category;
     const summary=[post.lead,body].join(' ').replace(/\s+/g,' ');
-    return {id,post,summary,text:[post.title,post.tag,category,summary].join(' ').toLocaleLowerCase()};
+    return {id,post,summary,text:[post.title,...post.tags,category,summary].join(' ').toLocaleLowerCase()};
   });
   const results=one('[data-search-results]');
   const input=one('.ga-search-field input');
@@ -129,5 +130,70 @@ function mountSite(root,entries,months,renderList,element) {
       (rows[next]||input).focus();
     }
   });
-  return {select,category:()=>active,search};
+  return {select,category:()=>active,search,renderMarkdown:renderLocalArticle};
+}
+
+// Keep the archive chronological. Only the featured slot follows priority.
+function setupBlog(root,entries,featured){
+  const one=s=>root.querySelector(s);
+  const labels=new Set(entries.flatMap(([,post])=>post.tags));
+  one('.ga-tag-picker').replaceChildren(...[...labels].map(name=>{
+    const button=document.createElement('button');button.type='button';button.textContent=name;
+    button.className='cursor-interaction';button.dataset.filter=name;return button;
+  }));
+  const edit=document.createElement('a');edit.dataset.write='';edit.dataset.editPost='';edit.textContent='编辑本文 ↗';
+  one('.ga-reader .ga-kicker').append(edit);
+  one('.ga-latest').hidden=entries.length<2;
+  if(!featured){
+    one('.ga-feature').hidden=true;
+    for(const selector of ['[data-panel=home]','[data-panel=archive]','[data-panel=categories]']){
+      const empty=document.createElement('p');empty.className='am-no-posts';empty.textContent='还没有展示文章。可从写作台选择文章加入博客预览。';
+      one(selector).append(empty);
+    }
+    one('[data-category-title]').textContent='暂无分类';
+    return;
+  }
+  const [id,post]=featured;
+  const title=one('#ga-feature-title'),link=one('.ga-primary'),tag=one('.ga-feature-kicker a'),time=one('.ga-feature-actions time');
+  link.dataset.article=id;link.href='#post/'+id;
+  if(post.title!==title.textContent)title.textContent=post.title;
+  const description=one('.ga-feature-copy p');
+  if(post.lead!==description.textContent)description.textContent=post.lead;
+  description.hidden=!post.lead;
+  tag.dataset.tag=post.tag;tag.textContent=post.tag;
+  time.dateTime=post.date;time.textContent=post.date.replaceAll('-','.');
+  one('.ga-pinned').textContent=post.priority?'置顶':'最新';
+  if(post.cover!=='art/diagram.webp'){
+    one('.ga-feature').classList.add('gs-alternate');
+    one('.ga-figure').removeAttribute('aria-label');
+    for(const label of root.querySelectorAll('.ga-figure-label'))label.hidden=true;
+  }
+}
+
+let markdownReady;
+async function renderLocalArticle(source){
+  function load(src){return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.append(script);
+  })}
+  const result=document.createDocumentFragment(),content=document.createElement('div');
+  try {
+    markdownReady??=load('shared/vendor/markdown-it.min.js').then(()=>load('shared/markdown.js'));
+    await markdownReady;
+    await renderDraft(source,content,document.createElement('span'));
+  }catch{
+    const fallback=document.createElement('p');fallback.textContent=source;result.append(fallback);return result;
+  }
+  let target=result;
+  for(const node of [...content.children]){
+    if(node.localName==='h2'){
+      target=document.createElement('section');target.className='ga-chapter';result.append(target);
+    }
+    if(node.matches('pre')&&node.firstElementChild){
+      node.dataset.language=node.firstElementChild.className.replace(/^language-/,'').toUpperCase()||'TEXT';
+      node.dataset.filename='代码示例';
+    }
+    if(node.matches('.aw-table'))node.className='ga-table-wrap';
+    target.append(node);
+  }
+  return result;
 }

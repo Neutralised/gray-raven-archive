@@ -1,4 +1,4 @@
-// Only the author page loads this module. Parse math inside Markdown's token
+// Loaded by the author or a locally edited article. Parse math inside Markdown's token
 // stream so that code fences, escaped dollars and inline code stay literal.
 const renderDraft = (() => {
   const md = window.markdownit({html:false, linkify:false, typographer:false, maxNesting:32});
@@ -8,9 +8,9 @@ const renderDraft = (() => {
     if (mathReady) return mathReady;
     const css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'author/vendor/katex.min.css';
+    css.href = 'shared/vendor/katex.min.css';
     const script = document.createElement('script');
-    script.src = 'author/vendor/katex.min.js';
+    script.src = 'shared/vendor/katex.min.js';
     mathReady = Promise.all([css,script].map(el=>new Promise((resolve,reject)=>{
       el.onload=resolve;
       el.onerror=reject;
@@ -75,7 +75,11 @@ const renderDraft = (() => {
   md.renderer.rules.table_close=()=>'</table></div>';
   md.renderer.rules.link_open=()=>'<span class="aw-reference">';
   md.renderer.rules.link_close=()=>'</span>';
-  md.renderer.rules.image=(tokens,i)=>'<span>〔图片 · '+escape(tokens[i].content)+'〕</span>';
+  md.renderer.rules.image=(tokens,i)=>{
+    const src=tokens[i].attrGet('src');
+    if(['art/diagram.webp','art/route-study.webp'].includes(src))return '<img class="ga-local-art" src="'+src+'" alt="'+escape(tokens[i].content)+'">';
+    return '<span>〔图片 · '+escape(tokens[i].content)+'〕</span>';
+  };
   let generation=0;
   return async (source,output,indicator)=>{
     const current=++generation;

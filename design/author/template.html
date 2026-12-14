@@ -6,14 +6,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'">
   <title>写作台 · 灰域档案</title>
-  <link rel="stylesheet" href="proposal.css">
-  <link rel="stylesheet" href="motion.css">
-  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="shared/proposal.css">
+  <link rel="stylesheet" href="shared/motion.css">
+  <link rel="stylesheet" href="blog/reader.css">
   <link rel="stylesheet" href="author/editor.css">
-  <script defer src="motion.js"></script>
-  <script defer src="covers.js"></script>
-  <script defer src="author/vendor/markdown-it.min.js"></script>
-  <script defer src="author/markdown.js"></script>
+  <link rel="stylesheet" href="author/manager.css">
+  <script defer src="shared/catalog.js"></script>
+  <script defer src="shared/library.js"></script>
+  <script defer src="author/metadata.js"></script>
+  <script defer src="author/manager.js"></script>
+  <script defer src="shared/motion.js"></script>
+  <script defer src="shared/covers.js"></script>
+  <script defer src="shared/vendor/markdown-it.min.js"></script>
+  <script defer src="shared/markdown.js"></script>
   <script defer src="author/editor.js"></script>
 </head>
 <body>
@@ -25,16 +30,19 @@
       <a class="aw-return" href="site-preview.html" id="back-blog"><span aria-hidden="true">←</span> 返回博客</a>
       <div class="aw-actions">
         <!-- motion -->
+        <button id="manage-toggle" class="aw-btn">文章管理</button>
         <button id="save" class="aw-btn">保存草稿</button>
-        <button id="export" class="aw-btn primary">导出 Markdown <span aria-hidden="true">↗</span></button>
+        <button id="export" class="aw-btn primary">导出 <span aria-hidden="true">↗</span></button>
       </div>
     </div>
   </header>
   <main class="ga-wrap aw-main">
+    <!-- management -->
     <div class="aw-top">
-      <div class="aw-drafts"><select id="drafts" aria-label="切换本地草稿"></select><button class="aw-btn" id="new">＋ 新建文章</button></div>
+      <div class="aw-drafts"><select id="drafts" aria-label="切换文章"></select><button class="aw-btn" id="new">＋ 新建文章</button><button class="aw-link" id="delete">删除</button></div>
       <div class="aw-state"><i></i><span id="status" role="status">示例草稿 · 仅本地</span></div>
     </div>
+    <div class="aw-publish"><span id="visibility"></span><button id="publish" class="aw-btn primary">更新博客预览</button></div>
     <div class="aw-tabs" role="group" aria-label="写作视图"><button data-pane-to="edit" aria-pressed="true">编辑</button><button data-pane-to="preview" aria-pressed="false">实时预览</button></div>
     <div class="aw-columns">
       <section class="aw-editor" aria-label="编辑文章">
@@ -42,12 +50,16 @@
         <div class="aw-fields">
           <label class="wide">标题<input id="title" type="text" placeholder="输入文章标题" autocomplete="off"></label>
           <label class="wide">导语<input id="description" type="text" placeholder="选填，留空时隐藏这一行" autocomplete="off"></label>
-          <label>分类<input id="category" type="text" placeholder="例如，数学" autocomplete="off"></label>
+          <div class="aw-suggest"><label for="category">分类</label><input id="category" type="text" placeholder="选择或新建" autocomplete="off"><div class="aw-results" id="category-options" role="listbox" hidden></div></div>
           <label>封面<select id="style">
             <option value="auto">跟随分类</option>
             <optgroup label="按文章生成" id="kinds"></optgroup>
+            <option value="diagram" hidden>三层界面图解</option>
             <option value="custom">自选图片…</option>
           </select></label>
+          <label>优先级<input type="number" id="priority" min="0" max="99" step="1" value="0" title="0 至 99，值越高越靠前"></label>
+          <div class="aw-suggest"><label for="tags">标签</label><input id="tags" type="text" autocomplete="off" placeholder="输入后回车或用逗号分隔"><div class="aw-results" id="tags-options" role="listbox" hidden></div></div>
+          <div class="wide" id="chips" aria-label="已有标签"></div>
           <div class="wide aw-picture"><label><input id="visible" type="checkbox">在文首显示封面</label>
             <button class="aw-link" id="replace">选择图片</button>
             <input type="file" id="file" accept="image/jpeg,image/webp,image/png" hidden>
@@ -76,7 +88,7 @@
         </article>
       </section>
     </div>
-    <footer class="aw-foot">草稿保存在当前浏览器。预览不请求外部图片，也不执行 Hexo 标签插件。</footer>
+    <footer class="aw-foot">文章与修改仅保存在当前浏览器。更新博客预览不会发布到线上，重要内容请导出备份。</footer>
   </main>
   <dialog id="output" aria-labelledby="export-title">
     <div class="aw-strip"><h2 id="export-title">导出文章</h2><button class="aw-link" id="close">关闭 ×</button></div>
@@ -87,5 +99,6 @@
     </div>
   </dialog>
 </div>
+<!-- original article -->
 </body>
 </html>

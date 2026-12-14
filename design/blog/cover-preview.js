@@ -1,6 +1,6 @@
 // Gallery and sample metadata are confined to the v0.6 preview. They don't
 // participate in the SVG generator or determine the order of the timeline.
-function mountCoverGallery(root, entries) {
+function mountCoverGallery(root, entries, featured) {
   const find = selector => root.querySelector(selector);
   const pictures = find('[data-cover-families]');
   const main = find('[data-cover-large]');
@@ -9,17 +9,8 @@ function mountCoverGallery(root, entries) {
   const title = find('[data-cover-post]');
   const byType = new Map(GrayCovers.kinds.map(k=>[k,[]]));
   const selected = new Map();
-  const examples = {
-    layers:{cover:find('.ga-figure img').getAttribute('src'),show_cover:false,cover_type:'blueprint'},
-    map:{category:'地图'}, writing:{cover_type:'signal'}, '2026-11-25':{category:'教程'}, '2026-11-18':{category:'几何'},
-    '2026-11-09':{cover_type:'terrain'}, '2026-10-21':{cover_type:'signal'},
-    '2026-10-11':{cover_type:'terrain'}, '2026-09-27':{category:'数学'},
-    '2026-09-04':{cover_type:'blueprint'}, '2026-08-06':{category:'随笔'},
-    '2026-07-19':{cover_type:'signal'}
-  };
   let active = 'terrain';
   for (const [name,post] of entries) {
-    Object.assign(post,{slug:name},examples[name]);
     const {kind,manual} = GrayCovers.describe(post);
     post.image = GrayCovers.source(post,{compact:true});
     if (!manual) byType.get(kind).push([name,post]);
@@ -36,9 +27,9 @@ function mountCoverGallery(root, entries) {
     } : null;
     img.src = src;
   };
-  const pinned = entries.find(([name])=>name==='layers')[1];
+  const pinned = featured?.[1];
   const hero = find('.ga-figure img');
-  load(hero,pinned,pinned.cover);
+  if(pinned)load(hero,pinned,GrayCovers.source(pinned));
   hero.addEventListener('error',()=>{
     for (const label of root.querySelectorAll('.ga-figure-label')) label.hidden=true;
     hero.parentNode.removeAttribute('aria-label');
@@ -116,7 +107,8 @@ function mountCoverGallery(root, entries) {
     const rail=find('[data-archive-window]');
     const anchor=[...rail.querySelectorAll('a')].find(a=>a.dataset.article===selected.get(active));
     if (!anchor) return;
-    const stride = rail.querySelector('.ga-entry:nth-child(2)').offsetLeft - rail.querySelector('.ga-entry').offsetLeft;
+    const second=rail.querySelector('.ga-entry:nth-child(2)');
+    const stride=second?second.offsetLeft-rail.querySelector('.ga-entry').offsetLeft:rail.clientWidth;
     const columns = Math.max(1,Math.round(rail.clientWidth/stride));
     const position = [...rail.querySelectorAll('a')].indexOf(anchor);
     rail.scrollLeft = stride * Math.max(0,position-Math.floor(columns/2));
@@ -144,7 +136,12 @@ function mountCoverGallery(root, entries) {
     if (!key) return;
     for (const [kind,group] of byType) if (group.some(([name])=>name===key)) choose(kind,key);
   }
-  choose(active,selected.get(active));
+  if(!selected.has(active))active=selected.keys().next().value;
+  if(active)choose(active,selected.get(active));
+  else {
+    find('.gc-detail').hidden=true;
+    pictures.textContent='暂无使用自动封面的文章。';
+  }
   restore(window.openai?.widgetState);
   window.addEventListener('openai:set_globals',event=>restore(event.detail?.globals?.widgetState));
   return {load,save,restore};

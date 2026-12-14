@@ -72,3 +72,20 @@
   #gray-archive-preview[data-site] .gs-branch span {padding-right:7px;}
   #gray-archive-preview[data-site] .gs-months button {padding:6px;}
 }
+#gray-archive-preview[data-site] {
+  & .ga-kicker [data-edit-post] {margin-left:auto;letter-spacing:0;font:650 14px var(--ga-sans);color:#1465a6;}
+  & .ga-feature-copy :is(h2,p), & .ga-archive-row strong, & .gs-branch strong, & .ga-tag-picker button, & .ga-reading-header h1, & .ga-card-content h3 {overflow-wrap:anywhere;}
+  & .gs-alternate .ga-figure img {object-fit:cover;clip-path:polygon(13% 0,100% 0,100% 100%,0 100%);}
+  & .gs-alternate .ga-feature-copy {width:45%;}
+  & .gs-alternate .ga-figure {width:54%;right:0;}
+  & .gs-alternate .ga-feature-copy p {white-space:normal;}
+  & .gs-alternate h2 {font-size:clamp(24px,3.45cqi,52px);}
+  & .am-no-posts {background:#f9fcff;padding:48px 20px;text-align:center;}
+  & .ga-reading-prose .katex-display {overflow-x:auto;overflow-y:hidden;padding-block:8px;}
+}
+#gray-archive-preview .ga-local-art {width:100%;height:auto;}
+@container ga (max-width:735px){
+  #gray-archive-preview[data-site] .gs-alternate .ga-feature-copy {width:100%;}
+  #gray-archive-preview[data-site] .gs-alternate .ga-figure {width:100%;margin:0;aspect-ratio:2.67;position:relative;top:auto;transform:none;}
+  #gray-archive-preview[data-site] .gs-alternate .ga-figure img {clip-path:none;}
+}

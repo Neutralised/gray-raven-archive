@@ -1,12 +1,9 @@
 (() => {
   const root = document.getElementById('gray-archive-preview');
   if (!root) return;
-  const articles = {
-    layers: { title: '把《战双》的界面拆成三层', date: '2026-12-12', tag: '界面设计', lead: '关卡地图上的蓝色菱形和连线，放进博客，能帮读者找到文章吗？', body: [['底层 · 背景', '打开关卡地图，第一眼能看见的是关卡。等高线藏在后面，让路径有了方位。用在博客上，这些线条可以留在页边，给正文腾出一块干净的底色。'], ['中层 · 内容', '置顶文章和归档列表使用直角边线和少量切角。日期跟着卡片走，相邻封面之间用折线连接。读者可以先扫过时间，也可以直接挑一篇感兴趣的文章。'], ['上层 · 交互', '空心菱形标出文章的位置，最新一篇用实心标记。关掉颜色，读者依然可以根据形状判断哪一篇更新。']] },
-    map: { title: '从关卡地图到文章时间线', date: '2026-12-10', tag: '界面设计', lead: '把关卡的节点结构借给最近文章区。', body: [['节点如何排序', '文章按发布日期倒序排列。日期标记贴着各自的文章，连线在节点之间传递先后关系。'], ['窄屏阅读', '手机上仍然沿着同一条路线浏览。向左轻扫封面就能看到更早的文章，想按月份查找时也可以切到归档列表。']] },
-    writing: { title: '中文长文的行距与留白', date: '2026-12-06', tag: '写作笔记', lead: '让段落、插图和标题各有位置。', body: [['用小标题定位', '一段文字解决一个问题。读者通过小标题先找到感兴趣的部分，再决定是否从头读起。'], ['给中文留出行距', '正文保持单栏。较宽的行距让相邻段落容易分辨，日期和标签放在标题附近。']] },
-    hexo: { title: '我的 Hexo 主题目录', date: '2026-12-02', tag: '开发笔记', lead: '梳理首页、归档和文章的共用结构。', body: [['首页与组件', '顶栏和页脚共享，首页从文章元数据里取标题、日期、标签和封面。'], ['归档与正文', '归档按日期组织。文章正文使用独立阅读布局，共用标题、分隔线和交互样式。']] }
-  };
+  const integrated=root.hasAttribute('data-site');
+  const library=integrated ? GrayLibrary.load() : null;
+  const articles=integrated ? GrayLibrary.published(library) : sampleArticles();
   const panels = [...root.querySelectorAll('[data-panel]')];
   const nav = [...root.querySelectorAll('.ga-navigation a')];
   const dialog = root.querySelector('.ga-search-dialog');
@@ -49,10 +46,12 @@
   }
   function setTag(tag) {
     activeTag = tag || activeTag;
+    if(integrated && ![...tagPicker.children].some(b=>b.dataset.filter===activeTag))activeTag=tagPicker.firstElementChild?.dataset.filter;
     for (const button of tagPicker.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.filter === activeTag));
-    renderList(tagList, Object.entries(articles).filter(([, article]) => article.tag === activeTag));
+    renderList(tagList, entries.filter(([, article]) => (article.tags||[article.tag]).includes(activeTag)));
   }
   function show(view, initial = false) {
+    if(view!=='reading')readVersion++;
     if (activePanel !== 'reading') priorPanel = activePanel;
     const previous = activePanel;
     activePanel = view;
@@ -69,10 +68,18 @@
       else root.querySelector('.ga-masthead').scrollIntoView({ block: 'start' });
     }
   }
-  function read(name, trigger, initial = false) {
+  let readVersion=0;
+  async function read(name, trigger, initial = false) {
     const article = articles[name];
     if (!Object.hasOwn(articles,name)) return;
+    const version=++readVersion;
+    let rendered;
+    if(article.markdown!=null){
+      rendered=await site.renderMarkdown(article.markdown);
+      if(version!==readVersion)return;
+    }
     currentPost = name;
+    if(integrated)root.querySelector('[data-edit-post]').href='author-preview.html?edit='+encodeURIComponent(name);
     if (activePanel !== 'reading') sourceTop=window.scrollY;
     readingTitle.textContent = article.title;
     root.querySelector('[data-reading-meta]').textContent = `${article.tag} ／ ${dateText(article.date)}`;
@@ -80,7 +87,8 @@
     const prose = root.querySelector('[data-reading-prose]');
     prose.replaceChildren();
     const rich = root.querySelector('#ga-entry-' + name);
-    if (rich) prose.append(rich.content.cloneNode(true));
+    if (rendered) prose.append(rendered);
+    else if (rich) prose.append(rich.content.cloneNode(true));
     else for (const [title, text] of article.body) {
       const section = element('section', '', 'ga-chapter');
       section.append(element('h2', title), element('p', text));
@@ -145,25 +153,10 @@
   dialog.querySelector('.ga-dialog-close').addEventListener('click', () => dialog.close());
   searchInput.addEventListener('input', filterSearch);
 
-  // Additional sample posts share the listing, tag, search and reading views.
-  const notes = [
-    ['2026-11-25','用 CSS 绘制细线地图','开发笔记','用两组相交的渐变画出网格。','先给底图加上横线与竖线，再把颜色调淡。缩到手机宽度时，保留原先的线距，只裁掉屏幕以外的部分。'],
-    ['2026-11-18','为封面建立一套几何规则','界面设计','七张封面的共同点是同一套构图比例。','每张图只保留一个视觉中心。把它们缩小到归档卡片的尺寸，如果还分得清各自的轮廓，就可以继续加刻度与细线。'],
-    ['2026-11-09','个人博客信息架构草图','设计手记','访客通常从一篇文章开始认识博客。','我先画出从文章到标签、再从标签回到归档的路线，最后才补上首页。这样的顺序让每个入口都有明确的去处。'],
-    ['2026-10-29','主题组件的命名方式','开发笔记','把同一个组件在模板和样式中的名字统一起来。','例如标题、日期、封面都归属于文章卡片。用同一前缀组织这些元素，就能通过名称找到对应的模板。'],
-    ['2026-10-21','阅读视线如何找到焦点','界面设计','小小的实心菱形能引导视线落到一篇文章上。','拿掉强调色，再检查日期签、焦点框和标题字号。只剩灰度时，也应该能分辨当前选中的文章。'],
-    ['2026-10-11','整理文章元数据','开发笔记','日期决定顺序，标签负责把相关内容聚到一起。','新建文章时填入标题和日期，封面可以稍后补齐。归档和搜索使用同一份元数据，省去重复编辑。'],
-    ['2026-09-27','记一次构图比例调整','设计手记','把主图右移一点，标题便能多留两个字的空间。','测试时我选了三种长度的标题。长标题自然换到第二行后，仍需要与下方摘要保持足够的距离。'],
-    ['2026-09-16','内容页面的标题层级','写作笔记','只读一遍小标题也应该能看出文章的脉络。','先摘出所有小标题，按顺序读一遍。遇到含义重复的地方，合并段落往往比增加一级标题更有效。'],
-    ['2026-09-04','在窄屏下整理导航','开发笔记','手指点按时，文字周围也需要留出空间。','手机上把站名和搜索留在第一行，四个常用入口移到下一行平分宽度。这样就能保留完整的中文标签。'],
-    ['2026-08-20','档案卡片的边角细节','界面设计','一道切角就能让普通矩形拥有方向感。','右下角的斜切与阅读按钮朝向一致。切角的尺寸始终小于一行文字的高度，避免打断标题的轮廓。'],
-    ['2026-08-06','把零散笔记编成时间顺序','写作笔记','有些笔记在写完很久后才会找到合适的位置。','把日期写在标题旁边，再按月份回看，就能发现几篇独立的记录其实描述了同一次改动。'],
-    ['2026-07-19','颜色与形状一起说明状态','设计手记','一次只点亮一个导航入口。','把当前页的文字改为蓝色，并在它的下方放一条细线。即使颜色差异不明显，位置依旧清楚。'],
-    ['2026-07-03','开始搭建个人档案','开发笔记','为刚写下的文章留一个回头能找到的位置。','第一版只放了日期、标题和链接。随着内容慢慢积累，按月回看文章的需求也变得清晰起来。']
-  ];
-  for (const [date,title,tag,lead,text] of notes) articles[date] = {date,title,tag,lead,body:[['笔记',text]]};
   const entries = Object.entries(articles).sort((a,b) => b[1].date.localeCompare(a[1].date));
-  const galleryView = root.hasAttribute('data-cover-preview') ? mountCoverGallery(root,entries) : null;
+  const featured=integrated?entries.slice().sort((a,b)=>b[1].priority-a[1].priority)[0]:entries.find(([name])=>name==='layers');
+  if(integrated)setupBlog(root,entries,featured);
+  const galleryView = root.hasAttribute('data-cover-preview') ? mountCoverGallery(root,entries,featured) : null;
   if (!galleryView) {
     const covers = {
       prism:'art/prism.webp', map:'art/map.webp', writing:'art/writing.webp', hexo:'art/hexo.webp',
@@ -237,6 +230,7 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   function mount(viewport,records) {
     const route=viewport.parentNode;
+    if(!records.length){route.hidden=true;return}
     const rail=viewport.querySelector('ol');
     rail.replaceChildren(...records.map(card));
     route.append(root.querySelector('#ga-browse-controls').content.cloneNode(true));
@@ -329,7 +323,7 @@
     new ResizeObserver(measure).observe(viewport);
     measure();
   }
-  mount(root.querySelector('[data-home-window]'),entries.filter(([name])=>name!=='layers'));
+  mount(root.querySelector('[data-home-window]'),entries.filter(row=>row!==featured));
   mount(root.querySelector('[data-archive-window]'),entries);
   function setMode(mode) {
     archiveList.hidden=mode==='timeline';
@@ -365,22 +359,28 @@
     e.preventDefault();
     location.assign(action.getAttribute('href')+'#return');
   });
+  if(integrated)window.addEventListener('pageshow',event=>{
+    if(event.persisted && GrayLibrary.load().revision!==library.revision)location.reload();
+  });
   const saved=write && history.state?.bookmark;
   if (saved && panels.some(p=>p.dataset.panel===saved.panel)) {
     setMode(saved.mode);
     setTag(saved.tag);
     site?.select(saved.category);
     galleryView?.restore?.({privateContent:{cover:saved.gallery}});
-    const from=saved.panel==='reading'?saved.prior:saved.panel;
+    const missing=saved.panel==='reading'&&!Object.hasOwn(articles,saved.post);
+    const from=missing?'archive':saved.panel==='reading'?saved.prior:saved.panel;
     show(from,true);
     homeRail.scrollLeft=saved.home;
     archiveRail.scrollLeft=saved.rail;
-    if (saved.panel==='reading') {
+    let restored;
+    if (!missing && saved.panel==='reading') {
       const panel=panels.find(p=>p.dataset.panel===from);
       const trigger=[...panel.querySelectorAll('[data-article]')].find(a=>a.dataset.article===saved.post && a.getClientRects().length) || searchTrigger;
       window.scrollTo(0,saved.sourceTop);
-      read(saved.post,trigger,true);
-      root.querySelectorAll('.ga-code').forEach((node,i)=>{node.open=saved.folds[i]??true});
+      restored=read(saved.post,trigger,true).then(()=>{
+        root.querySelectorAll('.ga-code').forEach((node,i)=>{node.open=saved.folds[i]??true});
+      });
     }
     if (saved.search) {
       openSearch(); searchInput.value=saved.search.query; filterSearch(); searchResults.scrollTop=saved.search.top;
@@ -392,14 +392,14 @@
       if (!saved.search) (note && note.getClientRects().length ? note : write).focus({preventScroll:true});
       window.scrollTo(0,saved.y);
     };
-    window.addEventListener('pageshow',e=>{ if(!e.persisted) requestAnimationFrame(finish) },{once:true});
+    window.addEventListener('pageshow',e=>{ if(!e.persisted) Promise.resolve(restored).then(()=>requestAnimationFrame(finish)) },{once:true});
     history.replaceState({...history.state,bookmark:null},'');
   } else if (site) {
     const target=location.hash.slice(1)||'home';
     if(target==='timeline') {setMode('timeline');show('archive',true)}
     else if(target==='search') openSearch();
     else if(target.startsWith('post/') && Object.hasOwn(articles,target.slice(5))) read(target.slice(5),root.querySelector('.ga-primary'),true);
-    else if(target.startsWith('ga-') && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);
+    else if(target.startsWith('ga-') && articles.layers && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);
     else show(target!=='reading' && panels.some(p=>p.dataset.panel===target)?target:'missing',true);
   } else if (galleryView && location.hash === '#timeline') {
     setMode('timeline');

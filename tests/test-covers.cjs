@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
-const covers = require('./covers.js');
-const url = pathToFileURL(path.join(__dirname,'cover-preview.html')).href;
+const covers = require('../design/shared/covers.js');
+const url = pathToFileURL(path.join(__dirname,'../design','cover-preview.html')).href;
 const expected = ['随笔','算法','教程'];
-assert.equal(fs.readFileSync(path.join(__dirname,'cover-preview.html'),'utf8'),require('./build-covers.cjs').build(),'rebuild with node design/build-covers.cjs');
+assert.equal(fs.readFileSync(path.join(__dirname,'../design','cover-preview.html'),'utf8'),require('../tools/build-covers.cjs').build(),'rebuild with node tools/build-covers.cjs');
 assert.deepEqual(covers.kinds,['terrain','signal','blueprint']);
 assert.equal(covers.describe({title:'demo',categories:['数学']}).kind,'signal');
 for (const [i,kind] of covers.kinds.entries()) {

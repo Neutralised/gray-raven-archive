@@ -1,13 +1,13 @@
 // Standalone authoring prototype. No author resources are added to the blog shell.
 const fs = require('node:fs');
 const path = require('node:path');
-const file = name => path.join(__dirname, name);
+const file = name => path.join(__dirname,'../design',name);
 const read = name => fs.readFileSync(file(name), 'utf8');
 function vendor(folder) {
   const paths=[path.resolve(folder)];
   const md=path.dirname(require.resolve('markdown-it/package.json',{paths}));
   const tex=path.dirname(require.resolve('katex',{paths}));
-  const lib='author/vendor/';
+  const lib='shared/vendor/';
   fs.mkdirSync(file(lib+'fonts'),{recursive:true});
   const copy=(src,target)=>fs.copyFileSync(src,file(lib+target));
   copy(path.join(md,'dist/markdown-it.min.js'),'markdown-it.min.js');
@@ -32,6 +32,9 @@ function build() {
     return template.slice(from,to).trim();
   };
   return read('author/template.html').replaceAll('\r\n','\n')
+    .replace('    <!-- management -->',()=>read('author/manager.html').replaceAll('\r\n','\n').trimEnd())
+    .replace('<!-- original article -->',()=>piece('<template id="ga-entry-layers"','<template id="ga-browse-controls"')
+      .replace(/<!-- (\$[^>]+) -->[\s\S]*?<!-- \/tex -->/g,(_,tex)=>tex))
     .replace('<!-- sky -->',piece('<div class="ga-sky"','<header class="ga-masthead"'))
     .replace('<!-- brand -->',piece('<a class="ga-brand"','<nav class="ga-navigation"').replace('#ga-home-title','site-preview.html'))
     .replace('<!-- motion -->',piece('<button class="ga-motion-toggle"','<button class="ga-search-button'));

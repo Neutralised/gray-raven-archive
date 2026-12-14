@@ -1,7 +1,7 @@
 // Pack a review copy with the same artwork, styles and interactions as the local page.
 const fs = require('node:fs');
 const path = require('node:path');
-const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const read = file => fs.readFileSync(path.join(__dirname,'../design',file), 'utf8');
 const covers = process.argv.includes('--covers');
 const reader = covers || process.argv.includes('--reader');
 const motion = reader || process.argv.includes('--motion');
@@ -14,15 +14,15 @@ if (!output || !allowed.includes(path.basename(output))) throw Error('Specify ' 
 const focus = path.basename(output)==='gray-archive-continuous.html' ? ' data-start="ga-offset"' : path.basename(output)==='gray-archive-typeset.html' ? ' data-start="ga-dimensions"' : '';
 const stage = reader ? '<div id="ga-reader-stage"' + focus + ' role="region" aria-label="灰域档案长文阅读">' + markup + '</div>' : markup;
 const mathCss = reader ? read('katex/katex.min.css').replace(/fonts\/[\w-]+\.woff2/g, file =>
-  'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname,'katex',file)).toString('base64')) : '';
+  'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname,'../design','katex',file)).toString('base64')) : '';
 // The v0.6 demo replaces the seven static thumbnails with the drawing functions.
 const scripts = covers ? require('./build-covers.cjs').js.map(read) : [];
 const embedArt = file => {
   if (covers && !['art/map-bg.webp','art/diagram.webp','art/route-study.webp'].includes(file)) return file;
-  return 'data:image/webp;base64,' + fs.readFileSync(path.join(__dirname,file)).toString('base64');
+  return 'data:image/webp;base64,' + fs.readFileSync(path.join(__dirname,'../design',file)).toString('base64');
 };
-const fragment = [stage, '<style>', read('proposal.css'),motion?read('motion.css'):'',mathCss,reader?read('reader.css'):'',covers?read('cover-preview.css'):'',
-  '</style>', '<script>',...scripts,reader?read('reader.js'):'',read('proposal.js'),motion?read('motion.js'):'','</script>'].join('\n')
+const fragment = [stage, '<style>', read('shared/proposal.css').replaceAll('../art/','art/'),motion?read('shared/motion.css'):'',mathCss,reader?read('blog/reader.css'):'',covers?read('blog/cover-preview.css'):'',
+  '</style>', '<script>',...scripts,reader?read('blog/reader.js'):'',read('shared/catalog.js'),read('blog/proposal.js'),motion?read('shared/motion.js'):'','</script>'].join('\n')
   .replace(/art\/[\w-]+\.webp/g,embedArt);
 if (fragment.includes('\\n') || fragment.includes('\\"') || Buffer.byteLength(fragment)>1000000) throw Error('Invalid markup or file size: ' + Buffer.byteLength(fragment));
 fs.writeFileSync(output,fragment);

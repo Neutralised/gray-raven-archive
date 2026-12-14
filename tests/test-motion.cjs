@@ -3,7 +3,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const {PNG} = require('pngjs');
-const preview = pathToFileURL(process.env.PGR_MOTION_FILE || path.join(__dirname, 'motion-preview.html')).href;
+const preview = pathToFileURL(process.env.PGR_MOTION_FILE || path.join(__dirname,'../design','motion-preview.html')).href;
 
 async function test(browser, width, reduced) {
   const mobile = width < 500;

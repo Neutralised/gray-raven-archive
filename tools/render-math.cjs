@@ -1,12 +1,12 @@
 // Rebuild the four preview expressions with the KaTeX installed in a Hexo project.
-// Run from the preview project: node design/render-math.cjs ../blog
+// Run from the preview project: node tools/render-math.cjs ../blog
 const fs = require('node:fs');
 const path = require('node:path');
 const entry = require.resolve('katex', { paths: [path.resolve(process.argv[2] || '.')] });
 const katex = require(entry);
 const dist = path.dirname(entry);
-const assets = path.join(__dirname, 'katex');
-const page = path.join(__dirname, 'reading-preview.html');
+const assets = path.join(__dirname,'../design','katex');
+const page = path.join(__dirname,'../design','reading-preview.html');
 const source = fs.readFileSync(page, 'utf8');
 // Only replace marked samples. Dollar signs in code listings and ordinary prose stay literal.
 const markup = source.replace(/(<!-- (\${1,2})([^$]+)\2 -->)[\s\S]*?<!-- \/tex -->/g,

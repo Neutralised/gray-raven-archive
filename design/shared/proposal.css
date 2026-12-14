@@ -10,7 +10,7 @@
     --ga-white: #f8fbfa;
     --ga-base: #edf3f4;
     --ga-map-opacity: .52;
-    --ga-map-art: url('art/map-bg.webp');
+    --ga-map-art: url('../art/map-bg.webp');
     --ga-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
     --ga-sans: 'Inter', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
     --ga-pad: clamp(24px, 5.1vw, 76px);

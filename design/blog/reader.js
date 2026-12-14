@@ -216,12 +216,12 @@
     meta.dataset.tag = article.tag;
     $('[data-file-id]').textContent = 'N° ' + String(detail.total - detail.index).padStart(3,'0');
     setTime($('[data-publish]'),article.date);
-    const edited = $('#ga-entry-' + name)?.dataset.edited;
+    const edited = article.markdown==null && $('#ga-entry-' + name)?.dataset.edited;
     $('[data-edited]').hidden = !edited;
     if (edited) setTime($('[data-edited] time'),edited);
     $('[data-words]').textContent = count.toLocaleString('en-US') + ' 字';
     $('[data-minutes]').textContent = '约 ' + Math.max(1, Math.ceil(count / 320)) + ' 分钟';
-    for (const img of all('img[data-diagram]',prose)) img.src = $('.ga-figure img').src;
+    for (const img of all('img[data-diagram]',prose)) img.src = root.hasAttribute('data-site')?'art/diagram.webp':$('.ga-figure img').src;
     for (const pre of all('pre[data-language]',prose)) prepareCode(pre);
     neighbours(older,newer);
     contents();

@@ -2,14 +2,13 @@
   const el=id=>document.getElementById(id);
   const root=el('gray-archive-preview');
   const body=el('body'), style=el('style'), drafts=el('drafts');
-  const key='gray-archive.author.1';
-  const textFields=['title','description','category','body'];
-  const example={
-    id:'sample-signal',title:'听见一段波形的颜色',category:'信号处理',style:'auto',visible:true,
-    description:'把声音拆成一组频率，再用线条和色彩把它们画出来。',
-    body:'## 从一个纯音开始\n\n用 $f$ 表示频率，$A$ 表示振幅。最简单的正弦波可以写成\n\n$$\nx(t) = A \\sin(2\\pi f t + \\varphi)\n$$\n\n当我们把 **两种频率** 叠加，就会看到新的节奏。\n\n| 分量 | 频率 | 振幅 |\n| :--- | ---: | ---: |\n| 基频 | 220 Hz | 1.0 |\n| 泛音 | 440 Hz | 0.5 |\n\n> 画波形时，先确定横轴上的时间尺度。'
-  };
-  const records = new Map();
+  const textFields=['title','description','category','body','priority'];
+  const original=featuredMarkdown(el('ga-entry-layers').content);
+  const library=GrayLibrary.load(original);
+  const labels=tagEditor(library,()=>{updateHeader();schedule()});
+  attachSuggestions(el('category'),library,()=>'category',value=>{
+    el('category').value=value;updateHeader();schedule();
+  });
   for (const kind of GrayCovers.kinds) {
     const label=GrayCovers.describe({cover_id:'label',cover_type:kind}).label;
     el('kinds').append(new Option(label,kind));
@@ -21,33 +20,51 @@
     el('status').parentNode.toggleAttribute('data-warning',warning);
   }
   function collect() {
-    const draft={id:active,style:style.value,visible:el('visible').checked,image};
+    const old=library.rows.get(active)?.working;
+    const draft={id:active,style:style.value,visible:el('visible').checked,image,tags:labels.get(),date:old?.date};
     for (const key of textFields) draft[key]=el(key).value;
-    return draft;
+    draft.native=active==='layers'?draft.body===original:old?.native && old.body===draft.body;
+    return GrayLibrary.clean(draft);
   }
   function refreshList() {
     drafts.replaceChildren();
-    for (const data of records.values()) drafts.add(new Option(data.title.trim()||'未命名草稿',data.id));
+    for (const {working:data,deleted} of library.rows.values())if(!deleted)drafts.add(new Option(data.title.trim()||'未命名草稿',data.id));
+    if(active&&!library.rows.has(active))drafts.add(new Option(el('title').value.trim()||'未命名草稿',active));
     drafts.value=active;
+    const row=library.rows.get(active);
+    el('visibility').textContent=!row?.preview?'本地草稿 · 尚未加入博客预览':row.preview===row.working&&!dirty?'博客预览已同步':'修改仅保存在草稿，预览仍展示上次版本';
+    el('publish').textContent=row?.preview?'更新博客预览':'加入博客预览';
   }
-  function persist() {
-    records.set(active,collect());
-    refreshList();
+  function persist(publish=false) {
+    if(!active)return false;
+    const working=collect();
+    if(!el('priority').validity.valid || el('priority').value===''){
+      status('优先级应为 0 至 99 的整数',true);return false;
+    }
+    if(publish&&!working.title.trim()){status('请先填写文章标题',true);el('title').focus();return false}
+    const rows=new Map(library.rows),previous=rows.get(active)?.preview;
+    const same=previous && Object.keys(working).every(field=>field==='tags'?JSON.stringify(previous.tags)===JSON.stringify(working.tags):field==='image'?working.image?.src===previous.image?.src:working[field]===previous[field]);
+    const preview=publish||same?working:previous||null;
+    rows.set(active,{working,preview});
     try {
-      localStorage.setItem(key,JSON.stringify({active,items:[...records.values()]}));
-      dirty=false;
-      status('草稿已保存在本机');
-    } catch {
-      status('浏览器存储不可用或已满，请导出备份',true);
+      GrayLibrary.commit(library,rows,active,publish);
+      dirty=false;refreshList();
+      status(publish?'已更新本机博客预览':'草稿已保存在本机');
+      return true;
+    } catch(error) {
+      status(error.name==='Error'?error.message:'浏览器存储不可用或已满，请导出备份',true);
+      return false;
     }
   }
+  function flush(){labels.flush();return !dirty || save()}
   function schedule() {
     dirty=true;
+    if(library.rows.get(active)?.preview)el('visibility').textContent='正在修改，预览仍展示上次版本';
     status('正在编辑 · 仅本地');
     clearTimeout(timer);
     timer=setTimeout(persist,700);
   }
-  function save() {clearTimeout(timer);persist()}
+  function save() {clearTimeout(timer);return persist()}
   function showPane(pane) {
     root.dataset.pane=pane;
     for(const button of document.querySelectorAll('[data-pane-to]')) {
@@ -62,10 +79,10 @@
     el('preview-lead').hidden=!data.description.trim();
     el('cover').hidden=!data.visible;
     if (!data.visible) return;
-    const post={cover_id:active,category:data.category,cover_type:data.style};
+    const post=GrayLibrary.cover(data);
     const custom=data.style==='custom' && image;
     const kind=GrayCovers.describe(post).kind;
-    const signature=custom?custom.src:active+'-'+kind;
+    const signature=post.cover||active+'-'+kind;
     if (lastCover===signature) return;
     lastCover=signature;
     el('cover').src=custom?custom.src:GrayCovers.source(post);
@@ -77,6 +94,7 @@
   let paint;
   function change(event) {
     if(event.isComposing) return;
+    if(event.target===el('title')&&drafts.selectedOptions.length)drafts.selectedOptions[0].textContent=el('title').value.trim()||'未命名草稿';
     if(event.target===body) {
       cancelAnimationFrame(paint);
       paint=requestAnimationFrame(updateBody);
@@ -85,9 +103,14 @@
   }
   function open(data) {
     revision++;
-    active=data.id;
+    clearTimeout(timer);dirty=false;
+    active=data?.id;
+    try {history.replaceState({...history.state,article:active},'')}catch { /* file preview */ }
+    if(!data){refreshList();return}
+    labels.set(data.tags);
+    style.querySelector('[value=diagram]').hidden=active!=='layers';
     image=data.image||null;
-    for (const field of textFields) el(field).value=data[field]||'';
+    for (const field of textFields) el(field).value=data[field]??'';
     priorStyle=style.value=data.style;
     el('visible').checked=data.visible;
     body.scrollTop=0;
@@ -139,28 +162,25 @@
     }
   };
   el('new').onclick=()=>{
-    if (dirty) save();
+    if (!flush()) return;
     const id='post-'+crypto.randomUUID().slice(0,12);
-    const next={id,title:'',body:'',style:'auto',visible:true};
-    records.set(id,next);
-    open(next);
-    schedule();
-    el('title').focus();
+    const next=GrayLibrary.clean({id});
+    open(next);schedule();el('title').focus();
   };
   drafts.onchange=()=>{
-    const next=records.get(drafts.value);
-    if (dirty) save();
-    open(next);
+    const id=drafts.value;
+    if(!flush()){drafts.value=active;return}
+    open(library.rows.get(id).working);
     save();
   };
-  el('save').onclick=save;
+  el('save').onclick=()=>{labels.flush();save()};
+  el('publish').onclick=()=>{labels.flush();clearTimeout(timer);persist(true)};
   const back=el('back-blog');
   const canReturn=location.hash==='#return' && history.length>1;
   if (canReturn) back.lastChild.textContent=' 返回原页';
   for (const link of [back,root.querySelector('.ga-brand')]) link.addEventListener('click',event=>{
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (dirty) save();
-    if (dirty) {
+    if (!flush()) {
       event.preventDefault();
       status('草稿未保存，请先导出后再离开',true);
       el('export').focus();
@@ -169,9 +189,9 @@
       history.back();
     }
   });
-  window.addEventListener('pagehide',()=>{if(dirty) save()});
+  window.addEventListener('pagehide',flush);
   document.addEventListener('keydown',event=>{
-    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();save()}
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();labels.flush();if(active)save()}
   });
   for (const tab of document.querySelectorAll('[data-pane-to]')) tab.onclick=()=>{
     showPane(tab.dataset.paneTo);
@@ -200,7 +220,11 @@
     const meta={title:data.title.trim()||'未命名文章'};
     if(data.category.trim()) meta.categories=[data.category.trim()];
     if(data.description.trim()) meta.description=data.description.trim();
+    if(data.tags.length)meta.tags=data.tags;
+    meta.priority=data.priority;
+    meta.date=data.date;
     meta.cover_id=data.id;
+    if(data.style==='diagram')meta.cover='art/diagram.webp';
     if(GrayCovers.kinds.includes(data.style)) meta.cover_type=data.style;
     if(asset) meta.cover='/images/articles/'+active+'.'+asset.ext;
     if(!data.visible) meta.show_cover=false;
@@ -219,17 +243,12 @@
   };
   el('close').onclick=()=>dialog.close();
   dialog.onclose=()=>URL.revokeObjectURL(el('md-download').href);
-  let selected;
-  try {
-    const stored=JSON.parse(localStorage.getItem(key));
-    for(const data of stored?.items||[]) {
-      if(!/^[a-z0-9-]+$/.test(data.id)||typeof data.title!=='string') continue;
-      if(data.image && (!/^data:image\/(png|jpeg|webp);base64,/.test(data.image.src)||!/^(png|webp|jpg)$/.test(data.image.ext))) continue;
-      records.set(data.id,data);
-    }
-    selected=stored?.active;
-    if (records.size) status('已恢复本地草稿');
-  } catch {status('无法读取草稿，请导出备份',true)}
-  if (!records.size) records.set(example.id,example);
-  open(records.get(selected)||records.values().next().value);
+  const manager=mountManager(library,{active:()=>active,open,flush,status});
+  const requested=history.state?.article||new URLSearchParams(location.search).get('edit')||library.active;
+  const current=library.rows.get(requested);
+  const start=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
+  open(start?.working);
+  if(library.unavailable)status('无法读取文章库，请先导出备份',true);
+  else status(library.raw?'已恢复本机文章库':'示例文章 · 仅本地');
+  if(!start||(history.state?.managing??(location.hash==='#manage')))manager.show(true);
 })();

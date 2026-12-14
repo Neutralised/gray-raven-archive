@@ -3,7 +3,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 
-const preview = pathToFileURL(process.env.PGR_READER_FILE || path.join(__dirname, 'reading-preview.html')).href;
+const preview = pathToFileURL(process.env.PGR_READER_FILE || path.join(__dirname,'../design','reading-preview.html')).href;
 
 async function check(browser, width, reduced) {
   const mobile = width < 500;

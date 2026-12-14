@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
-const url = pathToFileURL(path.join(__dirname, 'reading-preview.html')).href;
+const url = pathToFileURL(path.join(__dirname,'../design','reading-preview.html')).href;
 async function check(browser, width) {
   const page = await browser.newPage({viewport:{width, height:870}, hasTouch:width<500});
   try {

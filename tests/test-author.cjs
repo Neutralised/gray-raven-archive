@@ -4,13 +4,13 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const zlib = require('node:zlib');
 const {chromium} = require('playwright');
-const file=name=>path.join(__dirname,name);
+const file=name=>path.join(__dirname,'../design',name);
 const url=name=>pathToFileURL(file(name)).href;
 const author=url('author-preview.html');
 const images=process.argv.includes('--screenshots');
 const html=fs.readFileSync(file('author-preview.html'),'utf8');
-assert.equal(html.replaceAll('\r\n','\n'),require('./build-author.cjs').build());
-for (const name of ['author/vendor/markdown-it.min.js','author/vendor/katex.min.js','author/vendor/katex.min.css','author/markdown.js','author/editor.js','author/editor.css']) {
+assert.equal(html.replaceAll('\r\n','\n'),require('../tools/build-author.cjs').build());
+for (const name of ['shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/vendor/katex.min.css','shared/markdown.js','author/editor.js','author/editor.css']) {
   const data=fs.readFileSync(file(name));
   console.log(name, data.length,'bytes,', zlib.gzipSync(data).length,'gzip');
 }
@@ -25,7 +25,7 @@ async function check(browser,width) {
   const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   const mobile=width<=860;
   async function view(pane) {if(mobile)await q(`[data-pane-to=${pane}]`).click()}
-  async function capture(name) {if(images)await page.screenshot({path:file(name+'.png')})}
+  async function capture(name) {if(images)await page.screenshot({path:file('../docs/screenshots/'+name+'.png')})}
   try {
     await page.goto(author);
     await page.evaluate(()=>document.fonts.ready);
@@ -107,7 +107,7 @@ async function check(browser,width) {
     assert.equal(await overflow(),0);
     if (width===1440 && images) {
       await page.evaluate(()=>document.fonts.ready);
-      await q('#rendered').screenshot({path:file('author-formulas.png')});
+      await q('#rendered').screenshot({path:file('../docs/screenshots/author-formulas.png')});
     }
     await view('edit');
     await q('#body').fill('');

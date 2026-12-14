@@ -1,0 +1,34 @@
+    <section id="manager" hidden aria-labelledby="manage-title">
+      <div class="am-head">
+        <div><small>GRAY ARCHIVE　/　WORKSPACE</small><h1 id="manage-title">文章管理</h1></div>
+        <button class="aw-btn primary" id="create">＋ 新建文章</button>
+      </div>
+      <div class="am-toolbar">
+        <div id="filters" role="group" aria-label="文章状态">
+          <button data-filter="all">全部文章 <b></b></button><button data-filter="live">已展示 <b></b></button>
+          <button data-filter="draft">草稿 <b></b></button><button data-filter="trash">回收站 <b></b></button>
+        </div>
+        <div class="am-query">
+          <input type="search" id="query" placeholder="搜索标题、分类或标签" aria-label="搜索文章">
+          <select id="group" aria-label="筛选分类"></select>
+          <select id="order" aria-label="排序方式"><option value="priority">优先级从高到低</option><option value="date">日期从新到旧</option><option value="name">按标题排序</option></select>
+        </div>
+      </div>
+      <div class="am-board">
+        <div class="am-batch" hidden>
+          <strong id="selection"></strong><div id="batch-actions"></div><button class="aw-link" id="unselect">取消选择</button>
+        </div>
+        <div class="am-grid am-labels"><input type="checkbox" id="all" aria-label="选择当前筛选的全部文章"><label for="all">文章 / 标签</label><span>分类</span><span>状态</span><span>优先级</span><span>文章日期</span><span>操作</span></div>
+        <div id="list"></div>
+        <div class="am-bottom"><span id="total"></span><span>优先级最高的展示文章位于首页首位，同级按日期排序。</span></div>
+      </div>
+    </section>
+    <dialog id="operation" aria-labelledby="operation-title">
+      <div class="aw-strip"><h2 id="operation-title"></h2><button id="cancel-x" class="aw-link" aria-label="关闭">×</button></div>
+      <div class="am-confirm">
+        <p id="explain"></p>
+        <div class="aw-suggest"><input id="value" type="text" autocomplete="off" aria-label="批量设置值"><div class="aw-results" id="value-options" role="listbox" hidden></div></div>
+        <div id="validation" role="alert"></div>
+        <div class="aw-downloads"><button id="cancel" class="aw-btn">取消</button><button id="apply" class="aw-btn primary">确认</button></div>
+      </div>
+    </dialog>

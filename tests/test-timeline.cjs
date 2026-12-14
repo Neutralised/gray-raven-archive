@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
-const html = process.env.PGR_TIMELINE_FILE || path.join(__dirname,'timeline-window-proposal.html');
-const dest = process.env.PGR_SCREENSHOT_DIR || __dirname;
+const html = process.env.PGR_TIMELINE_FILE || path.join(__dirname,'../design','timeline-window-proposal.html');
+const dest = process.env.PGR_SCREENSHOT_DIR || path.join(__dirname,'../docs/screenshots');
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   try {
@@ -24,6 +24,7 @@ const dest = process.env.PGR_SCREENSHOT_DIR || __dirname;
         // Stable scrollbar gutters reserve layout space on desktop browsers.
         const geom=await root.evaluate(el=>[document.body.clientWidth,document.documentElement.scrollWidth,el.scrollWidth]);
         assert.deepEqual(geom,[geom[0],geom[0],geom[0]],label+' overflow');
+        if(!process.env.PGR_SCREENSHOT_DIR&&!process.argv.includes('--screenshots'))return;
         const suffix=width===1440?'':`-${width}`;
         const output=label==='archive' && width===1440?'archive-scattered':label;
         if(label==='archive-list' && width===1440) await page.screenshot({path:path.join(dest,'timeline-archive.png')});
@@ -105,4 +106,3 @@ const dest = process.env.PGR_SCREENSHOT_DIR || __dirname;
     }
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
-
