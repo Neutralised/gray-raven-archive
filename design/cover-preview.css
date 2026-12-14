@@ -43,7 +43,7 @@
   #gray-archive-preview[data-cover-preview] .ga-navigation a {min-width:54px;padding-inline:8px;}
 }
 @container ga (max-width:695px) {
-  #gray-archive-preview .gc-families {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+  #gray-archive-preview .gc-families {grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;}
   #gray-archive-preview .gc-info {grid-template-columns:1fr;gap:10px;padding:16px 18px;}
   #gray-archive-preview .gc-text h2 {font-size:21px;}
   #gray-archive-preview .gc-actions a,#gray-archive-preview .gc-actions button {min-height:44px;}
@@ -56,8 +56,8 @@
 }
 @container ga (max-width:505px) {
   #gray-archive-preview .gc-family small {display:none;}
-  #gray-archive-preview .gc-family>span {padding:8px 12px;}
-  #gray-archive-preview .gc-family img {aspect-ratio:2.67;}
+  #gray-archive-preview .gc-family>span {padding:8px 6px; font-size:13px; gap:4px;}
+  #gray-archive-preview .gc-family img {aspect-ratio:1.8;}
   #gray-archive-preview .ga-covers .ga-page-heading a {min-height:44px;font-size:12px;gap:5px;}
   #gray-archive-preview .ga-covers {padding-top:13px;}
   #gray-archive-preview .ga-covers .ga-page-heading {margin-bottom:10px;}
@@ -69,6 +69,7 @@
 #gray-archive-preview .ga-card[data-located] .ga-card-surface {outline:2px solid #176bb0;outline-offset:2px;}
 #gray-archive-preview .ga-card[data-located] .ga-card-content {background:#def0fc;}
 @container ga (max-width:335px) {
+  #gray-archive-preview .gc-family i {width:6px;height:6px;margin-right:3px;}
   #gray-archive-preview[data-cover-preview] .ga-search-button > span:not(.ga-search-icon) {display:none;}
   #gray-archive-preview[data-cover-preview] .ga-search-button {width:44px;justify-content:center;}
   #gray-archive-preview[data-cover-preview] .ga-tools {gap:1px;}

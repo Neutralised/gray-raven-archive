@@ -10,14 +10,14 @@ function mountCoverGallery(root, entries) {
   const byType = new Map(GrayCovers.kinds.map(k=>[k,[]]));
   const selected = new Map();
   const examples = {
-    layers:{cover:find('.ga-figure img').getAttribute('src'),cover_type:'mechanism'},
-    map:{category:'地图'}, '2026-11-25':{category:'教程'}, '2026-11-18':{category:'几何'},
+    layers:{cover:find('.ga-figure img').getAttribute('src'),show_cover:false,cover_type:'blueprint'},
+    map:{category:'地图'}, '2026-12-06':{cover_type:'signal'}, '2026-11-25':{category:'教程'}, '2026-11-18':{category:'几何'},
     '2026-11-09':{cover_type:'terrain'}, '2026-10-21':{cover_type:'signal'},
-    '2026-10-11':{cover_type:'document'}, '2026-09-27':{category:'数学'},
+    '2026-10-11':{cover_type:'terrain'}, '2026-09-27':{category:'数学'},
     '2026-09-04':{cover_type:'blueprint'}, '2026-08-06':{category:'随笔'},
     '2026-07-19':{cover_type:'signal'}
   };
-  let active = 'mechanism';
+  let active = 'terrain';
   for (const [name,post] of entries) {
     Object.assign(post,{slug:name},examples[name]);
     const {kind,manual} = GrayCovers.describe(post);
@@ -127,7 +127,7 @@ function mountCoverGallery(root, entries) {
     // The pinned article already explains its custom artwork in the body.
     const header=find('.ga-reader .ga-reading-header');
     header.querySelector('.gc-banner')?.remove();
-    if (article.cover && article.slug==='layers') return;
+    if (article.show_cover===false) return;
     const image=new Image(960,360);
     image.className='gc-banner';
     image.alt='';

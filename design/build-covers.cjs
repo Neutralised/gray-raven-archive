@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const read = name => fs.readFileSync(path.join(__dirname,name),'utf8');
-const js = ['cover-mechanism.js','cover-orbit.js','covers.js','cover-preview.js'];
+const js = ['covers.js','cover-preview.js'];
 function build() {
   const scripts = js.map(name=>`<script defer src="${name}"></script>`).join('\n  ');
   const html = read('reading-preview.html')

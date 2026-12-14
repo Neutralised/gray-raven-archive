@@ -5,8 +5,10 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 const covers = require('./covers.js');
 const url = pathToFileURL(path.join(__dirname,'cover-preview.html')).href;
-const expected = ['随笔','开发','算法','教程','数学','写作'];
+const expected = ['随笔','算法','教程'];
 assert.equal(fs.readFileSync(path.join(__dirname,'cover-preview.html'),'utf8'),require('./build-covers.cjs').build(),'rebuild with node design/build-covers.cjs');
+assert.deepEqual(covers.kinds,['terrain','signal','blueprint']);
+assert.equal(covers.describe({title:'demo',categories:['数学']}).kind,'signal');
 for (const [i,kind] of covers.kinds.entries()) {
   const post = {cover_id:'档案/例子',path:'first',category:expected[i]};
   assert.equal(covers.describe(post).kind,kind);
@@ -16,7 +18,7 @@ for (const [i,kind] of covers.kinds.entries()) {
   assert.notEqual(svg,covers.svg({...post,cover_id:'another'}));
   assert.equal(covers.source({...post,cover:'custom.webp'}),'custom.webp');
   for (const compact of [false,true]) {
-    const samples = Array.from({length:40},(_,n)=>({slug:`cover-example-${n}`,cover_type:kind}));
+    const samples = Array.from({length:80},(_,n)=>({slug:`cover-example-${n}`,cover_type:kind}));
     const renders = samples.map(p=>covers.svg(p,{compact}));
     assert(renders.every(text=>!(/NaN|undefined|Infinity/.test(text))));
     assert.equal(new Set(renders).size,samples.length);
@@ -37,7 +39,7 @@ async function check(browser,width) {
     await p.goto(url);
     await p.evaluate(()=>document.fonts.ready);
     const cards=q('.gc-family');
-    assert.equal(await cards.count(),6);
+    assert.equal(await cards.count(),3);
     const metrics = await p.evaluate(()=>{
       const root=document.querySelector('#gray-archive-preview');
       const outside=[...document.querySelectorAll('.ga-header-inner a,.ga-header-inner button,.ga-covers button,.ga-covers a')].filter(el=>{
@@ -52,7 +54,7 @@ async function check(browser,width) {
       for (const button of document.querySelectorAll('.gc-family')) {
         button.click();
         const first=large.src;
-        for(let j=0;j<8;j++) {
+        for(let j=0;j<16;j++) {
           const id=get('[data-cover-open]').dataset.article;
           const thumb=button.querySelector('img');
           await Promise.all([large.decode(),thumb.decode()]);
@@ -75,7 +77,7 @@ async function check(browser,width) {
     }
     const clock=q('.ga-facet').first();
     const start=await clock.evaluate(el=>el.getAnimations()[0].currentTime);
-    await q('[data-kind=orbit]').click();
+    await q('[data-kind=signal]').click();
     await q('[data-cover-next]').click();
     const id=await q('[data-cover-open]').getAttribute('data-article');
     const src=await q('[data-cover-large]').getAttribute('src');
@@ -99,7 +101,7 @@ async function check(browser,width) {
     await custom.evaluate(img=>{img.src='data:image/webp;base64,AA=='});
     await p.waitForFunction(()=>document.querySelector('[data-article=layers] img').src.startsWith('data:image/svg+xml'));
     await custom.evaluate(img=>img.decode());
-    assert.equal(await custom.getAttribute('src'),covers.source({slug:'layers',cover_type:'mechanism'},{compact:true}));
+    assert.equal(await custom.getAttribute('src'),covers.source({slug:'layers',cover_type:'blueprint'},{compact:true}));
     assert.deepEqual(errors,[]);
     console.log(`${width}px: 16 pairs, article, gallery, timeline, focus and missing cover passed`);
   } finally {await p.close()}
