@@ -1,0 +1,9 @@
+# Local tooling and dependencies
+.codegraph/
+node_modules/
+*.log
+Thumbs.db
+.DS_Store
+
+# Original game reference screenshots are kept locally only.
+/ref/

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>灰域档案 · 动效预览</title>
+  <style>@media (pointer: fine) { html { scrollbar-gutter: stable; } } body { margin: 0; background: #eaf1f8; } button, a { cursor: pointer; } #gray-archive-preview { min-height: 100svh; }</style>
+  <link rel="stylesheet" href="proposal.css">
+  <link rel="stylesheet" href="motion.css">
+  <script defer src="proposal.js"></script>
+  <script defer src="motion.js"></script>
+</head>
+<body>
+<div id="gray-archive-preview" lang="zh-Hans" data-motion-preview aria-label="灰域档案">
+  <div class="ga-sky" aria-hidden="true">
+    <svg viewBox="0 0 1440 930" preserveAspectRatio="xMidYMin slice" focusable="false">
+      <defs>
+        <linearGradient id="ga-slate" x1="0" x2="0.28" y1="0" y2="1">
+          <stop stop-color="#7293b6" stop-opacity=".68"/><stop offset="1" stop-color="#bdd3e6" stop-opacity=".08"/>
+        </linearGradient>
+        <linearGradient id="ga-light" x1="0.6" x2="0.35" y1="0" y2="1">
+          <stop stop-color="#fcfeff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".87"/>
+        </linearGradient>
+        <linearGradient id="ga-haze" x1="0.68" x2="0.2" y1="1" y2="0">
+          <stop stop-color="#95afcf" stop-opacity=".78"/><stop offset="1" stop-color="#d1e1ef" stop-opacity=".04"/>
+        </linearGradient>
+        <linearGradient id="ga-fold" x1="0" x2="0" y1="0" y2="1">
+          <stop stop-color="#839eba" stop-opacity=".03"/><stop offset=".35" stop-color="#8daac8" stop-opacity=".65"/><stop offset="1" stop-color="#d9e7f1" stop-opacity=".16"/>
+        </linearGradient>
+      </defs>
+      <g fill="url(#ga-slate)">
+        <g class="ga-facet" style="--ga-phase: .43"><polygon points="-210,0 340,0 65,503"/></g>
+        <g class="ga-facet" style="--ga-phase: .27"><polygon points="130,0 590,0 358,423" opacity=".52"/></g>
+        <g class="ga-facet" style="--ga-phase: .77"><polygon points="657,-24 1260,-24 960,520" opacity=".45"/></g>
+        <g class="ga-facet" style="--ga-phase: .93"><polygon points="1110,-2 1610,-2 1360,458"/></g>
+        <g class="ga-facet" style="--ga-phase: .34"><polygon points="-115,305 386,305 134,772" opacity=".68" fill="url(#ga-fold)"/></g>
+        <g class="ga-facet" style="--ga-phase: .84"><polygon points="910,287 1550,287 1229,873" opacity=".5" fill="url(#ga-fold)"/></g>
+      </g>
+      <g fill="url(#ga-haze)">
+        <g class="ga-facet" style="--ga-phase: .51"><polygon points="-245,930 123,236 489,930"/></g>
+        <g class="ga-facet" style="--ga-phase: .65"><polygon points="-10,930 216,505 434,930" opacity=".4"/></g>
+        <g class="ga-facet" style="--ga-phase: .38"><polygon points="389,927 730,282 1071,930" opacity=".55"/></g>
+        <g class="ga-facet" style="--ga-phase: .18"><polygon points="172,930 419,364 685,930" opacity=".66"/></g>
+        <g class="ga-facet" style="--ga-phase: .68"><polygon points="585,930 911,390 1185,930" opacity=".60"/></g>
+        <g class="ga-facet" style="--ga-phase: .01"><polygon points="967,930 1333,243 1695,930"/></g>
+        <g class="ga-facet" style="--ga-phase: .15"><polygon points="1251,930 1469,523 1686,930"/></g>
+      </g>
+      <g fill="url(#ga-light)">
+        <g class="ga-facet" style="--ga-phase: .09"><polygon points="-146,55 438,55 146,611" opacity=".87"/></g>
+        <g class="ga-facet" style="--ga-phase: .72"><polygon points="211,255 803,255 507,817"/></g>
+        <g class="ga-facet" style="--ga-phase: .22"><polygon points="707,120 1335,120 1021,717" opacity=".57"/></g>
+        <g class="ga-facet" style="--ga-phase: .59"><polygon points="1097,459 1560,459 1329,899" opacity=".86"/></g>
+        <g class="ga-facet" style="--ga-phase: .88"><polygon points="367,942 602,505 831,942" opacity=".76"/></g>
+      </g>
+    </svg>
+  </div>
+  <div class="ga-contours" aria-hidden="true">
+    <div class="ga-contour ga-contour-left"></div>
+    <div class="ga-contour ga-contour-right"></div>
+  </div>
+  <header class="ga-masthead">
+    <div class="ga-wrap ga-header-inner">
+      <a class="ga-brand" href="#ga-home-title" data-view="home" aria-label="灰域档案首页">
+        <span class="ga-mark" aria-hidden="true"><i></i></span>
+        <span class="ga-wordmark"><span>灰域档案</span><small>GRAY ARCHIVE</small></span>
+      </a>
+      <nav class="ga-navigation" aria-label="博客导航">
+        <a href="#ga-home-title" data-view="home" aria-current="page">首页</a>
+        <a href="#ga-archive-title" data-view="archive">归档</a>
+        <a href="#ga-tags-title" data-view="tags">标签</a>
+        <a href="#ga-about-title" data-view="about">关于</a>
+      </nav>
+      <div class="ga-tools">
+        <button class="ga-motion-toggle" type="button" data-motion aria-label="界面动效" aria-pressed="true">
+          <svg viewBox="0 0 22 18" width="22" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M2 7v4m4-7v10m4-13v16m4-12v8m4-6v4"/>
+            <path class="ga-stop-mark" d="M1 17 20 1" stroke-width="2.2"/>
+          </svg>
+          <span>动效</span>
+        </button>
+        <button class="ga-search-button cursor-interaction" type="button" data-open-search>
+          <span class="ga-search-icon" aria-hidden="true"></span><span>搜索</span><kbd aria-hidden="true">/</kbd>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="ga-main">
+    <section class="ga-wrap ga-home" data-panel="home" aria-labelledby="ga-home-title">
+      <header class="ga-page-heading"><h1 id="ga-home-title">灰域档案 · 设计与开发笔记</h1></header>
+      <article class="ga-feature" aria-labelledby="ga-feature-title">
+        <div class="ga-feature-inner">
+          <figure class="ga-figure" aria-label="三层界面结构图，从上到下是选中态、内容和底纹">
+            <img src="art/diagram.webp" width="1840" height="940" alt="" fetchpriority="high">
+            <span class="ga-figure-label ga-label-top" aria-hidden="true"><b>03</b> 选中态</span>
+            <span class="ga-figure-label ga-label-middle" aria-hidden="true"><b>02</b> 内容</span>
+            <span class="ga-figure-label ga-label-bottom" aria-hidden="true"><b>01</b> 底纹</span>
+          </figure>
+          <div class="ga-feature-cut" aria-hidden="true"></div>
+          <div class="ga-feature-copy">
+            <div class="ga-feature-kicker"><span class="ga-pinned">置顶</span><a href="#ga-tags-title" data-view="tags" data-tag="界面设计">界面设计</a></div>
+            <h2 id="ga-feature-title">把《战双》的界面<br class="ga-desktop-break">拆成三层</h2>
+            <p><span>关卡地图上的蓝色菱形和连线，</span><span>放进博客，能帮读者找到文章吗？</span></p>
+            <div class="ga-feature-actions">
+              <a class="ga-primary" href="#ga-reading-title" data-article="layers">阅读文章<span class="ga-arrow" aria-hidden="true"></span></a>
+              <time datetime="2026-12-12">2026.12.12</time>
+            </div>
+          </div>
+          <span class="ga-feature-corner" aria-hidden="true"></span>
+        </div>
+      </article>
+      <section class="ga-latest" aria-labelledby="ga-latest-title">
+        <header class="ga-section-heading">
+          <h2 id="ga-latest-title"><span class="ga-section-glyph" aria-hidden="true"></span>最近文章</h2>
+          <a class="ga-section-link" href="#ga-archive-title" data-view="archive">全部归档<span class="ga-arrow" aria-hidden="true"></span></a>
+        </header>
+        <div class="ga-route">
+          <div class="ga-window" data-home-window role="region" aria-label="最近文章，可用滚轮或左右方向键横向浏览">
+            <ol class="ga-timeline"></ol>
+          </div>
+        </div>
+      </section>
+    </section>
+    <section class="ga-wrap ga-inside ga-archive" data-panel="archive" aria-labelledby="ga-archive-title" hidden>
+      <header class="ga-page-heading">
+        <h1 id="ga-archive-title">文章归档<small data-count></small></h1>
+        <div class="ga-switch" role="group" aria-label="归档展示方式">
+          <button type="button" data-mode="list" aria-pressed="true" aria-controls="ga-by-month"><svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M0 3h2m2 0h13M0 8h2m2 0h13M0 13h2m2 0h13" stroke="currentColor" stroke-width="1.6"/></svg>列表</button>
+          <button type="button" data-mode="timeline" aria-pressed="false" aria-controls="ga-by-date"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="m2 11 8-7 8 5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M0 9h4v4H0zM8 2h4v4H8zm8 5h4v4h-4z" fill="currentColor"/></svg>时间线</button>
+        </div>
+      </header>
+      <div data-archive-list id="ga-by-month"></div>
+      <div class="ga-route" data-archive-route id="ga-by-date" hidden>
+        <div class="ga-window" data-archive-window role="region" aria-label="文章归档，可用滚轮或左右方向键横向浏览">
+          <ol class="ga-timeline"></ol>
+        </div>
+      </div>
+    </section>
+    <section class="ga-wrap ga-inside" data-panel="tags" aria-labelledby="ga-tags-title" hidden>
+      <header class="ga-page-heading"><h1 id="ga-tags-title">文章标签</h1><span class="ga-scale" aria-hidden="true"></span></header>
+      <div class="ga-tags-layout">
+        <div class="ga-tag-picker" aria-label="按标签筛选">
+          <button class="cursor-interaction" type="button" data-filter="界面设计" aria-pressed="true">界面设计</button>
+          <button class="cursor-interaction" type="button" data-filter="开发笔记" aria-pressed="false">开发笔记</button>
+          <button class="cursor-interaction" type="button" data-filter="写作笔记" aria-pressed="false">写作笔记</button>
+          <button class="cursor-interaction" type="button" data-filter="设计手记" aria-pressed="false">设计手记</button>
+        </div>
+        <div class="ga-archive-list" data-tag-list aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="ga-wrap ga-inside" data-panel="about" aria-labelledby="ga-about-title" hidden>
+      <header class="ga-page-heading"><h1 id="ga-about-title">关于这个博客</h1><span class="ga-scale" aria-hidden="true"></span></header>
+      <div class="ga-reading-surface"><div class="ga-reading-prose"><p>灰域档案是一份关于界面、代码和写作的个人笔记。</p><p>这里记录设计如何从草图走到实现，也收集散落在制作过程里的小发现。</p></div></div>
+    </section>
+    <section class="ga-wrap ga-inside" data-panel="reading" aria-labelledby="ga-reading-title" hidden>
+      <p class="ga-breadcrumb"><a href="#ga-home-title" data-back>← 返回</a></p>
+      <article class="ga-reading-surface">
+        <header class="ga-reading-header"><p data-reading-meta></p><h1 id="ga-reading-title"></h1><p class="ga-reading-lead" data-reading-lead></p></header>
+        <div class="ga-reading-prose" data-reading-prose></div>
+      </article>
+    </section>
+  </main>
+  <footer class="ga-wrap ga-footer"><span>© 2026 灰域档案</span><a href="#ga-home-title" data-view="home">返回首页 <span aria-hidden="true">↑</span></a></footer>
+  <dialog class="ga-search-dialog" aria-labelledby="ga-search-title">
+    <div class="ga-dialog-head"><h2 id="ga-search-title">搜索文章</h2><button class="ga-dialog-close cursor-interaction" type="button" aria-label="关闭搜索">×</button></div>
+    <label class="ga-search-field"><span class="ga-search-icon" aria-hidden="true"></span><input type="search" autocomplete="off" aria-label="按标题或标签搜索" placeholder="输入标题或标签"></label>
+    <div class="ga-archive-list ga-search-results" data-search-results aria-live="polite"></div>
+  </dialog>
+  <template id="ga-entry-layers">
+    <section class="ga-chapter">
+      <h2 id="ga-background"><a href="#ga-background" data-anchor><span>01</span>背景里的三角面</a></h2>
+      <p>把关卡地图缩小，先浮出来的是一串节点。再放大一点，才能看见浅蓝三角面之间的等高线。我把这两层分开，<strong>只让颜色慢慢变化</strong>，让地图上的位置保持稳定。</p>
+      <blockquote>看完一行字，抬头还能找到刚才那枚菱形。</blockquote>
+    </section>
+    <section class="ga-chapter">
+      <h2 id="ga-content"><a href="#ga-content" data-anchor><span>02</span>把关卡换成文章</a></h2>
+      <p>在<a data-view="archive" data-route="timeline" href="#ga-by-date">归档时间线</a>里，相邻封面用一段折线相连。日期签沿着卡片上下错开，阅读顺序始终从左向右。想找某个月的文章，切回列表就能按日期查找。</p>
+      <p>每张卡片用 <code>--level</code> 记录相对高度，整条路线共用一个起伏幅度。改动这一个值，折线的两端也会跟着封面走。</p>
+      <details class="ga-code" open>
+        <summary><span>CSS</span> 卡片纵向偏移<svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="m1 1 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></summary>
+        <pre><code><span>.ga-entry</span> {
+  <b>margin-top</b>: calc(
+    var(--level) * var(--rise)
+  );
+}</code></pre>
+      </details>
+    </section>
+    <section class="ga-chapter">
+      <h2 id="ga-focus"><a href="#ga-focus" data-anchor><span>03</span>视线停在哪里</a></h2>
+      <p>鼠标停在封面上，日期旁的菱形会亮起，两端的连线也会跟着变蓝。用键盘切换文章时，同一组线索会跟随焦点移动。</p>
+      <p>打开文章后，三角面和等高线沿着页边延续，明暗变化也保持原来的节奏。页边的一道短线标出当前小节，读完再回到<a href="#ga-home-title" data-view="home">首页</a>，就能沿着原来的位置继续浏览。</p>
+    </section>
+  </template>
+  <template id="ga-browse-controls">
+    <div class="ga-transport">
+      <span class="ga-hint"><svg width="14" height="19" viewBox="0 0 14 19" aria-hidden="true"><rect x="1" y="1" width="12" height="17" rx="6" fill="none" stroke="currentColor"/><path d="M7 4v4" stroke="currentColor" stroke-width="1.6"/></svg><span>滚轮横向浏览</span></span>
+      <button type="button" data-step="-1" aria-label="查看较新的文章"><span class="ga-arrow" aria-hidden="true"></span></button>
+      <div class="ga-ruler" aria-hidden="true"><i></i></div>
+      <button type="button" data-step="1" aria-label="查看更早的文章"><span class="ga-arrow" aria-hidden="true"></span></button>
+      <span class="ga-range" aria-live="polite"></span>
+    </div>
+  </template>
+</div>
+</body>
+</html>

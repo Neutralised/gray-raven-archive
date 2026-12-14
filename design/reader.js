@@ -1,0 +1,309 @@
+(() => {
+  const root = document.getElementById('gray-archive-preview');
+  if (!root?.hasAttribute('data-reader-preview')) return;
+  const $ = (s, scope = root) => scope.querySelector(s);
+  const all = (s, scope = root) => [...scope.querySelectorAll(s)];
+  const make = (tag, text = '', cls = '') => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.textContent = text;
+    return e;
+  };
+  const pad = n => String(n).padStart(2, '0');
+  const panel = $('.ga-reader');
+  const paper = $('.ga-reading-surface', panel);
+  const prose = $('[data-reading-prose]');
+  const toggle = $('[data-contents-toggle]');
+  const index = $('.ga-index');
+  const nav = $('#ga-contents');
+  const list = $('[data-index-items]');
+  const topLink = $('[data-back]');
+  const stage = document.getElementById('ga-reader-stage');
+  const scroller = stage || document.scrollingElement;
+  const relativeY = node => node.getBoundingClientRect().top - (stage?.getBoundingClientRect().top || 0);
+  const compact = () => toggle.getClientRects().length > 0;
+  const still = () => root.hasAttribute('data-still');
+  let chapters = [], locations = [], current = null, scheduled = false, source, featured;
+
+  function expand(open) {
+    toggle.setAttribute('aria-expanded', String(open));
+    index.toggleAttribute('data-open', open);
+    if (open) nav.scrollTop = 0;
+  }
+  function track() {
+    scheduled = false;
+    if (panel.hidden || !chapters.length) return;
+    const height = scroller.clientHeight;
+    const line = Math.max(compact() ? 82 : 34, Math.min(height * .22, 145));
+    const end = scroller.scrollHeight - height - scroller.scrollTop < 2 || relativeY(prose) + prose.offsetHeight <= height;
+    const at = end ? locations.at(-1) : locations.findLast(loc => relativeY(loc.heading) <= line) || locations[0];
+    if (current !== at) {
+      current = at;
+      for (const loc of locations) {
+        if (loc === at) loc.link.setAttribute('aria-current', 'location');
+        else loc.link.removeAttribute('aria-current');
+      }
+      for (const [i, part] of chapters.entries()) {
+        part.section.toggleAttribute('data-current', i === at.i);
+        part.item.toggleAttribute('data-current', i === at.i);
+        part.item.toggleAttribute('data-read', i < at.i);
+      }
+      if (!compact() && nav.scrollHeight > nav.clientHeight) {
+        const box = nav.getBoundingClientRect();
+        const linkBox = at.link.getBoundingClientRect();
+        if (linkBox.top < box.top || linkBox.bottom > box.bottom) nav.scrollTop += linkBox.top - box.top - box.height / 2;
+      }
+      $('[data-position]').textContent = `${pad(at.i+1)} / ${pad(chapters.length)}`;
+      $('[data-current-label]').textContent = pad(at.i+1) + '　' + chapters[at.i].name;
+    }
+    const distance = Math.max(1, prose.offsetHeight - height + line);
+    const percent = end ? 100 : Math.round(Math.max(0, Math.min(1, (line - relativeY(prose)) / distance)) * 100);
+    const value = `${percent}%`;
+    if ($('[data-percentage]').textContent !== value) {
+      index.style.setProperty('--ga-progress', value);
+      $('[data-percentage]').textContent = value;
+      $('[data-small-progress]').textContent = value;
+    }
+  }
+  function schedule() {
+    if (!scheduled && !panel.hidden) {
+      scheduled = true;
+      requestAnimationFrame(track);
+    }
+  }
+  (stage || window).addEventListener('scroll', schedule, {passive:true});
+  new ResizeObserver(() => { if (!compact()) expand(false); schedule(); }).observe(paper);
+  window.addEventListener('resize', schedule);
+  toggle.addEventListener('click', () => expand(!index.hasAttribute('data-open')));
+  document.addEventListener('pointerdown', e => { if (!index.contains(e.target)) expand(false); });
+  document.addEventListener('focusin', e => { if (!index.contains(e.target)) expand(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && index.hasAttribute('data-open')) {
+      expand(false);
+      toggle.focus({preventScroll:true});
+    }
+  });
+  function jump(target, smooth = true) {
+    expand(false);
+    const offset = compact() ? 68 : target.matches('p') ? 18 : 30;
+    const y = target === root ? 0 : scroller.scrollTop + relativeY(target) - offset;
+    scroller.scrollTo({top:y, behavior:smooth && !still() ? 'smooth' : 'instant'});
+    const focus = target === root ? topLink : target.matches('a') ? target : $('a', target);
+    focus?.focus({preventScroll:true});
+    schedule();
+  }
+  function contents() {
+    chapters = [];
+    locations = [];
+    current = null;
+    list.replaceChildren();
+    expand(false);
+    for (const [i, section] of all('.ga-chapter', prose).entries()) {
+      const name = $('h2', section).textContent;
+      const item = make('div', '', 'ga-index-item');
+      chapters.push({section, item, name});
+      list.append(item);
+      for (const [j, heading] of all('h2,h3,h4', section).entries()) {
+        if (!heading.id) heading.id = 'ga-part-' + i + '-' + j;
+        const label = heading.textContent;
+        const anchor = make('a', label);
+        anchor.setAttribute('href', '#' + heading.id);
+        anchor.dataset.jump = '';
+        const link = anchor.cloneNode(true);
+        if (!j) {
+          anchor.prepend(make('span',pad(i+1)));
+          link.prepend(make('span',pad(i+1)));
+        } else link.className = 'ga-sub ' + heading.localName;
+        heading.replaceChildren(anchor);
+        item.append(link);
+        locations.push({i, heading, link});
+      }
+    }
+    panel.toggleAttribute('data-brief', chapters.length <= 1);
+    schedule();
+  }
+
+  // Preserve the exact source for copying. Line numbers are drawn by CSS only.
+  function prepareCode(pre) {
+    const text = pre.textContent;
+    const wrap = make('div', '', 'ga-listing');
+    const fold = make('details', '', 'ga-code');
+    fold.open = true;
+    const summary = make('summary');
+    summary.append(make('span', pre.dataset.language),make('b', pre.dataset.filename),make('i'));
+    const copy = make('button', '复制', 'ga-copy');
+    copy.type = 'button';
+    copy.setAttribute('aria-label', '复制 ' + pre.dataset.filename);
+    copy.setAttribute('aria-live','polite');
+    const block = $('code', pre);
+    block.replaceChildren();
+    const newline = String.fromCharCode(10);
+    const syntax = pre.dataset.language === 'CSS'
+      ? /(\.[\w-]+|[\w-]+(?=:)|\d+(?:\.\d+)?(?:px|vw)?|[a-z]+(?=\())/g
+      : /(\b(?:const|function|return|if|false|true)\b|\b\d+\b|\w+(?=\())/g;
+    for (const [i, row] of text.split(newline).entries()) {
+      const line = make('span', '', 'ga-line');
+      if (i) block.append(newline);
+      row.split(syntax).forEach((token, k) => {
+        if (k % 2 === 0) line.append(token);
+        else line.append(make('span',token, /^[0-9]/.test(token) ? 'ga-number' : /^(?:function|const|return|if|true|false|\.)/.test(token) ? 'ga-key' : 'ga-name'));
+      });
+      block.append(line);
+    }
+    pre.replaceWith(wrap);
+    fold.append(summary,pre);
+    wrap.append(fold,copy);
+    let timer;
+    copy.addEventListener('click', async () => {
+      clearTimeout(timer);
+      let done = false;
+      try { await navigator.clipboard.writeText(text); done = true; } catch {
+        if (!fold.open) fold.open = true;
+        const range = document.createRange();
+        range.selectNodeContents(block);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try { done = document.execCommand('copy'); } catch { /* Keep the text selected. */ }
+        if (done) selection.removeAllRanges();
+      }
+      copy.textContent = done ? '已复制' : '已选中';
+      copy.setAttribute('aria-label', done ? '已复制代码' : '已选中代码，请手动复制');
+      timer = setTimeout(() => { copy.textContent = '复制'; copy.setAttribute('aria-label','复制 ' + pre.dataset.filename); },2200);
+    });
+  }
+  function setTime(node,date) {
+    node.dateTime = date;
+    node.textContent = date.replaceAll('-','.');
+  }
+  function neighbours(older,newer) {
+    const links = $('.ga-neighbours');
+    links.replaceChildren();
+    for (const [entry, next] of [[older,false],[newer,true]]) {
+      if (!entry) continue;
+      const link = make('a', '', next ? 'ga-next' : 'ga-prev');
+      link.href = '#ga-reading-title';
+      link.dataset.article = entry[0];
+      const label = make('span', next ? '下一篇' : '上一篇');
+      label.append(make('i','','ga-arrow'));
+      link.append(label,make('b',entry[1].title));
+      links.append(link);
+    }
+  }
+  function remember(origin,trigger,initial) {
+    const rail = trigger.closest('.ga-window');
+    source = {top:scroller.scrollTop, rail, left:rail?.scrollLeft, trigger, width:root.clientWidth, initial};
+    const text = rail ? '返回时间线' : {home:'返回首页',archive:'返回归档',tags:'返回标签',about:'返回关于'}[origin];
+    for (const label of all('[data-return-name]')) label.textContent = text;
+  }
+  root.addEventListener('ga:return', () => {
+    if (!source) return;
+    const {top, rail, left, trigger, width, initial} = source;
+    if (rail) rail.scrollLeft = left;
+    scroller.scrollTop = top;
+    if (!initial && width !== root.clientWidth) trigger.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
+  root.addEventListener('ga:article', ({detail}) => {
+    const {name,article,origin,trigger,initial,older,newer} = detail;
+    featured = name === 'layers';
+    if (origin !== 'reading') remember(origin,trigger,initial);
+    // Count only the visible expression, excluding the accessibility tree and TeX source.
+    const copy = prose.cloneNode(true);
+    for (const node of copy.querySelectorAll('.katex-mathml')) node.remove();
+    const count = (copy.textContent.match(/[\p{Script=Han}]|[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*/gu) || []).length;
+    const meta = $('[data-reading-meta]');
+    meta.textContent = article.tag;
+    meta.dataset.tag = article.tag;
+    $('[data-file-id]').textContent = 'N° ' + String(detail.total - detail.index).padStart(3,'0');
+    setTime($('[data-publish]'),article.date);
+    const edited = $('#ga-entry-' + name)?.dataset.edited;
+    $('[data-edited]').hidden = !edited;
+    if (edited) setTime($('[data-edited] time'),edited);
+    $('[data-words]').textContent = count.toLocaleString('en-US') + ' 字';
+    $('[data-minutes]').textContent = '约 ' + Math.max(1, Math.ceil(count / 320)) + ' 分钟';
+    for (const img of all('img[data-diagram]',prose)) img.src = $('.ga-figure img').src;
+    for (const pre of all('pre[data-language]',prose)) prepareCode(pre);
+    neighbours(older,newer);
+    contents();
+    const startAt = location.hash.slice(1) || stage?.dataset.start;
+    if (initial && startAt && featured) {
+      const target = document.getElementById(startAt);
+      if (target && prose.contains(target)) requestAnimationFrame(() => jump(target,false));
+    }
+    if (!stage && !initial && location.hash) {
+      try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch { /* Restricted preview. */ }
+    }
+    if (!stage) document.title = article.title + ' · 灰域档案';
+    if (!initial && origin === 'reading' && !still()) paper.animate([{opacity:.65,translate:'0 8px'},{opacity:1,translate:'0 0'}],{duration:220,easing:'ease-out'});
+  });
+  root.addEventListener('ga:view', ({detail}) => {
+    if (detail.view !== 'reading') {
+      expand(false);
+      if (!stage) {
+        document.title = '灰域档案 · 设计与开发笔记';
+        if (location.hash) {
+          try { history.replaceState(history.state,'',location.href.split('#')[0]); } catch { /* Restricted preview. */ }
+        }
+      }
+    }
+    schedule();
+  });
+  const lightbox = $('.ga-lightbox');
+  const viewer = $('.ga-image-stage');
+  const image = $('img', viewer);
+  let scale = 1;
+  function zoom(to) {
+    const x = (viewer.scrollLeft+viewer.clientWidth/2) / viewer.scrollWidth;
+    const y = (viewer.scrollTop+viewer.clientHeight/2) / viewer.scrollHeight;
+    scale = Math.min(4,Math.max(1,to));
+    image.style.width = scale*100 + '%';
+    $('[data-zoom=reset]').textContent = scale*100 + '%';
+    $('[data-zoom=out]').disabled = scale === 1;
+    $('[data-zoom=in]').disabled = scale === 4;
+    viewer.scrollLeft = x*viewer.scrollWidth - viewer.clientWidth/2;
+    viewer.scrollTop = y*viewer.scrollHeight - viewer.clientHeight/2;
+  }
+  function enlarge(button) {
+    const original = $('img',button);
+    image.src = original.src;
+    image.alt = original.alt;
+    $('#ga-full-caption').textContent = $('figcaption b',button.parentElement).textContent;
+    lightbox.showModal();
+    zoom(1);
+    $('[data-zoom=close]').focus({preventScroll:true});
+  }
+  lightbox.addEventListener('click', e => {
+    const action = e.target.closest('[data-zoom]')?.dataset.zoom;
+    if (e.target === lightbox || action === 'close') lightbox.close();
+    if (action === 'in') zoom(scale+.5);
+    if (action === 'out') zoom(scale-.5);
+    if (action === 'reset') zoom(1);
+    if (e.target === image) zoom(scale === 1 ? 2 : 1);
+  });
+  root.addEventListener('click', e => {
+    const plate = e.target.closest('[data-enlarge]');
+    if (plate) enlarge(plate);
+    if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+    const link = e.target.closest('[data-jump],[data-to-top],[data-return-bottom]');
+    if (!link) return;
+    e.preventDefault();
+    if (link.hasAttribute('data-return-bottom')) { topLink.click(); return; }
+    const target = link.hasAttribute('data-to-top') ? root : document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    jump(target);
+    if (featured && !stage) {
+      try { history.replaceState(history.state, '', target === root ? location.href.split('#')[0] : link.hash); } catch { /* Restricted preview. */ }
+    }
+  });
+  if (globalThis.Tweak) {
+    const prefs = {font:16,leading:190,width:710};
+    const t = new Tweak({container:panel,onChange(){
+      panel.style.setProperty('--ga-text-size',prefs.font+'px');
+      panel.style.setProperty('--ga-leading',prefs.leading/100);
+      panel.style.setProperty('--ga-line-width',prefs.width+'px');
+    }});
+    t.addSlider(prefs,'font',{label:'正文字号',min:15,max:19,unit:'px'});
+    t.addSlider(prefs,'leading',{label:'正文行高',min:160,max:215,step:5,unit:'%'});
+    t.addSlider(prefs,'width',{label:'正文最大宽度',min:580,max:800,step:10,unit:'px'});
+  }
+})();
