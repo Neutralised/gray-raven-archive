@@ -127,6 +127,19 @@ async function browserChecks(){
     await p.goto(origin);await p.waitForSelector('.gu-login');
     assert(!await p.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('verification.js'))));
     await click('注册');await p.waitForSelector('.gu-send');
+    for(const width of [320,390,1440]){
+      await p.setViewportSize({width,height:width<500?844:920});await fits();
+      assert(await p.locator('dialog[open] [name=handle]').evaluate(field=>{
+        const style=getComputedStyle(field,'::placeholder'),ctx=document.createElement('canvas').getContext('2d');
+        ctx.font=style.font;
+        const padding=getComputedStyle(field);
+        return ctx.measureText(field.placeholder).width<=field.getBoundingClientRect().width-parseFloat(padding.paddingLeft)-parseFloat(padding.paddingRight);
+      }),'账号格式提示被裁切');
+      assert(await p.locator('dialog[open] [type=submit]').evaluate(button=>{
+        const range=document.createRange();range.selectNodeContents(button);
+        return range.getClientRects().length===1;
+      }),'注册按钮文字换行');
+    }
     await input('handle',handle);await input('name','远岫');await fits();await shot('join');
     const email=await p.inputValue('[name=email]');assert(email.endsWith('@example.test'));
     const response=p.waitForResponse(r=>r.url().endsWith('/account/mail-code'));

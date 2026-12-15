@@ -116,7 +116,7 @@ async function sign(join,returnView,resetDone=false){
     join?'注册后可以发表评论，并在个人主页申请写作权限。':'使用站内账号或已绑定的 GitHub 账号登录。';
   if(resetDone)caption='密码已重置，所有设备已退出。请使用站内账号和新密码登录。';
   const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption,
-    content:`<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="username" required maxlength="32" autofocus>
+    content:`<input aria-label="账号" name="handle" aria-description="3 至 32 位英文字母、数字、下划线或短横线" placeholder="账号 · 3–32 位字母、数字、_、-" autocomplete="username" required maxlength="32" autofocus>
     ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">':''}
     <input type="password" aria-label="密码" name="password" autocomplete="${join?'new-password':'current-password'}" placeholder="${accounts&&!simulated?'密码':'测试密码'} · 至少 ${min} 位" required minlength="${min}" maxlength="128">
     ${join?'':'<div class="gu-choices"></div>'}`,

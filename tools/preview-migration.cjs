@@ -19,15 +19,18 @@ function digest(store,posts){
   check(links.every((link,i)=>link==='/posts/'+posts[i].id+'/'&&pages.has(link.slice(1)+'index.html')),'历史地址未正确映射');
   return hash(JSON.stringify([links,[...pages].map(([file,body])=>[file,hash(body)])]));
 }
+function metadata(folder){
+  const settings=fs.readFileSync(path.join(folder,'_config.yml'),'utf8');
+  return {title:settings.match(/^title:[ \t]*(.+)$/m)?.[1].trim()||'灰域档案',
+    ownerName:settings.match(/^author:[ \t]*(.+)$/m)?.[1].trim().slice(0,16)||'站长'};
+}
 function rehearse(folder){
   const start=performance.now();
   const legacy=originalBuild(path.join(folder,'public'));
   const {posts,skipped}=importHexo(folder,{legacy});
   const approved=posts.filter(post=>post.legacy);
   check(approved.length,'未找到能与旧站公开页面核对的文章');
-  const settings=fs.readFileSync(path.join(folder,'_config.yml'),'utf8');
-  const title=settings.match(/^title:[ \t]*(.+)$/m)?.[1].trim()||'灰域档案';
-  const ownerName=settings.match(/^author:[ \t]*(.+)$/m)?.[1].trim().slice(0,16)||'站长';
+  const {title,ownerName}=metadata(folder);
   fs.mkdirSync(root,{recursive:true,mode:0o700});
   const dir=fs.mkdtempSync(path.join(root,'migration-'));
   const snapshot=path.join(dir,'snapshot.sqlite'),trial=path.join(dir,'trial.sqlite'),filename=path.join(dir,'review.sqlite');
@@ -70,12 +73,36 @@ function review(dir,port){
     }};
   });
 }
+function accountsReview(input,port){
+  let dir,settings,posts;
+  if(/^hexo-accounts-[a-zA-Z0-9]{6}$/.test(input)){
+    dir=path.join(root,input);
+    check(fs.existsSync(path.join(dir,'community.sqlite')),'找不到账号联调副本。');
+    settings=JSON.parse(fs.readFileSync(path.join(dir,'site.json'),'utf8'));
+  }else{
+    posts=require('./deploy-community.cjs').migrationSource(input);
+    settings=metadata(input);
+    fs.mkdirSync(root,{recursive:true,mode:0o700});
+    dir=fs.mkdtempSync(path.join(root,'hexo-accounts-'));
+    fs.writeFileSync(path.join(dir,'site.json'),JSON.stringify(settings),{flag:'wx'});
+  }
+  const server=require('./preview-accounts.cjs').preview(port,path.join(dir,'community.sqlite'),true,{...settings,posts});
+  return {server,dir};
+}
 if(require.main===module){
   const [input,resume]=process.argv.slice(2);
   check(input&&(input!=='--resume'||/^migration-[a-zA-Z0-9]{6}$/.test(resume)),'用法 node tools/preview-migration.cjs Hexo目录 或 --resume migration-xxxxxx');
-  const dir=input==='--resume'?path.join(root,resume):rehearse(path.resolve(input));
-  const server=review(dir,8800);
-  server.listen(8800,'127.0.0.1',()=>console.log('本机迁移核对 http://127.0.0.1:8800/migration/\n继续使用此副本 node tools/preview-migration.cjs --resume '+path.basename(dir)));
+  const accounts=input==='--accounts',port=accounts?8803:8800;
+  let server,dir;
+  if(accounts){
+    check(resume,'用法 node tools/preview-migration.cjs --accounts Hexo目录 或 hexo-accounts-xxxxxx');
+    ({server,dir}=accountsReview(resume,port));
+  }else{
+    dir=input==='--resume'?path.join(root,resume):rehearse(path.resolve(input));
+    server=review(dir,port);
+  }
+  server.listen(port,'127.0.0.1',()=>console.log((accounts?'本机账号联调 · 模拟邮件和 GitHub http://127.0.0.1:8803/':'本机迁移核对 http://127.0.0.1:8800/migration/')+
+    '\n继续使用此副本 node tools/preview-migration.cjs '+(accounts?'--accounts ':'--resume ')+path.basename(dir)));
   process.once('SIGINT',()=>server.close());process.once('SIGTERM',()=>server.close());
 }
-module.exports={rehearse,review};
+module.exports={rehearse,review,accountsReview};

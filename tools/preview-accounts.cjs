@@ -24,11 +24,12 @@ function mailbox(port){
     return {email,code:mail?.email===email&&mail.expires>Date.now()?mail.code:undefined};
   }};
 }
-function preview(port,filename=':memory:',verify=false){
+function preview(port,filename=':memory:',verify=false,migration){
   const origin='http://127.0.0.1:'+port,providerCookie='gray-sim-'+port+'=',codes=new Map();
   const random=()=>randomBytes(32).toString('hex');
-  return createSite({origin,filename,ownerGitHub:'1',ownerName:'北辰',seed,
-    databaseId:verify?'verification-preview-v1':accountPreviewId,flags:'data-simulated',...(verify?mailbox(port):{})}, {
+  const databaseId=migration?'hexo-accounts-preview-v1':verify?'verification-preview-v1':accountPreviewId;
+  return createSite({origin,filename,ownerGitHub:'1',ownerName:migration?.ownerName||'北辰',title:migration?.title,
+    seed:migration?migration.posts:seed,databaseId,flags:'data-simulated',...(verify?mailbox(port):{})}, {
     authorize(state,verifier,req,res){
       let key=(req.headers.cookie||'').split(/;\s*/).find(item=>item.startsWith(providerCookie))?.slice(providerCookie.length);
       if(!key||!/^[a-f0-9]{64}$/.test(key)){

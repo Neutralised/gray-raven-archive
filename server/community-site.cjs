@@ -4,12 +4,13 @@ const path=require('node:path');
 const {createServer}=require('./app.cjs');
 const {openCommunity,siteId}=require('./community.cjs');
 const {openRecovery,mailGateway}=require('./recovery.cjs');
-const {openIdentity}=require('./identity.cjs');
+const {openIdentity,validSubject}=require('./identity.cjs');
 const {community}=require('./community-routes.cjs');
 const {discussion}=require('../tools/review-comments.cjs');
 const {check}=require('./store.cjs');
-function createSite(options,provider){
-  const {ownerGitHub,ownerName='站长',trustProxy=false}=options;
+// Keep the internal owner and the external GitHub subject separate, including at import time.
+function siteStore(options){
+  const {ownerGitHub,ownerName='站长'}=options;
   const addon={id:options.databaseId||siteId,open(store,fresh){
     const accounts=openCommunity(store,fresh);
     const identity=openIdentity(store,accounts,fresh,ownerGitHub,ownerName);
@@ -17,17 +18,37 @@ function createSite(options,provider){
     return {accounts,identity,recovery,comments:discussion(store,accounts,'1'),
       onMemberChange:accounts.onMemberChange,ownerName:()=>accounts.account('1').name};
   }};
-  return createServer({...options,owner:'1',ownerName,team:true,addon},provider,
+  return {...options,owner:'1',ownerName,team:true,addon};
+}
+function createSite(options,provider){
+  const {trustProxy=false}=options;
+  return createServer(siteStore(options),provider,
     (store,login)=>community(store,login,{trustProxy,previewMail:options.previewMail,flags:'data-accounts '+(options.flags||'')}));
 }
+// The CLI and the listening server must agree on the data location and configuration.
+// Parsing never starts a listener, opens a database or contacts a provider.
+function deployment(env){
+  const origin=env.GRAY_ORIGIN,port=Number(env.PORT||8788);
+  check(Number.isInteger(port)&&port>0&&port<=65535,'PORT 需要是 1 至 65535 之间的整数',400);
+  check(origin&&URL.canParse(origin)&&new URL(origin).origin===origin&&
+    (origin.startsWith('https://')||origin==='http://127.0.0.1:'+port),'GRAY_ORIGIN 需要 HTTPS 根地址或匹配端口的本机地址，末尾不加斜线',400);
+  check(validSubject(env.GRAY_OWNER),'GRAY_OWNER 需要站长的 GitHub 数字 ID',400);
+  for(const key of ['GITHUB_CLIENT_ID','GITHUB_CLIENT_SECRET']){
+    check(env[key]?.trim()&&!/^YOUR_/.test(env[key]),'请配置 '+key,400);
+  }
+  check(['0','1',undefined].includes(env.GRAY_TRUST_PROXY),'GRAY_TRUST_PROXY 仅接受 0 或 1',400);
+  const imageQuotaBytes=Number(env.GRAY_IMAGE_QUOTA_MIB??100)*1048576;
+  check(Number.isSafeInteger(imageQuotaBytes)&&imageQuotaBytes>0,'GRAY_IMAGE_QUOTA_MIB 需要有效的正数',400);
+  check(!env.GRAY_MAIL_URL||URL.canParse(env.GRAY_MAIL_URL),'请核对 HTTPS 邮件网关地址',400);
+  const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
+  return {port,filename,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+    title:env.GRAY_TITLE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
+}
 if(require.main===module){
-  const env=process.env,origin=env.GRAY_ORIGIN,port=Number(env.PORT||8788);
-  check(origin&&env.GRAY_OWNER&&env.GITHUB_CLIENT_ID&&env.GITHUB_CLIENT_SECRET,'请先配置社区站长、站点和 GitHub OAuth',400);
-  check(new URL(origin).origin===origin&&(origin.startsWith('https://')||origin==='http://127.0.0.1:'+port),'请使用 HTTPS 域名或匹配端口的本机地址',400);
-  const folder=path.resolve(env.GRAY_DATA||'.gray','community-site');fs.mkdirSync(folder,{recursive:true,mode:0o700});
-  const server=createSite({filename:path.join(folder,'community.sqlite'),origin,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
-    title:env.GRAY_TITLE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'});
-  server.listen(port,'127.0.0.1',()=>console.log('灰域档案 · 社区 '+origin));
+  const options=deployment(process.env);
+  fs.mkdirSync(path.dirname(options.filename),{recursive:true,mode:0o700});
+  const server=createSite(options);
+  server.listen(options.port,'127.0.0.1',()=>console.log('灰域档案 · 社区 '+options.origin));
   process.once('SIGINT',()=>server.close());process.once('SIGTERM',()=>server.close());
 }
-module.exports={createSite};
+module.exports={createSite,siteStore,deployment};

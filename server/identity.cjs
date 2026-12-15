@@ -97,4 +97,4 @@ function passwords(accounts,identity,limit){
   }
   return {sign,confirm,reset};
 }
-module.exports={openIdentity,limiter,passwords};
+module.exports={openIdentity,limiter,passwords,validSubject};

@@ -5,7 +5,7 @@ const flows={
   bind:['绑定找回邮箱','确认绑定','验证邮箱并确认当前密码，之后可用这个邮箱找回密码。']
 };
 const pending=new Map();
-const identity='<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="username" required maxlength="32" autofocus>'+
+const identity='<input aria-label="账号" name="handle" aria-description="3 至 32 位英文字母、数字、下划线或短横线" placeholder="账号 · 3–32 位字母、数字、_、-" autocomplete="username" required maxlength="32" autofocus>'+
   '<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">';
 const password=(name,label,current=false)=>'<input type="password" aria-label="'+label+'" name="'+name+'" placeholder="'+label+(current||name==='repeat'?'':' · 至少 12 位')+'" required minlength="12" maxlength="128" autocomplete="'+(current?'current':'new')+'-password">';
 export async function verify(purpose,{api,root,sheet}){

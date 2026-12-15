@@ -206,7 +206,7 @@
     & .gu-step {flex:1}
   }
 }
-#gray-archive-preview dialog.gu-verify-sheet {
+#gray-archive-preview dialog.ga-sheet.gu-verify-sheet {
   & .gs-submit {margin-top:clamp(8px,3vh,32px)}
   & .gs-form::before {margin-bottom:clamp(16px,3vh,32px)}
   & .gu-verify {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
@@ -222,7 +222,7 @@
   & .gs-fields input.gu-code:not(:placeholder-shown) {letter-spacing:.32em;font-family:var(--ga-mono)}
   @media(max-width:620px){
     & .gs-fields,& .gu-verify {gap:10px}
-    & .gs-submit button {padding-inline:12px}
+    & .gs-submit button {flex:1;padding-inline:12px}
     & .gu-destination {grid-template-columns:minmax(0,1fr)}
     & .gu-dispatch button {min-height:42px}
     & .gs-fields input[readonly] {padding-inline:8px;font-size:14px}
@@ -230,4 +230,7 @@
     & .gu-dispatch {font-size:13px}
     & .gs-panel {padding-block:60px 24px}
   }
+}
+@media(max-width:360px){
+  #gray-archive-preview dialog.ga-sheet[open] .gs-fields input[name=handle] {padding-inline:10px}
 }
