@@ -53,11 +53,16 @@ const GrayLibrary = (()=>{
       state.revision=data?.revision||0;
       if(!state.raw)rows.set(example.id,{working:clean(example),preview:null});
       for(const field of ['category','tags'])state.terms[field]=tags(data?.terms?.[field]);
+      const publishedById=new Map((data?.posts||[]).map(row=>[row.id,clean(row)]));
       for(const item of data?.items||[]){
-        const draft=item.working||item;
+        // A synced post is stored once. Only the desk needs private revisions and deleted rows.
+        const live=publishedById.get(item.id);
+        if(item.id && data?.posts && !live)throw Error('展示版本缺失');
+        const draft=item.working||live||item;
         if(!/^[a-z0-9-]+$/.test(draft.id)||typeof draft.title!=='string')continue;
-        const working=clean(draft);
-        const preview=item.preview===true?working:item.preview?clean({...item.preview,id:working.id}):null;
+        const working=live===draft?live:clean(draft);
+        const preview=live??(item.preview===true?working:item.preview?clean({...item.preview,id:working.id}):null);
+        if(item.sharedImage && preview)working.image=preview.image;
         rows.set(working.id,{working,preview,deleted:!!item.deleted});
       }
     } catch {state.unavailable=true}
@@ -68,23 +73,48 @@ const GrayLibrary = (()=>{
     if(state.unavailable)throw Error('无法读取本地文章库，请先导出备份');
     if(localStorage.getItem(key)!==state.raw)throw Error('其他标签页已更新文章库，请导出当前修改后刷新');
     const terms={...state.terms};
-    const items=[];
+    const items=[],posts=[];
     for(const {working,preview,deleted} of rows.values()){
-      items.push({working,preview:preview===working?true:preview,deleted});
+      const sharedImage=working!==preview && working.image && working.image.src===preview?.image?.src && working.image.ext===preview.image.ext;
+      const draft=sharedImage?{...working,image:null}:working;
+      const item=preview && !deleted ? {id:working.id,working:working===preview?undefined:draft}
+        : {working:draft,preview:preview===working?true:preview,deleted};
+      if(preview && !deleted)posts.push(preview);
+      if(sharedImage)item.sharedImage=true;
+      items.push(item);
     }
     for(const field of ['category','tags']){
-      const names=items.filter(row=>!row.deleted).flatMap(row=>row.working[field]);
+      const names=[...rows.values()].filter(row=>!row.deleted).flatMap(row=>row.working[field]);
       terms[field]=tags([...names,...terms[field]]).slice(0,500);
     }
     const revision=state.revision+Number(changed);
-    const raw=JSON.stringify({active,items,terms,revision});
+    // A single valid JSON object keeps quota failures atomic. A literal newline cannot
+    // occur in a JSON string value. Readers can parse just the public first line.
+    const head=JSON.stringify({revision,posts});
+    const raw=head.slice(0,-1)+',\n'+JSON.stringify({active,items,terms}).slice(1);
     localStorage.setItem(key,raw);
     Object.assign(state,{raw,active,rows,terms,revision});
   }
-  function published(state){
+  function readBlog(){
+    let raw;
+    try {raw=localStorage.getItem(key)} catch { /* fall back to the built-in posts */ }
+    if(raw?.startsWith('{"revision":')){
+      const end=raw.indexOf(',\n');
+      if(end>0){
+        try {
+          const {revision,posts}=JSON.parse(raw.slice(0,end)+'}');
+          if(Array.isArray(posts))return {revision,articles:published(posts.map(post=>({preview:clean(post)})))};
+        } catch { /* try the full record below */ }
+      }
+    }
+    // Older libraries stay readable without a write. The next author save upgrades them.
+    const state=load();
+    return {revision:state.revision,articles:published(state.rows.values())};
+  }
+  function published(rows){
     const posts=Object.create(null),original=sampleArticles();
-    for(const {preview:row,deleted} of state.rows.values()){
-      if(!row || deleted)continue;
+    for(const {preview:row,deleted} of rows){
+      if(!row || deleted || !/^[a-z0-9-]+$/.test(row.id))continue;
       const seed=Object.hasOwn(original,row.id) && row.native ? original[row.id] : null;
       const labels=row.tags.length?row.tags:['未标记'];
       posts[row.id]={...cover(row),slug:row.id,title:row.title,lead:row.description,date:row.date,
@@ -93,5 +123,5 @@ const GrayLibrary = (()=>{
     }
     return posts;
   }
-  return {key,load,clean,cover,commit,published,tags,keyOf,today};
+  return {key,load,clean,cover,commit,readBlog,tags,keyOf,today};
 })();

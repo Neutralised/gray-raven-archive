@@ -195,11 +195,6 @@
   }
   new ResizeObserver(()=>placeMarker(false)).observe(nav);
   placeMarker(false);
-  for(const path of root.querySelectorAll('.ga-trace path')) {
-    const ink=path.cloneNode();
-    ink.setAttribute('class','ga-signal');
-    path.parentNode.append(ink);
-  }
   function slideReading(panel) {
     const surface=panel.querySelector('.ga-reading-surface');
     animate(surface,[{opacity:.4,transform:'translateY(11px)'},{opacity:1,transform:'none'}],255);

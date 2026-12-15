@@ -2,8 +2,8 @@
   const root = document.getElementById('gray-archive-preview');
   if (!root) return;
   const integrated=root.hasAttribute('data-site');
-  const library=integrated ? GrayLibrary.load() : null;
-  const articles=integrated ? GrayLibrary.published(library) : sampleArticles();
+  const library=integrated ? GrayLibrary.readBlog() : null;
+  const articles=integrated ? library.articles : sampleArticles();
   const panels = [...root.querySelectorAll('[data-panel]')];
   const nav = [...root.querySelectorAll('.ga-navigation a')];
   const dialog = root.querySelector('.ga-search-dialog');
@@ -211,6 +211,11 @@
       path.setAttribute('stroke-width','2.4');
       path.setAttribute('vector-effect','non-scaling-stroke');
       svg.append(path);
+      if(root.hasAttribute('data-motion-preview')){
+        const signal=path.cloneNode();
+        signal.setAttribute('class','ga-signal');
+        svg.append(signal);
+      }
       item.append(svg);
     }
     const link = element('a','','ga-card');
@@ -224,8 +229,10 @@
     const surface = element('div','','ga-card-surface');
     const picture = new Image(960,336);
     picture.alt='';
-    if (galleryView) galleryView.load(picture,post,galleryView.thumbnail(post),true);
-    else picture.src=post.image;
+    if (!integrated) {
+      if (galleryView) galleryView.load(picture,post,galleryView.thumbnail(post),true);
+      else picture.src=post.image;
+    }
     const content = element('div','','ga-card-content');
     content.append(element('p',post.tag),element('h3',post.title),element('span','','ga-arrow'));
     surface.append(picture,content);
@@ -234,17 +241,65 @@
     return item;
   }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  function mount(viewport,records) {
+  function mount(viewport,records,restoreLeft=0) {
     const route=viewport.parentNode;
     if(!records.length){route.hidden=true;return}
     const rail=viewport.querySelector('ol');
-    rail.replaceChildren(...records.map(card));
+    const count=records.length;
+    const windowed=integrated && count>32;
+    const cells=new Map();
+    if(windowed){
+      rail.dataset.windowed='';
+      rail.style.setProperty('--columns',count);
+    }
+    function ensure(i){
+      if(cells.has(i))return cells.get(i);
+      const cell=card(records[i],i,records);
+      cell.dataset.index=i;
+      cell.setAttribute('aria-posinset',i+1);
+      cell.setAttribute('aria-setsize',count);
+      if(windowed)cell.style.gridColumn=i+1;
+      // Insert only missing cards. Reparenting a live link drops keyboard focus.
+      let before=null;
+      if(windowed)for(const child of rail.children){
+        if(Number(child.dataset.index)>i){before=child;break}
+      }
+      rail.insertBefore(cell,before);
+      cells.set(i,cell);
+      return cell;
+    }
+    function illustrate(i){
+      const cell=ensure(i);
+      const picture=cell.querySelector('img');
+      if(!picture.hasAttribute('src')){
+        const post=records[i][1];
+        galleryView.load(picture,post,galleryView.thumbnail(post),true);
+      }
+      return cell;
+    }
+    // Measure a real card first. The container determines both width and gap.
+    for(let i=0;i<(windowed?1:count);i++)ensure(i);
+    let low=-1,high=-1;
+    function populate(left,view){
+      const start=Math.max(0,Math.floor(left/stride)-2);
+      const end=Math.min(count,Math.ceil((left+view)/stride)+2);
+      if(start===low && end===high)return;
+      low=start;high=end;
+      for(const [i,cell] of cells){
+        if((i>=start && i<end) || cell.contains(document.activeElement))continue;
+        if(windowed){cell.remove();cells.delete(i)}
+        else {
+          const image=cell.querySelector('img[src]');
+          if(image){image.onerror=null;image.removeAttribute('src')}
+        }
+      }
+      for(let i=start;i<end;i++)illustrate(i);
+    }
     route.append(root.querySelector('#ga-browse-controls').content.cloneNode(true));
     const previous=route.querySelector('[data-step="-1"]');
     const next=route.querySelector('[data-step="1"]');
     const indicator=route.querySelector('.ga-ruler i');
     const counter=route.querySelector('.ga-range');
-    const cells=[...rail.children];
     let stride=0;
     let half=0;
     let target=0;
@@ -255,20 +310,22 @@
       if (!stride || !view) return;
       const max=viewport.scrollWidth-view;
       const left=Math.min(max,Math.max(0,viewport.scrollLeft));
+      if(integrated)populate(left,view);
       previous.disabled=left<=1;
       next.disabled=left>=max-1;
       viewport.toggleAttribute('data-at-end',next.disabled);
       indicator.style.left=(100*left/viewport.scrollWidth)+'%';
       indicator.style.width=(100*view/viewport.scrollWidth)+'%';
-      const start=Math.min(cells.length,1+Math.ceil((left-4-half)/stride));
-      const end=Math.max(start,Math.min(cells.length,1+Math.floor((left+view-4-half)/stride)));
-      const label=pad(start)+(start===end?'':'–'+pad(end))+' / '+pad(cells.length);
+      const start=Math.min(count,1+Math.ceil((left-4-half)/stride));
+      const end=Math.max(start,Math.min(count,1+Math.floor((left+view-4-half)/stride)));
+      const label=pad(start)+(start===end?'':'–'+pad(end))+' / '+pad(count);
       if (counter.textContent!==label) counter.textContent=label;
     }
     function measure() {
-      if (!viewport.clientWidth || !cells.length) return;
-      half=cells[0].getBoundingClientRect().width/2;
+      if (!viewport.clientWidth || !count) return;
+      half=rail.firstElementChild.getBoundingClientRect().width/2;
       stride=half*2+parseFloat(getComputedStyle(rail).columnGap);
+      if(restoreLeft){viewport.scrollLeft=restoreLeft;restoreLeft=0}
       route.querySelector('.ga-transport').hidden=viewport.scrollWidth<=viewport.clientWidth;
       update();
     }
@@ -317,15 +374,34 @@
       event.preventDefault();
       const origin=event.target.closest('.ga-entry');
       if (origin && !key.startsWith('Page')) {
-        const index=key==='Home'?0:key==='End'?cells.length-1:cells.indexOf(origin)+(key==='ArrowRight'?1:-1);
-        const cell=cells[index];
-        if (!cell) return;
+        const index=key==='Home'?0:key==='End'?count-1:Number(origin.dataset.index)+(key==='ArrowRight'?1:-1);
+        if(index<0||index>=count)return;
+        const cell=integrated?illustrate(index):ensure(index);
         cell.querySelector('a').focus({preventScroll:true});
         move(index*stride-(viewport.clientWidth-2*half)/2+4);
       } else if (key==='ArrowRight' || key==='ArrowLeft') shift(key==='ArrowRight'?1:-1);
       else if (key==='Home' || key==='End') move(key==='Home'?0:viewport.scrollWidth,false);
       else move(viewport.scrollLeft+(key==='PageDown'?1:-1)*viewport.clientWidth*.85);
     });
+    if(integrated)viewport.addEventListener('focusin',event=>{
+      const cell=event.target.closest('.ga-entry');
+      if(cell)illustrate(Number(cell.dataset.index));
+    });
+    if(viewport.hasAttribute('data-archive-window')){
+      viewport.addEventListener('ga:locate',event=>{
+        const position=records.findIndex(([key])=>key===event.detail);
+        if(position<0)return;
+        measure();
+        if(!stride)return;
+        const columns=Math.max(1,Math.round(viewport.clientWidth/stride));
+        move(stride*Math.max(0,position-Math.floor(columns/2)),false);
+        update();
+        const anchor=ensure(position).querySelector('a');
+        anchor.focus({preventScroll:true});
+        anchor.setAttribute('data-located','');
+        anchor.addEventListener('blur',()=>anchor.removeAttribute('data-located'),{once:true});
+      });
+    }
     new ResizeObserver(measure).observe(viewport);
     measure();
   }
@@ -341,12 +417,10 @@
     if(ready.has(key))return;
     switch(key){
       case 'home':
-        mount(homeRail,entries.filter(row=>row!==featured));
-        if(saved?.home)homeRail.scrollLeft=saved.home;
+        mount(homeRail,entries.filter(row=>row!==featured),saved?.home);
         break;
       case 'timeline':
-        mount(archiveRail,entries);
-        if(saved?.rail)archiveRail.scrollLeft=saved.rail;
+        mount(archiveRail,entries,saved?.rail);
         break;
       case 'archive': mountArchive();break;
       case 'tags': site?.tags();setTag(activeTag);break;
@@ -393,7 +467,7 @@
     location.assign(destination.href);
   });
   if(integrated)window.addEventListener('pageshow',event=>{
-    if(event.persisted && GrayLibrary.load().revision!==library.revision)location.reload();
+    if(event.persisted && GrayLibrary.readBlog().revision!==library.revision)location.reload();
   });
   if (saved && panels.some(p=>p.dataset.panel===saved.panel)) {
     setMode(saved.mode);

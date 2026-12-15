@@ -11,7 +11,15 @@ function mountCoverGallery(root, entries, featured) {
   const selected = new Map();
   let active = 'terrain';
   let pendingCover;
-  const thumbnail=post=>post.image??=GrayCovers.source(post,{compact:true});
+  // Bound compact artwork shared by the timelines and gallery.
+  const thumbnails=new Map();
+  function thumbnail(post){
+    const src=thumbnails.get(post)??GrayCovers.source(post,{compact:true});
+    thumbnails.delete(post);
+    thumbnails.set(post,src);
+    if(thumbnails.size>24)thumbnails.delete(thumbnails.keys().next().value);
+    return src;
+  }
   const frame = root.closest('#ga-reader-stage');
   const load = (img,post,src,compact=false) => {
     // If the author-specified file has disappeared, the article still gets
@@ -121,16 +129,7 @@ function mountCoverGallery(root, entries, featured) {
     if (!locate || view!=='archive') return;
     locate=false;
     const rail=find('[data-archive-window]');
-    const anchor=[...rail.querySelectorAll('a')].find(a=>a.dataset.article===selected.get(active));
-    if (!anchor) return;
-    const second=rail.querySelector('.ga-entry:nth-child(2)');
-    const stride=second?second.offsetLeft-rail.querySelector('.ga-entry').offsetLeft:rail.clientWidth;
-    const columns = Math.max(1,Math.round(rail.clientWidth/stride));
-    const position = [...rail.querySelectorAll('a')].indexOf(anchor);
-    rail.scrollLeft = stride * Math.max(0,position-Math.floor(columns/2));
-    anchor.focus({preventScroll:true});
-    anchor.setAttribute('data-located','');
-    anchor.addEventListener('blur',()=>anchor.removeAttribute('data-located'),{once:true});
+    rail.dispatchEvent(new CustomEvent('ga:locate',{detail:selected.get(active)}));
   });
   root.addEventListener('ga:article',({detail:{article}})=>{
     // The pinned article already explains its custom artwork in the body.

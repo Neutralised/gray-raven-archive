@@ -481,9 +481,9 @@
 #gray-archive-preview .ga-node::after { content:''; position:absolute; left:14px; width:1px; top:8px; bottom:0; background:#496781; }
 #gray-archive-preview .ga-node .ga-diamond { margin:4px 0 0; width:11px; height:11px; background:#f4f9fc; border-color:#3d586d; }
 #gray-archive-preview .ga-node time { font:700 12px/18px var(--ga-mono); color:#fff; background:#233947; padding:0 7px; letter-spacing:.05em; }
-#gray-archive-preview .ga-entry:first-child .ga-node time,
+#gray-archive-preview .ga-entry[aria-posinset="1"] .ga-node time,
 #gray-archive-preview .ga-card:is(:hover,:focus-visible) .ga-node time { background:var(--ga-blue); }
-#gray-archive-preview .ga-entry:first-child .ga-node .ga-diamond,
+#gray-archive-preview .ga-entry[aria-posinset="1"] .ga-node .ga-diamond,
 #gray-archive-preview .ga-card:is(:hover,:focus-visible) .ga-node .ga-diamond { background:var(--ga-blue); border-color:var(--ga-blue); box-shadow:0 0 0 2px #f5fbff,0 0 0 3px #488ab7; }
 #gray-archive-preview .ga-card-surface { background:#fafdff; box-shadow: 0 4px 10px #1c354319,0 1px 2px #2a476016; border-color:#a0b1bc; }
 #gray-archive-preview .ga-card-surface img { height:var(--cover); aspect-ratio:auto; object-fit:cover; }
@@ -543,3 +543,15 @@
   #gray-archive-preview .ga-window[data-at-end] { mask-image:linear-gradient(to right,transparent,#000 29px,#000 calc(100% - 4px),transparent); }
   #gray-archive-preview .ga-card-content h3 { font-size:clamp(14px,4.35cqi,17px); }
 }
+
+/* Empty tracks retain their original coordinates, even for direct jumps to the last post. */
+#gray-archive-preview .ga-timeline[data-windowed] {
+  display:grid; grid-template-columns:repeat(var(--columns),var(--card));
+  grid-template-rows:calc(var(--rise) + var(--cover) + 131px); overflow-anchor:none;
+}
+#gray-archive-preview .ga-timeline[data-windowed] .ga-entry {grid-row:1;}
+#gray-archive-preview .ga-timeline[data-windowed] .ga-card-content h3 {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+#gray-archive-preview .ga-card-content p {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+#gray-archive-preview .ga-card-surface img:not([src]) {background:linear-gradient(115deg,#dce9f3,#f1f6fa);}

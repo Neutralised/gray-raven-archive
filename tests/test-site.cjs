@@ -124,6 +124,8 @@ async function check(browser,width){
     await bounds();await roundTrip();
     await q('[data-panel=missing] [data-view=home]').click();
     await q('.ga-write').click();
+    // Deferred editor scripts populate the selection after the form is present.
+    await q('#drafts option:checked').waitFor({state:'attached'});
     assert.equal(await q('#title').inputValue(),'边读边写');
     assert.equal(await q('#body').inputValue(),'这是草稿 $x^2$');
     // Standalone editor links must lead to the blog even with unrelated history.
