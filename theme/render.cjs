@@ -1,6 +1,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {hash,validId}=require('./content.cjs');
+const {seal}=require('./seal.cjs');
 const markdown=require('../design/shared/markdown.js')({
   markdownit:require('../design/shared/vendor/markdown-it.min.js'),katex:require('../design/shared/vendor/katex.min.js')
 });
@@ -12,6 +13,7 @@ markdown.renderer.rules.image=(tokens,i,options,env)=>{
   const token=tokens[i],src=token.attrGet('src'),alt=escape(token.content);
   const match=media.exec(src);
   if(!match||!Object.hasOwn(env.assets,match[1]))return `<span>〔图片 · ${alt}〕</span>`;
+  if(env.sealed)return `<img loading="lazy" class="ga-local-art" src="${escape(env.assets[match[1]].src)}" alt="${alt}">`;
   env.include(match[1],env.assets[match[1]]);
   return `<img loading="lazy" class="ga-local-art" src="${env.root}media/${match[1]}" alt="${alt}">`;
 };
@@ -55,7 +57,8 @@ function personalize(html,user,ids){
   return html.replace('data-public ',`data-public data-editable="${ids}" `).replace('<!-- workspace -->',workspace.replaceAll('author-preview.html','/studio/'))
     .replaceAll('<!-- shortcuts -->',links.replaceAll('author-preview.html','/studio/'));
 }
-function buildPublic(posts,{root='/',title='灰域档案',description='这里收录已发布的文章。'}={}){
+function catalog(data){return 'const GrayPublic='+JSON.stringify(data).replaceAll('<','\\u003c')+';'}
+function buildPublic(posts,{root='/',title='灰域档案',description='这里收录已发布的文章。'}={},keys=process.env){
   if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
   const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
   const base=shell.replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
@@ -65,13 +68,25 @@ function buildPublic(posts,{root='/',title='灰域档案',description='这里收
   for(const post of posts){
     const {id,date,priority,category,style,visible,body}=post;
     if(!validId(id)||Object.hasOwn(articles,id))throw Error('文章 ID 无效或重复');
+    const url=root+'posts/'+id+'/';
+    if(post.sealed){
+      // Use an allowlist. No normal excerpt, search text, source image or custom cover may escape.
+      const {key,hint}=post.sealed;
+      if(!/^GRAY_POST_[A-Z0-9_]+$/.test(key))throw Error('无效的文章口令变量');
+      const text=render(body,{sealed:true,assets:post.assets||{}});
+      output.set('sealed/'+id+'.json',seal(id,text,keys[key]));
+      articles[id]={title:post.title,lead:'此文章已加密，输入口令后阅读。',date,priority,tags:['加密'],tag:'加密',category:'加密',
+        slug:id,show_cover:true,cover_id:id,cover_type:'terrain',url,locked:true,hint:hint||''};
+      output.set('posts/'+id+'/index.html',base.replace('data-public ',`data-public data-initial="${id}" `));
+      for(const file of ['shared/sheet.css','shared/sheet.js','blog/unlock.js'])if(!output.has(file))output.set(file,read(file));
+      continue;
+    }
     const tags=post.tags.length?post.tags:['未标记'];
     let cover=null;
     if(style==='custom'&&post.image){
       const name=hash(post.image.src)+'.'+post.image.ext;
       include(name,post.image);cover=root+'media/'+name;
     }
-    const url=root+'posts/'+id+'/';
     articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
     search[id]=body.replace(/!\[[^\]]*\]\([^)]*\)/g,' ');
@@ -85,7 +100,7 @@ function buildPublic(posts,{root='/',title='灰域档案',description='这里收
   }
   output.set('index.html',base);
   output.set('search.json',JSON.stringify(search));
-  output.set('catalog.js','const GrayPublic='+JSON.stringify({title,root,articles}).replaceAll('<','\\u003c')+';');
+  output.set('catalog.js',catalog({title,root,articles}));
   return output;
 }
-module.exports={buildPublic,personalize,read};
+module.exports={buildPublic,personalize,read,catalog};

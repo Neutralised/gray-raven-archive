@@ -1,0 +1,173 @@
+import {sheet,decorate} from '/shared/sheet.js';
+const root=document.getElementById('gray-archive-preview');
+const one=s=>root.querySelector(s),account=one('[data-account]');
+const studio=root.hasAttribute('data-author');
+const roles={owner:'站长',editor:'编辑',author:'作者',reader:'读者'};
+const names=['山岚','极昼','潮汐','薄暮','苔原','流光'];
+let user,revision=0;
+const node=(tag,text,cls)=>{
+  const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;
+};
+const avatar=id=>{const el=node('i','','gu-avatar');el.dataset.art=id;el.setAttribute('aria-hidden','true');return el};
+async function api(path,input){
+  const r=await fetch('/review/'+path,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify(input)}:{});
+  const result=await r.json();if(!r.ok)throw Error(result.error||'请稍后重试');return result;
+}
+function report(error){
+  let status=one('.gu-error');
+  if(!status){status=node('p','','gu-error');status.setAttribute('role','alert');root.append(status)}
+  status.textContent=error.message;setTimeout(()=>status.remove(),4500);
+}
+const safe=fn=>e=>Promise.resolve().then(()=>fn(e)).catch(report);
+function button(text,click,cls='aw-btn'){
+  const el=node('button',text,cls);el.type='button';el.onclick=safe(click);return el;
+}
+for(const dialog of root.querySelectorAll('.ga-search-dialog,#operation,#output,#access'))decorate(dialog);
+function hideMenu(){
+  const trigger=one('.gu-trigger');if(!trigger)return;
+  trigger.setAttribute('aria-expanded','false');one('.gu-menu').hidden=true;
+}
+document.addEventListener('pointerdown',e=>{if(!account.contains(e.target))hideMenu()});
+document.addEventListener('focusin',e=>{if(!account.contains(e.target))hideMenu()});
+account.addEventListener('keydown',e=>{
+  const menu=one('.gu-menu');if(!menu)return;
+  if(e.key==='Escape'){hideMenu();one('.gu-trigger').focus()}
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+    e.preventDefault();if(menu.hidden)one('.gu-trigger').click();
+    const items=[...menu.querySelectorAll('a,button')];const i=items.indexOf(document.activeElement);
+    items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+  }
+});
+const icons={me:'M4 4h16v16H4z M8 9h8 M8 14h5',messages:'M3 5h18v14H3z M3 6l9 7 9-7',
+  write:'M5 15l12-12 4 4L9 19l-6 2z M15 5l4 4',manage:'M3 5h4v4H3z M3 15h4v4H3z M11 7h10 M11 17h10',logout:'M12 4H4v16h8 M10 12h11 M16 7l5 5-5 5'};
+function header(next){
+  user=next;account.replaceChildren();
+  if(!user){
+    account.append(button('登录',()=>sign(false),'gu-login'),node('span','/'),button('注册',()=>sign(true),'gu-login'));
+    return;
+  }
+  const trigger=node('button','','gu-trigger');
+  trigger.setAttribute('aria-controls','gu-menu');trigger.setAttribute('aria-expanded','false');
+  trigger.setAttribute('aria-label',user.name+'，账号菜单');trigger.append(avatar(user.avatar),node('span',user.name),node('i','','gu-chevron'));
+  if(user.unread)trigger.classList.add('gu-unread');
+  const menu=node('div','','gu-menu');menu.id='gu-menu';menu.hidden=true;
+  const label=node('div','','gu-menu-title');label.append(node('strong',user.name),node('span',roles[user.role]));menu.append(label);
+  function item(id,title,href){
+    const el=document.createElement(href?'a':'button');
+    el.innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65"><path d="${icons[id]}"/></svg>`;
+    el.append(title);el.dataset.action=id;
+    if(href)el.href=href;
+    if(!studio&&['me','messages'].includes(id))el.dataset.view=id;
+    if(!studio&&['manage','write'].includes(id))el.dataset.write=id==='manage'?'manage':'';
+    if(id==='messages'&&user.unread)el.append(node('b',user.unread));
+    el.onclick=e=>{
+      hideMenu();
+      if(id==='logout'){
+        if(studio)one('#logout').click();
+        else api('logout',{}).then(()=>location.replace('/')).catch(report);
+      }else if(studio){
+        if(e.ctrlKey||e.metaKey||e.shiftKey)return;
+        e.preventDefault();
+        if(id==='manage'||id==='write'){
+          if((id==='manage')!==root.hasAttribute('data-manage')){
+            const toggle=one('#manage-toggle');if(toggle.disabled)one('#create').click();else toggle.click();
+          }
+        }else one('.ga-brand').dispatchEvent(new CustomEvent('ga:leave',{detail:href}))
+      }
+    };
+    menu.append(el);
+  }
+  item('me','个人主页','/#me');item('messages','消息通知','/#messages');
+  if(user.role!=='reader'){item('write','写作台','/studio/');item('manage','管理文章','/studio/#manage')}
+  item('logout','退出登录');account.append(trigger,menu);
+  trigger.onclick=()=>{
+    menu.hidden=!menu.hidden;trigger.setAttribute('aria-expanded',String(!menu.hidden));
+    if(!menu.hidden&&!root.hasAttribute('data-still'))menu.animate([{opacity:0,transform:'translateY(-7px)'},{opacity:1,transform:'none'}],{duration:185,easing:'ease-out'});
+  };
+}
+async function sign(join){
+  const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption:'本机审阅，重启后数据清空。请使用临时账号和密码。',
+    content:`<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="off" required maxlength="32" autofocus>
+    ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">':''}
+    <input type="password" aria-label="试用密码" name="password" autocomplete="new-password" placeholder="临时密码 · 至少 8 位" required minlength="8" maxlength="128">
+    ${join?'':'<div class="gu-choices"><span>体验身份</span></div>'}`,
+    setup(form,finish){
+      if(!join)for(const [id,label] of [['4','读者'],['2','作者'],['3','编辑'],['1','站长']]){
+        form.querySelector('.gu-choices').append(button(label,async()=>finish(await api('sample',{id}))));
+      }
+    },confirm:join?'注册并登录':'登录',submit:values=>api(join?'join':'login',values)});
+  if(!result)return;
+  if(join||location.hash==='#login'){location.replace('/#me');return}
+  location.reload();
+}
+function showProfile(data){
+  const {user:u,request}=data;
+  one('.gu-profile').hidden=one('.gu-rights').hidden=false;
+  one('[data-avatar]').replaceChildren(avatar(u.avatar));
+  one('[data-name]').textContent=u.name;one('[data-role]').textContent=roles[u.role];
+  for(const key of ['published','drafts','comments'])one('.gu-stats [data-'+key+']').textContent=data[key];
+  one('[data-permission]').textContent=u.role==='reader'?(request?'已提交申请，等待站长审核':'尚未开通写作权限'):'已开通写作权限';
+  one('[data-help]').textContent={owner:'你可以管理站点文章，在消息通知中审核写作申请。',editor:'你可以撰写文章、审阅投稿和发布文章。',author:'你可以撰写并提交文章，审核通过后公开。',reader:request||'告诉站长你想写的内容。申请通过后即可提交稿件。'}[u.role];
+  const apply=one('[data-apply]');apply.hidden=u.role!=='reader';apply.textContent=request?'撤回申请':'申请写作权限';
+  const edit=options=>safe(async()=>{const result=await sheet(root,options);if(result){header(result.user);showProfile(result)}});
+  apply.onclick=edit(request?{title:'撤回写作申请？',caption:request,confirm:'撤回',submit:()=>api('apply',{withdraw:true})}:
+    {title:'申请写作权限',caption:'站长审核后，结果会出现在消息通知中。',content:'<textarea aria-label="写作方向" name="text" placeholder="想分享的主题或写作计划" rows="4" maxlength="240" required autofocus></textarea>',confirm:'提交申请',submit:v=>api('apply',v)});
+  one('[data-rename]').onclick=edit({title:'请输入昵称',caption:'1 至 16 个字符，评论中会显示这个名字。',
+    content:'<input name="name" aria-label="昵称" placeholder="请输入新昵称" maxlength="16" required autofocus>',
+    setup:f=>{f.elements.name.value=u.name;f.elements.name.select()},submit:v=>api('profile',v)});
+  one('[data-choose]').onclick=one('[data-avatar]').onclick=edit({title:'更换头像',content:'<div class="gu-picker"></div>',
+    setup(form){names.forEach((name,id)=>{
+      const label=node('label',''),radio=document.createElement('input');radio.type='radio';radio.name='avatar';radio.value=id;radio.checked=id===u.avatar;
+      label.append(radio,avatar(id),name);form.querySelector('.gu-picker').append(label);
+    })},submit:v=>api('profile',{avatar:Number(v.avatar)})});
+}
+function inbox(data){
+  const list=one('.gu-inbox');list.replaceChildren();
+  for(const r of data.requests){
+    const line=node('div','','gu-line'),text=node('div','');text.append(node('strong',r.name+' 申请写作权限'),node('p',r.text));
+    const actions=node('div','','gu-buttons');
+    for(const approve of [false,true])actions.append(button(approve?'批准':'拒绝',async()=>{
+      const next=await sheet(root,{title:approve?'批准写作申请？':'拒绝写作申请？',caption:r.name+'　·　'+r.text,confirm:approve?'批准':'拒绝',submit:()=>api('decide',{id:r.id,approve})});
+      if(next){header(next.user);inbox(next)}
+    }));
+    line.append(avatar(r.avatar),text,actions);list.append(line);
+  }
+  for(const entry of data.notes)list.append(node('div',entry.text,'gu-line'));
+  if(!list.childElementCount)list.append(node('p','暂时没有新消息。','gu-line'));
+}
+async function refresh(){
+  if(studio)return;
+  const view=one('[data-panel]:not([hidden])').dataset.panel;
+  const ticket=++revision;
+  if(!['me','messages'].includes(view))return;
+  if(!user){one('.ga-brand').click();return sign(false)}
+  const data=await (view==='messages'?api('seen',{}):api('me'));
+  if(ticket!==revision)return;
+  header(data.user);document.title=(view==='me'?'个人主页':'消息通知')+' · 灰域档案';
+  if(view==='me')showProfile(data);else inbox(data);
+}
+const ready=api('session').then(header);
+ready.then(()=>{
+  root.addEventListener('ga:view',safe(refresh));
+  if(location.hash==='#login'&&!user){one('.ga-brand').click();return sign(false)}
+  return refresh();
+}).catch(report);
+if(!studio){
+  const box=one('.gu-comments');let observer,serial=0;
+  function watch(article){
+    observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
+    if(!article||article.locked)return;
+    box.hidden=false;
+    observer=new IntersectionObserver(async entries=>{
+      if(!entries.some(e=>e.isIntersecting)||version!==serial)return;
+      observer.disconnect();
+      try{
+        const [mod]=await Promise.all([import('./comments.js'),ready]);
+        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root});
+      }catch(e){if(version===serial)box.textContent=e.message}
+    },{rootMargin:'240px'});observer.observe(box);
+  }
+  root.addEventListener('ga:article',e=>watch(e.detail.article));
+  root.addEventListener('ga:view',e=>{if(e.detail.view!=='reading')watch()});
+  if(!one('.ga-reader').hidden)watch(GrayPublic.articles[root.dataset.initial]);
+}

@@ -4,7 +4,7 @@
   const one = selector => root.querySelector(selector);
   const nav = one('.ga-navigation');
   const author = root.hasAttribute('data-author');
-  const dialogs = [...root.querySelectorAll('.ga-search-dialog, #output, #operation')];
+  const dialogs = [...root.querySelectorAll('.ga-search-dialog, #output, #operation, #access')];
   const toggle = one('[data-motion]');
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const settings = { stagger: true, swing: 40, period: 6, contourSwing: 44, contourPeriod: 7, speed: 100, relief: 100 };
@@ -27,7 +27,7 @@
   }
   function hold() {
     // A view change must never pause or recreate the background animation.
-    root.toggleAttribute('data-hold',dialogs.some(dialog=>dialog.open) || document.hidden || !inFrame);
+    root.toggleAttribute('data-hold',!!root.querySelector('dialog[open]') || document.hidden || !inFrame);
   }
   function switchMotion(next) {
     enabled=next;
@@ -40,7 +40,9 @@
   media.addEventListener('change',()=>switchMotion(!media.matches));
   document.addEventListener('visibilitychange',hold);
   const modalObserver=new MutationObserver(hold);
+  root.addEventListener('ga:modal',hold);
   function revealDialog(dialog) {
+    if(dialog.classList.contains('ga-sheet'))return;
     animate(dialog,[{opacity:.2,translate:'0 -7px'},{opacity:1,translate:'0 0'}],210);
     animate(dialog.querySelector('.ga-search-field'),[{opacity:.3,clipPath:'polygon(0 0,65% 0,57% 100%,0 100%)'},{opacity:1,clipPath:'polygon(0 0,107% 0,100% 100%,0 100%)'}],230);
   }

@@ -24,7 +24,7 @@
   let currentPost,profile;
   let sourceTop=0;
   let site;
-  const workspace = root.querySelector('.ga-workspace');
+  const workspace = root.querySelector('[data-account]')||root.querySelector('.ga-workspace');
   function dateText(date) { return date.replaceAll('-', '.'); }
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -52,7 +52,13 @@
     renderList(tagList, entries.filter(([, article]) => (article.tags||[article.tag]).includes(activeTag)));
   }
   function show(view, initial = false) {
-    if(view!=='reading')readVersion++;
+    if(view!=='reading'){
+      readVersion++;
+      if(activePanel==='reading'&&articles[currentPost]?.locked){
+        root.querySelector('[data-reading-prose]').replaceChildren();
+        root.dispatchEvent(new Event('ga:relock'));
+      }
+    }
     if (activePanel !== 'reading') priorPanel = activePanel;
     const previous = activePanel;
     activePanel = view;
@@ -80,7 +86,23 @@
     if (!Object.hasOwn(articles,name)) return;
     const version=++readVersion;
     let rendered;
-    if(article.url){
+    if(article.locked){
+      if(initial)prepare('home');
+      try {
+        const {unlock}=await import(published.root+'blog/unlock.js');
+        if(version!==readVersion)return;
+        rendered=await unlock(root,article,published.root);
+      } catch {
+        const note=element('p','无法载入解锁界面，请刷新后重试。','ga-no-results');
+        note.setAttribute('role','alert');root.querySelector('[data-panel]:not([hidden])').prepend(note);
+      }
+      if(version!==readVersion)return;
+      if(!rendered){
+        if(initial){history.replaceState(null,'',published.root);show('home',true)}
+        trigger?.focus({preventScroll:true});return;
+      }
+      if(!initial)history.pushState(null,'',article.url);
+    }else if(article.url){
       const pane=root.querySelector('[data-reading-prose]');
       if(initial && root.dataset.initial===name)rendered=pane;
       else try {
@@ -100,7 +122,7 @@
     }
     currentPost = name;
     const edit=root.querySelector('[data-edit-post]');
-    if(edit&&published)edit.hidden=root.dataset.editable!=='*'&&!root.dataset.editable?.split(',').includes(name);
+    if(edit&&published)edit.hidden=!!article.locked||(root.dataset.editable!=='*'&&!root.dataset.editable?.split(',').includes(name));
     if(edit)edit.href=(published?'/studio/':'author-preview.html')+'?edit='+encodeURIComponent(name);
     const byline=root.querySelector('[data-byline]');
     if(byline){
@@ -155,12 +177,12 @@
     dialog.showModal();
     searchInput.focus();
   }
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     const link = event.target.closest('a[data-view], a[data-article], a[data-back]');
     if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       const fromSearch = dialog.open;
-      if (fromSearch) dialog.close();
+      if (fromSearch) await dialog.close();
       if (link.hasAttribute('data-back')) {
         show(priorPanel);
         if (readingEntry?.isConnected) {
@@ -184,7 +206,7 @@
   });
   document.addEventListener('keydown', event => {
     if (event.target !== document.body && !root.contains(event.target)) return;
-    if (root.querySelector('.ga-lightbox[open]')) return;
+    if (root.querySelector('.ga-lightbox[open], .ga-sheet[open]')) return;
     if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
     event.preventDefault();
     openSearch();
@@ -535,7 +557,7 @@
         const note=saved.fromContents && root.querySelector('#ga-contents '+selector);
         const edit=saved.edit && root.querySelector('[data-edit-post]');
         const target=note||edit;
-        (target && target.getClientRects().length ? target : workspace.querySelector(selector))?.focus({preventScroll:true});
+        (target && target.getClientRects().length ? target : workspace.querySelector('.gu-trigger')||workspace.querySelector(selector))?.focus({preventScroll:true});
       }
       window.scrollTo(0,saved.y);
     };

@@ -227,6 +227,9 @@
   const params=new URLSearchParams(location.search);
   const canReturn=(params.get('from')==='blog'||location.hash==='#return') && history.length>1;
   if (canReturn) back.lastChild.textContent=' 返回原页';
+  if(online)root.querySelector('.ga-brand').addEventListener('ga:leave',async event=>{
+    if(await flush())location.assign(event.detail);
+  });
   for (const link of [back,root.querySelector('.ga-brand')]) link.addEventListener('click',event=>{
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if(online){
@@ -328,5 +331,7 @@
   if(online)status(params.has('edit')&&!current?'没有此文章的编辑权限':start?'已连接 · 工作稿自动保存':'新建文章，开始写作');
   else if(library.unavailable)status('无法读取文章库，请先导出备份',true);
   else status(library.raw?'已恢复本机文章库':'示例文章 · 仅本地');
-  manager.show(!start||(history.state?.managing??(location.hash==='#manage')),true);
+  const compose=online&&!start&&root.querySelector('[data-account]')&&location.hash!=='#manage';
+  manager.show(!compose&&(!start||(history.state?.managing??(location.hash==='#manage'))),true);
+  if(compose)el('new').click();
 })();

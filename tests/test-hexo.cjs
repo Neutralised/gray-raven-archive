@@ -27,19 +27,44 @@ async function check(){
   write('source/_posts/disabled.md','---\ntitle: excluded\npublished: false\n---\nexcluded');
   write('source/_posts/later.md','---\ntitle: excluded\ndate: 2099-01-01\n---\nexcluded');
   write('source/private.txt','excluded');
+  process.env.GRAY_POST_TEST_FIXTURE='review-only-one-use-test';
+  write('source/_posts/protected.md','---\ntitle: 保密样本\nid: protected\ndate: 2024-05-01\nencrypt: gray-v1\npassword_env: GRAY_POST_TEST_FIXTURE\npassword_hint: 公开提示\ndescription: SUPPRESSED_DESCRIPTION\ntags: [SUPPRESSED_TAG]\ncover: secret.webp\n---\n## SUPPRESSED_HEADING\n\nSUPPRESSED_BODY $x^2$ ![SUPPRESSED_ALT](secret.webp)');
+  write('source/_posts/protected/secret.webp',fs.readFileSync(path.join(root,'design/art/diagram.webp')));
+  write('source/_posts/broken.md','---\ntitle: SUPPRESSED_BROKEN\npassword_env: GRAY_POST_TEST_FIXTURE\n---\nSUPPRESSED_CLOSED');
   const hexo=new Hexo(fixture,{silent:true});
   await hexo.init();
   hexo.extend.renderer.register('md','html',data=>data.text,true);
   await hexo.load();
   const routes=hexo.route.list();
-  assert(routes.includes('catalog.js'));assert.equal(routes.filter(r=>r.startsWith('posts/')).length,1);
+  assert(routes.includes('catalog.js'));assert.equal(routes.filter(r=>r.startsWith('posts/')).length,2);
   assert.equal(routes.filter(r=>r.startsWith('media/')).length,1);
   assert(!routes.some(r=>/private|studio|author/.test(r)));
   const read=async n=>{const bytes=[];for await(const chunk of hexo.route.get(n))bytes.push(Buffer.from(chunk));return Buffer.concat(bytes).toString()};
   const catalog=await read('catalog.js');assert.match(catalog,/真实文章/);assert.match(catalog,/实际站名/);
   const index=await read('search.json');
   assert(!/excluded|secret-/.test(catalog+index));assert(!catalog.includes('正文'));assert(index.includes('正文'));
-  const page=await read(routes.find(n=>n.startsWith('posts/')));
+  assert(!index.includes('protected'));assert.match(catalog,/公开提示/);assert.match(catalog,/\/blog\/posts\/protected\//);
+  assert(routes.includes('sealed/protected.json')&&routes.includes('blog/unlock.js'));
+  for(const name of routes){
+    assert(!/SUPPRESSED_|GRAY_POST_TEST_FIXTURE|review-only-one-use-test|secret\.webp/.test(name+await read(name)),name);
+  }
+  const {posts}=importHexo(fixture,{allowSealed:true}),sealed=posts.find(p=>p.sealed);
+  assert(!importHexo(fixture).posts.some(p=>p.id==='protected'));
+  assert.throws(()=>buildPublic([sealed],{},{}),/缺少构建口令/);
+  const sealedSite=buildPublic([sealed]);assert(![...sealedSite.keys()].some(n=>n.startsWith('media/')));
+  const envelope=JSON.parse(await read('sealed/protected.json'));
+  assert.notEqual(envelope.salt,JSON.parse(sealedSite.get('sealed/protected.json')).salt);
+  const {pbkdf2Sync,createDecipheriv}=require('node:crypto');
+  const decode=s=>Buffer.from(s,'base64');
+  const key=pbkdf2Sync(process.env.GRAY_POST_TEST_FIXTURE,decode(envelope.salt),600000,32,'sha256');
+  function decrypt(id){
+    const d=createDecipheriv('aes-256-gcm',key,decode(envelope.iv)),data=decode(envelope.data);
+    d.setAuthTag(data.subarray(-16));d.setAAD(Buffer.from('gray-v1/'+id));
+    return Buffer.concat([d.update(data.subarray(0,-16)),d.final()]).toString();
+  }
+  const plain=decrypt('protected');assert.match(plain,/SUPPRESSED_BODY/);assert.match(plain,/data:image\/webp;base64,/);
+  assert.throws(()=>decrypt('different-id'));
+  const page=await read(routes.find(n=>n.startsWith('posts/')&&!n.includes('protected')));
   assert.match(page,/class="katex"/);assert.match(page,/src="\/blog\/media\//);assert(!page.includes('author-preview'));
   await hexo.exit();
   console.log('Hexo generated',routes.length,'allowlisted routes in an isolated project');

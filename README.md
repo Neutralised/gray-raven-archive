@@ -1,5 +1,12 @@
 # 灰域档案 · Hexo 主题原型
 
+## v0.10 独立审阅 · 账号、评论与加密文章
+
+运行 `node tools/preview-community.cjs`，打开 [审阅首页](http://127.0.0.1:8792/) 或 [解锁预览](http://127.0.0.1:8792/posts/ridge/)，演示口令为 `ridge-0617`。从右上角登录或注册，点击头像展开按身份显示的菜单。仅限本机，重启清空，请使用临时密码。正式服务仍沿用 v0.9 的账号策略。
+
+[体验方法、静态加密配置与后续计划](docs/账号评论与文章加密.md) · [头像菜单](docs/screenshots/v010-menu.png) · [手机主页](docs/screenshots/v010-profile-mobile.png) · [全屏弹窗](docs/screenshots/v010-unlock.png)
+
+
 ## v0.9 审阅版 · 先私人写作，再邀请协作
 
 [部署与协作指南](docs/部署与协作.md) · [访客首页](docs/screenshots/v09-guest.png) · [成员管理](docs/screenshots/v09-members.png) · [审核队列](docs/screenshots/v09-review.png) · [手机投稿](docs/screenshots/v09-author.png)

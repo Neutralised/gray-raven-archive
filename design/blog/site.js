@@ -189,7 +189,7 @@ function mountSite(root,entries,renderList,element) {
 function setupBlog(root,entries,featured){
   const one=s=>root.querySelector(s);
   const edit=document.createElement('a');edit.dataset.write='';edit.dataset.editPost='';edit.textContent='编辑本文 ↗';
-  if(one('.ga-workspace'))one('.ga-reader .ga-kicker').append(edit);
+  if(one('.ga-workspace')||root.dataset.editable)one('.ga-reader .ga-kicker').append(edit);
   one('.ga-latest').hidden=entries.length<2;
   if(!featured){
     one('.ga-feature').hidden=true;
@@ -202,6 +202,7 @@ function setupBlog(root,entries,featured){
   }
   const [id,post]=featured;
   const title=one('#ga-feature-title'),link=one('.ga-primary'),tag=one('.ga-feature-kicker a'),time=one('.ga-feature-actions time');
+  if(post.locked)link.firstChild.textContent='解锁文章';
   link.dataset.article=id;link.href=post.url||'#post/'+id;
   if(post.title!==title.textContent)title.textContent=post.title;
   const description=one('.ga-feature-copy p');

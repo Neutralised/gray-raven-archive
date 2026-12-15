@@ -53,6 +53,11 @@ window.GrayStudio=(()=>{
     el('visibility').textContent=row?.review&&!dirty?'等待审核':!row?.preview?'私人草稿':row.preview===row.working&&!dirty?'公开版本已同步':'工作稿有修改，访客仍可阅读上次发布的版本';
     el('publish').textContent=library.author?'提交审核':row?.review?'审核并发布':row?.preview?'更新发布':'发布文章';
   }
+  async function confirmChange(title,confirmLabel){
+    if(!document.querySelector('[data-account]'))return confirm(title);
+    const {sheet}=await import('/shared/sheet.js');
+    return sheet(document.getElementById('gray-archive-preview'),{title,confirm:confirmLabel,submit:()=>true});
+  }
   function setup(editor){
     const dialog=el('access'),list=el('access-list'),feedback=el('access-feedback');
     const attempt=fn=>async()=>{feedback.textContent='';try{await fn()}catch(e){feedback.textContent=e.message;editor.status(e.message,true)}};
@@ -68,7 +73,7 @@ window.GrayStudio=(()=>{
         line(`${name} · ${roles[role]}　#${id}`,button('调整',()=>{
           el('member-id').value=id;el('member-name').value=name;el('member-role').value=role;
         }),button('移除',async()=>{
-          if(!confirm(`移除 ${name} 的访问权限并结束会话？`))return;
+          if(!await confirmChange(`移除 ${name} 的访问权限并结束会话？`,'移除'))return;
           await grant({id,role:'revoke'});
         }));
       }
@@ -93,7 +98,7 @@ window.GrayStudio=(()=>{
     });
     el('undo-review').onclick=attempt(async()=>{
       const id=editor.active();
-      if(!confirm('结束本次审核并保留工作稿？'))return;
+      if(!await confirmChange('结束本次审核并保留工作稿？','结束审核'))return;
       await change('return',[id]);editor.afterReview(id,'已结束审核');
     });
     el('logout').onclick=attempt(async()=>{if(await editor.flush()){await api('logout',{});location.replace('/')}});

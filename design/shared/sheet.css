@@ -1,0 +1,62 @@
+/* 11 · an opaque ellipse with transparent edges, no rectangular panel or dark veil. */
+html:has(dialog.ga-sheet[open]) {overflow:hidden}
+/* Match the legacy per-dialog ID selectors only for their outer frame. */
+#gray-archive-preview[data-author] dialog.ga-sheet:is(#operation,#access) {
+  width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;box-shadow:none;background:var(--gs-veil);
+  &::backdrop {background:transparent;backdrop-filter:none}
+}
+#gray-archive-preview dialog.ga-sheet {
+  --paper-width:clamp(600px,49vw,880px);
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  margin:0;padding:0;border:0;box-shadow:none;overflow:hidden;color:#151e28;isolation:isolate;
+  background:var(--gs-veil);
+  --gs-veil:radial-gradient(ellipse 68% 70% at center,#fff 0 49%,#fffffffa 60%,#ffffffce 74%,#ffffff73 89%,#fff0 100%);
+  &::backdrop {background:transparent;backdrop-filter:none}
+  &::before,&::after {display:none}
+  & .gs-panel {position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:clamp(76px,11vh,126px) 0 clamp(30px,8vh,92px)}
+  & .gs-panel>:not(.gs-cross) {width:min(var(--paper-width),calc(100% - 48px));flex:none;margin-inline:auto}
+  & .gs-panel>:first-child:not(.gs-cross), & .gs-form {margin-top:auto}
+  & .gs-panel>:last-child {margin-bottom:auto}
+  & .gs-plane {position:absolute;pointer-events:none;width:min(28vw,64vh);height:100%;z-index:-1;clip-path:polygon(0 0,100% 0,0 100%);background:linear-gradient(147deg,#6b768324,#adb5be0d 90%)}
+  & .gs-plane.nw {left:0;top:0;--shift:-105%}
+  & .gs-plane.se {right:0;bottom:0;rotate:180deg;--shift:-105%}
+  & .gs-plane.near {width:min(20vw,45vh);height:76%;background:linear-gradient(140deg,#69738242,#626f7f1c)}
+  & .gs-plane.se.near {background:linear-gradient(140deg,#72798340,#707d8c19)}
+  & .gs-form::before,& .ga-dialog-head::before,& .aw-strip::before {content:'';display:block;width:73%;height:5px;background:linear-gradient(#84919b,#84919b) left center/5px 5px no-repeat,linear-gradient(90deg,#c6ced5,#e5eaed) center/100% 1px no-repeat;margin-bottom:clamp(20px,4vh,44px)}
+  & .ga-dialog-head,& .aw-strip {display:block;background:transparent;border:0;padding:0;position:static}
+  & :is(.gs-form,.ga-dialog-head,.aw-strip) h2 {font:700 clamp(29px,2.8vw,50px)/1.25 var(--ga-sans);letter-spacing:.025em;color:#10171e;text-shadow:.04em .31em .025em #79838c29;margin:0 0 .75em}
+  & .gs-caption {margin:0 0 21px;color:#516475;font-size:clamp(14px,1.1vw,19px);line-height:1.7;overflow-wrap:anywhere}
+  & .gs-caption:empty {display:none}
+  & .gs-fields {display:grid;gap:15px;min-width:0}
+  & .gs-fields :is(input:not([type=radio]),textarea), & .ga-search-field {box-sizing:border-box;display:block;width:100%;min-width:0;background:#eef0f2;color:#182733;border:0;border-bottom:2px solid #dfe4e9;padding:12px 16px;font:500 clamp(16px,1.26vw,22px)/1.5 var(--ga-sans);border-radius:0;resize:vertical}
+  & .gs-fields input:focus,& .gs-fields textarea:focus,& .ga-search-field:focus-within {outline:0;border-color:#3978a5;background:#edf3f8}
+  & .ga-search-field {display:flex;padding:4px 15px}
+  & .gs-error {min-height:2em;padding-top:8px;color:#993523}
+  & .gs-submit {display:flex;justify-content:flex-end;gap:clamp(12px,2vw,32px);margin-top:clamp(18px,8vh,104px)}
+  & .gs-submit button {border:0;color:white;text-align:left;padding:0 18px;min-height:clamp(46px,3.35vw,58px);width:24%;min-width:112px;font:650 clamp(16px,1.3vw,23px)/1.3 var(--ga-sans);box-shadow:0 3px 12px #071e3530;--base:#263746;background:linear-gradient(60deg,transparent 58%,#ffffff0d 58% 72%,transparent 72%),linear-gradient(120deg,transparent 56%,#02091521 56% 69%,transparent 69%),linear-gradient(0deg,#0002,#fff1,transparent),var(--base)}
+  & .gs-submit [type=submit] {--base:#1a496e}
+  & .gs-submit button:hover {filter:brightness(1.25)}
+  & :is(.gs-cross,.ga-dialog-close,.aw-strip button) {position:absolute;top:clamp(15px,5vh,64px);right:clamp(16px,10vw,224px);background:none;border:none;padding:0;width:54px;height:54px;color:#111b22;font-size:0;z-index:1}
+  & :is(.gs-cross,.ga-dialog-close,.aw-strip button):is(:hover,:focus-visible){color:#16679e}
+  & :is(.gs-cross,.ga-dialog-close,.aw-strip button)::before,& :is(.gs-cross,.ga-dialog-close,.aw-strip button)::after {content:'';position:absolute;inset:calc(50% - 1.5px) 4% auto;height:3px;background:currentColor;rotate:45deg}
+  & :is(.gs-cross,.ga-dialog-close,.aw-strip button)::after {rotate:-45deg}
+  & :is(.aw-export,.am-confirm,.gs-access-body){padding:12px 0;background:transparent}
+}
+@keyframes gs-fade {from{opacity:0}to{opacity:1}}
+@keyframes gs-slide {from{transform:translateX(var(--shift))}to{transform:none}}
+#gray-archive-preview:not([data-still]) dialog.ga-sheet[open]{
+  animation:gs-fade .3s ease-out backwards;
+  & .gs-plane {animation:gs-slide .55s cubic-bezier(.18,.78,.23,1) .3s backwards}
+  & .gs-plane.near {animation-delay:.43s}
+  &[data-leaving] .gs-plane {animation-play-state:paused}
+}
+@media(max-width:760px){
+  #gray-archive-preview dialog.ga-sheet {
+    --gs-veil:radial-gradient(ellipse 92% 68% at center,#fff 0 54%,#fffffffa 68%,#ffffff94 87%,#fff0 100%);
+    & .gs-plane {width:44vw;height:39%} & .gs-plane.near {width:32vw;height:29%}
+    & :is(.gs-cross,.ga-dialog-close,.aw-strip button){width:44px;height:44px;right:18px;top:16px}
+    & .gs-submit button {width:42%;min-width:0}
+    & .gs-submit {margin-top:4vh}
+  }
+}
+@media(max-height:550px){#gray-archive-preview dialog.ga-sheet .gs-panel {padding:69px 0 30px}}

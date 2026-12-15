@@ -33,12 +33,12 @@ function asset(file,source,ref){
   if(stat.isFile()&&stat.size<=2*1024*1024)return imageData(fs.readFileSync(target));
 }
 function names(input){return (Array.isArray(input)?input.flat():[input]).filter(x=>typeof x==='string'||typeof x==='number').map(String)}
-function eligible(meta){
-  return typeof meta.title==='string' && meta.title.trim() && !Object.hasOwn(meta,'password') && !meta.encrypt &&
+function eligible(meta,sealed){
+  return typeof meta.title==='string' && meta.title.trim() && !Object.hasOwn(meta,'password') && (sealed||(!meta.encrypt&&!Object.hasOwn(meta,'password_env'))) &&
     !meta.hidden && !meta.private && !meta.draft && (meta.published==null||meta.published===true) &&
     (!meta.visibility||meta.visibility==='public') && (!meta.status||meta.status==='published') && (!meta.layout||meta.layout==='post');
 }
-function importHexo(folder,{allowed,now=new Date(),sourceDir='source'}={}){
+function importHexo(folder,{allowed,allowSealed=false,now=new Date(),sourceDir='source'}={}){
   const project=fs.realpathSync(folder);
   const fromHost=createRequire(path.join(project,'package.json'));
   const {parse}=createRequire(fromHost.resolve('hexo'))('hexo-front-matter');
@@ -54,12 +54,14 @@ function importHexo(folder,{allowed,now=new Date(),sourceDir='source'}={}){
       const key=path.relative(source,file).split(path.sep).join('/');
       const meta=parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'').replaceAll('\r\n','\n'));
       const date=day(meta.date||fs.statSync(file).mtime);
-      if(!eligible(meta)||(allowed&&!allowed.has(key))||!/^\d{4}-\d\d-\d\d$/.test(date)||date>day(now)||
+      const sealed=allowSealed&&meta.encrypt==='gray-v1';
+      if(!eligible(meta,sealed)||(allowed&&!allowed.has(key))||!/^\d{4}-\d\d-\d\d$/.test(date)||date>day(now)||
           (meta.date instanceof Date&&meta.date>now)){skipped.push(key);continue}
       const id=validId(meta.id)?meta.id:validId(meta.cover_id)?meta.cover_id:'post-'+hash(key).slice(0,20);
       if(ids.has(id))throw Error('文章标识重复 '+id);
       ids.add(id);
-      const image=asset(file,source,meta.cover);
+      if(sealed&&!/^GRAY_POST_[A-Z0-9_]+$/.test(meta.password_env||''))throw Error('加密文章需指定 GRAY_POST_ 开头的 password_env');
+      const image=!sealed&&asset(file,source,meta.cover);
       const assets={};
       const body=meta._content.replace(/(!\[[^\]\n]*\]\()([^()\n]+)\)/g,(all,start,ref)=>{
         const img=asset(file,source,ref);
@@ -68,7 +70,8 @@ function importHexo(folder,{allowed,now=new Date(),sourceDir='source'}={}){
         assets[name]=img;
         return start+'/media/'+name+')';
       });
-      posts.push({id,title:meta.title,date,description:typeof meta.description==='string'?meta.description:'',
+      const protection=sealed?{sealed:{key:meta.password_env,hint:typeof meta.password_hint==='string'?meta.password_hint:''}}:{};
+      posts.push({...protection,id,title:meta.title,date,description:typeof meta.description==='string'?meta.description:'',
         category:names(meta.categories).join(' / '),tags:names(meta.tags),body,assets,visible:meta.show_cover!==false,
         priority:Math.max(0,Math.min(99,parseInt(meta.priority,10)||0)),style:image?'custom':meta.cover_type||'auto',image:image||null});
     }

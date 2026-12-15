@@ -239,6 +239,9 @@ function* grayArticleText(content){
     const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于',author:'返回作者主页'}[origin];
     for (const label of all('[data-return-name]')) label.textContent = text;
   }
+  root.addEventListener('ga:relock',()=>{
+    contents();$('[data-current-label]').textContent='';
+  });
   root.addEventListener('ga:return', () => {
     if (!source) return;
     const {top, rail, left, trigger, width, initial} = source;

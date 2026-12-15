@@ -34,8 +34,9 @@ async function body(req,origin){
 function createServer(options,provider=github(options),setup){
   const {origin}=options;
   const store=openStore(options),login=auth(origin,provider,store);
-  setup?.(store);
-  const desk=studio(),scripts=new Map(privateFiles.map(file=>[file,read(file)]));
+  const extension=setup?.(store,login);
+  const desk=extension?.studio?extension.studio(studio()):studio();
+  const scripts=new Map(privateFiles.map(file=>[file,read(file)]));
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');
@@ -51,6 +52,10 @@ function createServer(options,provider=github(options),setup){
       check(url.origin===origin);
       const post=req.method==='POST';
       check(post||req.method==='GET'||req.method==='HEAD','不支持的请求方法',405);
+      if(extension?.handles(route)){
+        const input=post?await body(req,origin):null;
+        return await extension.handle({req,res,url,route,post,input,json,go,send});
+      }
       if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
       if(!post&&route==='/auth/login')return go(login.start(res));
       if(!post&&route==='/auth/callback'){await login.finish(req,res,url.searchParams);return go('/studio/')}
@@ -80,12 +85,15 @@ function createServer(options,provider=github(options),setup){
         if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
       }
       const file=route.slice(1)+(route.endsWith('/')?'index.html':'');
-      const content=store.site().get(file);
-      if(content!=null)return send(file,file.endsWith('.html')?personalize(content,user,user&&store.editable(user)):content);
+      const content=(extension?.site?.()||store.site()).get(file);
+      if(content!=null){
+        const page=extension?.page||personalize;
+        return send(file,file.endsWith('.html')?page(content,user,user&&store.editable(user)):content);
+      }
       send('error.txt','找不到该页面',404);
     }catch(error){
       const message=error.status?error.message:'操作未完成，已保留原有版本，请重试';
-      if(req.url.startsWith('/api/'))json({error:message},error.status||500);
+      if(req.url.startsWith('/api/')||req.url.startsWith('/review/'))json({error:message},error.status||500);
       else send('error.txt',message,error.status||500);
     }
   });

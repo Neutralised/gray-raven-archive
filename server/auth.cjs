@@ -33,12 +33,19 @@ function auth(origin,provider,store){
   const cookie=(name,value,age)=>`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure?'; Secure':''}`;
   const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(/;\s*/).map(c=>c.split('=')));
   function trim(map){for(const [key,item] of map)if(item.expires<=Date.now())map.delete(key);check(map.size<1024,'会话过多，稍后重试',429)}
-  function current(req){
+  function accountId(req){
     const key=cookies(req)[sid],entry=sessions.get(key);
-    if(entry&&entry.expires>Date.now())return store.member(entry.id);
+    if(entry&&entry.expires>Date.now())return entry.id;
     sessions.delete(key);
   }
-  return {current,
+  // Sessions identify accounts. The studio independently requires a live member record.
+  function issue(req,res,id){
+    trim(sessions);sessions.delete(cookies(req)[sid]);
+    const key=token();sessions.set(key,{id,expires:Date.now()+28800000});
+    res.setHeader('Set-Cookie',[cookie(nonce,'',0),cookie(sid,key,28800)]);
+  }
+  return {accountId,issue,
+    current(req){const id=accountId(req);return id&&store.member(id)},
     start(res){
       trim(pending);
       const state=token(),verifier=token(),binding=token();
@@ -52,9 +59,7 @@ function auth(origin,provider,store){
       pending.delete(state);
       const id=await provider.identify(code,attempt.verifier);
       check(store.member(id),'当前账号未获邀请，请联系站长');
-      trim(sessions);sessions.delete(cookies(req)[sid]);
-      const key=token();sessions.set(key,{id,expires:Date.now()+28800000});
-      res.setHeader('Set-Cookie',[cookie(nonce,'',0),cookie(sid,key,28800)]);
+      issue(req,res,id);
     },
     logout(req,res){sessions.delete(cookies(req)[sid]);res.setHeader('Set-Cookie',cookie(sid,'',0))},
     revoke(id){for(const [key,entry] of sessions)if(entry.id===id)sessions.delete(key)}
