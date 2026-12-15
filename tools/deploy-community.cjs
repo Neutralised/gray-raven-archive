@@ -76,8 +76,8 @@ function run(args,env=process.env,log=console.log){
   const options=deployment(env);
   try{require(require.resolve('sharp',{paths:[path.resolve(__dirname,'../server')]}))}
   catch{check(false,'图片处理模块加载失败，请在 server 目录运行 npm ci。')}
-  log('本机配置 · 回调地址 '+options.origin+'/auth/callback，监听 127.0.0.1:'+options.port+'。');
-  log('邮箱验证'+(options.mailer?'已配置':'未启用')+'，'+(options.trustProxy?'信任本机反代提供的 X-Real-IP':'按直接连接地址限流')+'。未向外部服务发起验证。');
+  log('本机配置 · 回调地址 '+options.origin+'/auth/callback，监听 '+options.host+':'+options.port+'。');
+  log('邮箱验证'+(options.mailer?'已配置 '+options.mailer.provider:'未启用')+'，'+(options.trustProxy?'信任本机反代提供的 X-Real-IP':'按直接连接地址限流')+'。未向外部服务发起验证。');
   const present=fs.existsSync(options.filename);
   if(source)check(!fs.existsSync(path.dirname(options.filename)),'目标社区目录已存在。导入或恢复请使用新的 GRAY_DATA。');
   const posts=source&&command!=='restore'?migrationSource(source,log):undefined;

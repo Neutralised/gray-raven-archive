@@ -11,22 +11,39 @@ function address(value){
   return email;
 }
 function mailGateway(env,request=fetch){
-  const {GRAY_MAIL_URL:url,GRAY_MAIL_FROM:from,GRAY_MAIL_TOKEN:token}=env;
-  if(!url&&!from&&!token)return;
-  check(url&&from&&token&&new URL(url).protocol==='https:'&&!/[\r\n]/.test(from+token),'请完整配置 HTTPS 邮件网关、发件人和访问令牌',400);
+  const {GRAY_MAIL_URL:custom,GRAY_MAIL_FROM:from,GRAY_MAIL_TOKEN:token,GRAY_MAIL_PROVIDER:provider}=env;
+  if(!provider&&!custom&&!from&&!token)return;
+  const resend=provider==='resend';
+  check(!provider||provider==='custom'||resend,'GRAY_MAIL_PROVIDER 仅支持 custom 或 resend',400);
+  check(!resend||!custom,'使用 Resend 时请移除 GRAY_MAIL_URL',400);
+  const url=resend?'https://api.resend.com/emails':custom;
+  const endpoint=URL.canParse(url)?new URL(url):null;
+  check(endpoint?.protocol==='https:'&&!endpoint.username&&!endpoint.password&&!endpoint.hash&&
+    from?.trim()&&token?.trim()&&!/[\r\n]/.test(from+token)&&!/^YOUR_/.test(from)&&!/^YOUR_/.test(token),
+    '请完整配置 HTTPS 邮件网关、发件人和访问令牌',400);
+  if(resend)address(from.match(/<([^<>]+)>$/)?.[1]||from);
   let active=0;
-  return {async send({email,code,purpose}){
+  async function deliver(email,subject,text){
     check(active<16,'邮件服务繁忙',429);
-    const subject='灰域档案 · '+purposes[purpose];
-    const text='你正在'+purposes[purpose]+'。验证码为 '+code+'，10 分钟内有效。请勿转发或向他人提供验证码。如非本人操作，请忽略本邮件。';
     active++;
     try{
       const res=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({from,to:[email],subject,text})});
+      if(resend&&res.ok){
+        const result=await res.json();
+        if(typeof result?.id==='string'&&result.id)return;
+        throw Error('未取得投递编号');
+      }
       await res.body?.cancel();
       if(!res.ok)throw Error('邮件网关未接受请求');
     }finally{active--}
-  }};
+  }
+  return {provider:resend?'Resend':'HTTPS',
+    test:email=>deliver(address(email),'灰域档案 · 邮件配置测试','这是一封站长主动发出的配置测试邮件，无需回复。'),
+    send({email,code,purpose}){
+      return deliver(email,'灰域档案 · '+purposes[purpose],
+        '你正在'+purposes[purpose]+'。验证码为 '+code+'，10 分钟内有效。请勿转发或向他人提供验证码。如非本人操作，请忽略本邮件。');
+    }};
 }
 function openRecovery({db,run,one,atomic},accounts,mailer,clock=Date.now){
   if(!mailer){

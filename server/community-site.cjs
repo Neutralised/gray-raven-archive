@@ -34,21 +34,23 @@ function deployment(env){
     (origin.startsWith('https://')||origin==='http://127.0.0.1:'+port),'GRAY_ORIGIN 需要 HTTPS 根地址或匹配端口的本机地址，末尾不加斜线',400);
   check(validSubject(env.GRAY_OWNER),'GRAY_OWNER 需要站长的 GitHub 数字 ID',400);
   for(const key of ['GITHUB_CLIENT_ID','GITHUB_CLIENT_SECRET']){
-    check(env[key]?.trim()&&!/^YOUR_/.test(env[key]),'请配置 '+key,400);
+    check(env[key]&&!/^YOUR_|\s/.test(env[key]),'请配置 '+key,400);
   }
   check(['0','1',undefined].includes(env.GRAY_TRUST_PROXY),'GRAY_TRUST_PROXY 仅接受 0 或 1',400);
   const imageQuotaBytes=Number(env.GRAY_IMAGE_QUOTA_MIB??100)*1048576;
   check(Number.isSafeInteger(imageQuotaBytes)&&imageQuotaBytes>0,'GRAY_IMAGE_QUOTA_MIB 需要有效的正数',400);
-  check(!env.GRAY_MAIL_URL||URL.canParse(env.GRAY_MAIL_URL),'请核对 HTTPS 邮件网关地址',400);
+  const host=env.GRAY_LISTEN||'127.0.0.1';
+  check(['127.0.0.1','0.0.0.0'].includes(host),'GRAY_LISTEN 仅支持本机回环或容器监听地址',400);
+  check(host==='127.0.0.1'||env.GRAY_TRUST_PROXY!=='1','容器监听时请关闭本机反代信任',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
-  return {port,filename,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+  return {port,host,filename,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
     title:env.GRAY_TITLE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){
   const options=deployment(process.env);
   fs.mkdirSync(path.dirname(options.filename),{recursive:true,mode:0o700});
   const server=createSite(options);
-  server.listen(options.port,'127.0.0.1',()=>console.log('灰域档案 · 社区 '+options.origin));
+  server.listen(options.port,options.host,()=>console.log('灰域档案 · 社区 '+options.origin));
   process.once('SIGINT',()=>server.close());process.once('SIGTERM',()=>server.close());
 }
 module.exports={createSite,siteStore,deployment};
