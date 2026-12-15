@@ -51,9 +51,7 @@
     for (const button of tagPicker.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.filter === activeTag));
     renderList(tagList, entries.filter(([, article]) => (article.tags||[article.tag]).includes(activeTag)));
   }
-  let expiration;
   function clearProtected(){
-    clearTimeout(expiration);
     root.querySelector('[data-reading-prose]').replaceChildren();
     root.querySelector('.ga-reader .gc-banner')?.remove();
     root.querySelector('.ga-lock-again')?.remove();
@@ -114,10 +112,6 @@
       if(article.online){
         // Only this view receives the unlocked metadata. The catalog and search always keep their public fields.
         article={...article,...rendered.metadata,unlocked:true};
-        clearTimeout(expiration);
-        expiration=setTimeout(()=>{
-          if(activePanel==='reading'&&currentPost===name){clearProtected();location.reload()}
-        },Math.max(0,rendered.remaining));
         lock=rendered.control;
         rendered=rendered.content;
       }else{
@@ -144,7 +138,6 @@
       rendered=await site.renderMarkdown(article.markdown);
       if(version!==readVersion)return;
     }
-    if(!article.online)clearTimeout(expiration);
     root.querySelector('.ga-lock-again')?.remove();
     if(lock)root.querySelector('.ga-metadata').append(lock);
     currentPost = name;

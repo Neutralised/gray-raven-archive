@@ -32,7 +32,7 @@ function auth(origin,provider,store){
   check(new URL(origin).origin===origin&&(secure||/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)),'仅支持 HTTPS 或本机回环地址',500);
   const sid=secure?'__Host-gray':'gray-local-'+new URL(origin).port,nonce=sid+'-login';
   const sessions=new Map(),pending=new Map(),guests=new Map(),reader=sid+'-reader';
-  const cookie=(name,value,age)=>`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure?'; Secure':''}`;
+  const cookie=(name,value,age)=>`${name}=${value}; Path=/; HttpOnly; SameSite=Lax${age===undefined?'':'; Max-Age='+age}${secure?'; Secure':''}`;
   const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(/;\s*/).map(c=>c.split('=')));
   function trim(map){for(const [key,item] of map)if(item.expires<=Date.now())map.delete(key);check(map.size<1024,'会话过多，稍后重试',429)}
   function accountId(req){
@@ -55,22 +55,26 @@ function auth(origin,provider,store){
     res.setHeader('Set-Cookie',[cookie(nonce,'',0),cookie(sid,key,28800)]);
   }
   return {accountId,issue,
-    // Members use their existing device session. Anonymous readers get an opaque, short-lived cookie.
+    // Members use their device session. Guest grants follow a browser session cookie.
     readings(req,res){
       const jar=cookies(req);
-      let entry=accountId(req)&&sessions.get(jar[sid]);
-      if(!entry){
-        entry=guests.get(jar[reader]);
-        if(entry?.expires<=Date.now()){guests.delete(jar[reader]);entry=null}
-        if(res){
-          const key=entry?jar[reader]:token();
-          if(!entry){trim(guests);entry={};guests.set(key,entry)}
-          entry.expires=Date.now()+900000;
-          res.setHeader('Set-Cookie',cookie(reader,key,900));
-        }
+      const session=accountId(req)&&sessions.get(jar[sid]);
+      if(session){
+        if(res)session.grants??=new Map();
+        return session.grants;
       }
-      if(entry&&res)entry.grants??=new Map();
-      return entry?.grants;
+      let key=jar[reader],grants=guests.get(key);
+      if(grants){
+        // Refresh insertion order so idle sessions are evicted first at capacity.
+        guests.delete(key);
+      }else{
+        if(!res)return;
+        key=token();grants=new Map();
+        if(guests.size>=1024)guests.delete(guests.keys().next().value);
+        res.setHeader('Set-Cookie',cookie(reader,key));
+      }
+      guests.set(key,grants);
+      return grants;
     },
     current(req){const id=accountId(req);return id&&store.member(id)},
     // Public references are independent of the bearer cookies.

@@ -50,8 +50,11 @@ async function check(){
   }
   const {posts}=importHexo(fixture,{allowSealed:true}),sealed=posts.find(p=>p.sealed);
   const thumbnail=await read('art/protected/protected.svg');
-  assert.match(thumbnail,/opacity=".76"/);assert(!thumbnail.includes(sealed.image.src));
+  assert.match(thumbnail,/opacity="\.64"/);assert(!thumbnail.includes(sealed.image.src));
   assert.match(thumbnail,/data:image\/webp;base64|feGaussianBlur/);
+  const fallback=require('../theme/locked-cover.cjs').fallback(sealed);
+  assert.match(fallback,/feGaussianBlur stdDeviation="15"/);assert.match(fallback,/opacity="\.64"/);
+  assert(!fallback.includes(sealed.image.src));
   assert(!importHexo(fixture).posts.some(p=>p.id==='protected'));
   assert.throws(()=>buildPublic([sealed],{},{}),/缺少构建口令/);
   const sealedSite=buildPublic([sealed]);assert(![...sealedSite.keys()].some(n=>n.startsWith('media/')));

@@ -8,7 +8,22 @@ const port=process.argv.includes('--screenshots')?18812:18811,origin='http://127
 const post='valley',read='/api/read/'+post,comments='/review/comments?post='+post;
 const privateText=/过水点以北|坡度测量|野外笔记|路线手记|沿溪流向上|沿岸有一排|过桥以后|valley-0617/;
 let now=Date.now();
+function checkGuestCapacity(){
+  const login=require('../server/auth.cjs').auth(origin);
+  function guest(){
+    const req={headers:{}};
+    login.readings(req,{setHeader(_,value){req.headers.cookie=value.split(';')[0]}}).set(post,'version');
+    return req;
+  }
+  const first=guest(),second=guest();
+  for(let i=2;i<1024;i++)guest();
+  assert.equal(login.readings(first).get(post),'version');
+  guest();
+  assert.equal(login.readings(second),undefined);
+  assert.equal(login.readings(first).get(post),'version');
+}
 async function run(){
+  checkGuestCapacity();
   const server=await demo(port,':memory:',()=>now);
   server.listen(port,'127.0.0.1');await once(server,'listening');
   let browser;
@@ -47,7 +62,7 @@ async function run(){
       const text=JSON.stringify(await visitor.request(url));assert(!privateText.test(text)&&!text.includes(name),url);
     }
     const preview=await visitor.request('/art/protected/valley.svg');
-    assert.match(preview,/opacity=".76"/);assert(!preview.includes(record.working.image.src));
+    assert.match(preview,/opacity="\.64"/);assert(!preview.includes(record.working.image.src));
     const bytes=Buffer.from(preview.match(/data:image\/webp;base64,([^"]+)/)[1],'base64');
     const metadata=await require('../server/node_modules/sharp')(bytes).metadata();
     assert.deepEqual([metadata.width,metadata.height],[160,60]);
@@ -61,9 +76,11 @@ async function run(){
     for(const payload of [await reader.request('/review/my-comments'),await reader.request('/review/seen',{}),await owner.request('/review/seen',{})]){
       const text=JSON.stringify(payload);assert(!privateText.test(text)&&text.includes('locked'));
     }
+    await g.clock.install();
     await g.goto(origin+'/');await g.waitForSelector('.ga-primary');await shot(g,'home');
     assert(!await g.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('unlock.js')||r.name.includes('/api/read/'))));
     await g.click('.ga-primary');await g.waitForSelector('[name=key]');await shot(g,'unlock');
+    assert.doesNotMatch(await g.textContent('dialog[open]'),/15 分钟/);
     const submit='dialog[open] .gs-submit [type=submit]';
     await g.fill('[name=key]','wrong-key');await g.click(submit);await g.waitForSelector('.gs-error:has-text("不正确")');
     await g.fill('[name=key]',password);await g.click(submit);await g.waitForSelector('.ga-reader .katex');
@@ -82,6 +99,19 @@ async function run(){
     assert.deepEqual(await mobile.request(read),{locked:true});await mobile.request(cover,null,403);
     await reader.page.goto(origin+'/#messages');await reader.page.click('[data-record="7"] .gu-locate');
     await reader.page.fill('[name=key]',password);await reader.page.click(submit);await reader.page.waitForSelector('#comment-7[data-located]');
+    const cookie=(await g.context().cookies()).find(c=>c.name.endsWith('-reader'));
+    assert(cookie?.httpOnly&&cookie.expires===-1&&cookie.sameSite==='Lax');
+    const article=await g.waitForSelector('.ga-reader .katex');
+    const hour=60*60*1000;
+    now+=hour;await g.clock.fastForward(hour);
+    for(const client of [visitor,reader]){
+      const data=await client.request(read);
+      assert.match(data.html,/过水点以北/);assert(!('remaining' in data));
+      await client.request(cover);await client.request(image);
+      assert.equal((await client.request(comments)).length,2);
+    }
+    assert(await article.evaluate(el=>el.isConnected),'the reader reloaded or replaced the article');
+    await g.reload();await g.waitForSelector('.ga-reader .katex');
     await reader.request('/review/comment',{post,reply:7,text:'谢谢，已经找到了。'});
     await reader.request('/review/report',{no:7,reason:'其他'});
     const review=await owner.request('/review/moderation');assert.equal(review.items[0].state,'locked');assert(!privateText.test(JSON.stringify(review)));
@@ -100,7 +130,7 @@ async function run(){
     await o.click('#publish');await o.waitForSelector('#status:has-text("已发布至本站")');
     assert.deepEqual(await visitor.request(read),{locked:true});await reader.request(comments,null,403);await visitor.request(image,null,403);
     await visitor.request(read,{password},403);await visitor.request(read,{password:next});
-    now+=900001;await visitor.request(cover,null,403);
+    now+=hour;await visitor.request(cover);
     await o.goto(origin+'/studio/#manage');await o.waitForSelector('[data-id=valley] [data-locked]');await shot(o,'manage');
     await o.click('[data-id=valley] [data-action=protection]');await o.click('.gs-modes [data-mode=public]');await o.click(submit);
     await o.waitForSelector('[data-id=valley] button:has-text("将解除保护")');await owner.change(post,'publish',{},409);

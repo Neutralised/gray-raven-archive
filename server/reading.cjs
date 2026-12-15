@@ -5,7 +5,6 @@ const {isIP}=require('node:net');
 const {check}=require('./store.cjs');
 const {limiter}=require('./identity.cjs');
 const {validId}=require('../theme/content.cjs');
-const ttl=15*60*1000;
 let active=0;
 async function digest(password,salt){
   check(typeof password==='string'&&password.trim().length>=8&&password.length<=128,'阅读密码需要 8 至 128 个字符。',400);
@@ -20,9 +19,7 @@ async function credential(password){
 function reading(store,login,{trustProxy=false,clock=Date.now}){
   const limit=limiter(clock);
   function allowed(req,{id,stamp}){
-    if(!stamp)return true;
-    const entry=login.readings(req)?.get(id);
-    return entry?.stamp===stamp&&entry.expires>clock();
+    return !stamp||login.readings(req)?.get(id)===stamp;
   }
   async function handle({req,res,route,post,input,json,send}){
     const match=/^\/api\/read\/([a-z0-9-]+)(?:\/(?:media\/([a-f0-9]{64}\.(?:png|webp|jpg))|(cover)))?$/.exec(route);
@@ -32,7 +29,6 @@ function reading(store,login,{trustProxy=false,clock=Date.now}){
       login.readings(req)?.delete(id);return json({locked:true});
     }
     const {live,stamp}=store.readingKey(id);
-    let grants;
     if(post){
       check(!file,'请求方法不正确',405);
       const peer=req.socket.remoteAddress,real=req.headers['x-real-ip'];
@@ -43,19 +39,17 @@ function reading(store,login,{trustProxy=false,clock=Date.now}){
       const key=await digest(input.password,Buffer.from(salt,'base64'));
       check(timingSafeEqual(key,Buffer.from(hash,'base64')),'阅读密码不正确，请重试。',403);
       check(session===login.accountId(req)&&store.readingKey(id).stamp===stamp,'文章或登录状态已变更，请重试。',409);
-      grants=login.readings(req,res);
+      const grants=login.readings(req,res);
       grants.delete(id);
       if(grants.size>=16)grants.delete(grants.keys().next().value);
-      grants.set(id,{stamp,expires:clock()+ttl});
-    }else grants=login.readings(req);
-    const grant=grants?.get(id);
-    if(grant?.stamp!==stamp||grant.expires<=clock()){
-      if(!file&&!post)return json({locked:true});
+      grants.set(id,stamp);
+    }else if(login.readings(req)?.get(id)!==stamp){
+      if(!file)return json({locked:true});
       check(false,'请先解锁文章。',403);
     }
     const result=store.protectedPost(id,stamp,file);
     if(file)return send(result.file,result.bytes);
-    return json({...result,remaining:grant.expires-clock()});
+    return json(result);
   }
   return {allowed,handle};
 }

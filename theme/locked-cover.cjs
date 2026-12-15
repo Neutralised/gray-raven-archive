@@ -3,6 +3,7 @@ const path=require('node:path');
 const {createRequire}=require('node:module');
 const covers=require('../design/shared/covers.js');
 const template=fs.readFileSync(path.join(__dirname,'../design/art/protected.svg'),'utf8');
+const width=160,height=60,sigma=2.5;
 function compose(background,light=false){
   return template.replace('#f7fcff',light?'#102a3e':'#f7fcff').replace('<!-- blurred background -->',()=>background);
 }
@@ -12,7 +13,7 @@ function generated(post){
 // Dependency-free static fallback. Only generated geometry may be embedded in an SVG filter.
 function fallback(post){
   const art=generated(post).replace(/^<svg[^>]*><title>.*?<\/title>/,'').replace(/<\/svg>$/,'');
-  return compose('<defs><filter id="fog"><feGaussianBlur stdDeviation="19"/></filter></defs>'+
+  return compose(`<defs><filter id="fog"><feGaussianBlur stdDeviation="${sigma*960/width}"/></filter></defs>`+
     '<g filter="url(#fog)" transform="translate(-48 -18) scale(1.1)">'+art+'</g>');
 }
 async function lockedCover(post){
@@ -20,9 +21,8 @@ async function lockedCover(post){
     const sharp=createRequire(path.join(__dirname,'../server/package.json'))('sharp');
     // Never embed an uploaded image or its address. The output contains only newly encoded, blurred pixels.
     const input=post.style==='custom'&&post.image?Buffer.from(post.image.src.split(',')[1],'base64'):Buffer.from(generated(post));
-    const width=160,height=60;
     const pixels=await sharp(input,{limitInputPixels:16000000,failOn:'warning'}).autoOrient()
-      .resize(width,height,{fit:'cover'}).flatten({background:'#30485b'}).toColourspace('srgb').blur(3.2).raw().toBuffer();
+      .resize(width,height,{fit:'cover'}).flatten({background:'#30485b'}).toColourspace('srgb').blur(sigma).raw().toBuffer();
     let light=0;
     for(let y=20;y<40;y++)for(let x=70;x<90;x++){
       const i=(y*width+x)*3;light+=.213*pixels[i]+.715*pixels[i+1]+.072*pixels[i+2];
