@@ -58,6 +58,36 @@ async function check(browser,width){
     await click('.ga-covers [data-route]');
     assert.equal(await q('.ga-card[data-located]:focus').getAttribute('data-article'),selected);
     assert.deepEqual(await counts(),[0,17,0,0,0,3,0]);
+    // Cold search must not deep-copy the reader template or index hidden math source.
+    const original=await page.evaluate(()=>{
+      const template=document.querySelector('#ga-entry-layers');
+      const content=template.content;
+      const clone=content.cloneNode;
+      window.templateCopies=0;
+      content.cloneNode=function(deep){if(deep)window.templateCopies++;return clone.call(this,deep)};
+      return template.innerHTML;
+    });
+    const search=q('.ga-search-dialog input');
+    const excerpts=()=>q('[data-search-results] a p').allTextContents();
+    await click('[data-open-search]');
+    const recent=await excerpts();
+    assert.equal(recent.length,5);
+    assert.equal(recent[0].length,66);
+    assert.ok(recent[0].endsWith('…'));
+    await click('.ga-dialog-close');
+    await click('[data-open-search]');
+    assert.deepEqual(await excerpts(),recent);
+    await search.fill('把地图收起来');
+    assert.equal(await q('[data-search-results] a').count(),1);
+    assert.equal(await q('[data-search-results] p mark').textContent(),'把地图收起来');
+    await search.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+    assert(await search.isVisible());
+    await search.fill('\\bigl');
+    assert(await q('.gs-empty').isVisible());
+    await click('[data-reset-search]');
+    assert.deepEqual(await excerpts(),recent);
+    assert.equal(await page.evaluate(()=>window.templateCopies),0);
+    assert.equal(await q('#ga-entry-layers').innerHTML(),original);
     await visit('search','home');
     assert.equal(await q('[data-search-results] a').count(),5);
     const input=q('.ga-search-dialog input');

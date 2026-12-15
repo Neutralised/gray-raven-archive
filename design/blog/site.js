@@ -78,15 +78,34 @@ function mountSite(root,entries,renderList,element) {
     const name=navTitles[event.detail.view];
     if(name) document.title=name+' · 灰域档案';
   });
-  // Search visible text, not markup. Exclude the duplicate MathML and source strings.
-  let searchable;
+  const excerptLength=65;
+  let recent,searchable;
+  // Walk the original template, preserving the reader's math markup and skipping its duplicate source.
+  function* articleText(id,post){
+    yield post.lead+' ';
+    if(post.markdown!=null){yield post.markdown;return}
+    const content=one('#ga-entry-'+id)?.content;
+    if(!content){yield post.body.flat().join(' ');return}
+    const walker=document.createTreeWalker(content,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,node=>{
+      if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+      return node.matches('.katex-mathml,script,style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+    });
+    for(let node; (node=walker.nextNode());)yield node.data;
+  }
+  function previewPost([id,post]){
+    // Keep one extra character to decide whether to show an ellipsis, even for long Markdown strings.
+    let summary='';
+    for(const part of articleText(id,post)){
+      for(let offset=0;offset<part.length;offset+=256){
+        summary=(summary+part.slice(offset,offset+256)).replace(/\s+/g,' ');
+        if(summary.length>excerptLength)return {id,post,summary:summary.slice(0,excerptLength+1)};
+      }
+    }
+    return {id,post,summary};
+  }
   function indexPost([id,post]){
-    const rich=post.markdown==null?one('#ga-entry-'+id)?.content.cloneNode(true):null;
-    rich?.querySelectorAll('.katex-mathml,script,style').forEach(node=>node.remove());
-    const body=post.markdown ?? rich?.textContent ?? post.body.flat().join(' ');
-    const category=post.category;
-    const summary=[post.lead,body].join(' ').replace(/\s+/g,' ');
-    return {id,post,summary,text:[post.title,...post.tags,category,summary].join(' ').toLocaleLowerCase()};
+    const summary=[...articleText(id,post)].join('').replace(/\s+/g,' ');
+    return {id,post,summary,text:[post.title,...post.tags,post.category,summary].join(' ').toLocaleLowerCase()};
   }
   const results=one('[data-search-results]');
   const input=one('.ga-search-field input');
@@ -111,7 +130,7 @@ function mountSite(root,entries,renderList,element) {
     const words=query.split(/\s+/).filter(Boolean);
     // With an empty query only the first five excerpts are visible.
     const matches=words.length ? (searchable??=entries.map(indexPost)).filter(row=>words.every(word=>row.text.includes(word)))
-      : (searchable?.slice(0,5)??entries.slice(0,5).map(indexPost));
+      : (recent??=entries.slice(0,5).map(previewPost));
     reset.hidden=!words.length;
     one('[data-hits]').textContent=query ? `找到 ${matches.length} 篇文章` : '最近发布';
     renderList(results,matches.map(row=>[row.id,row.post]));
@@ -130,10 +149,11 @@ function mountSite(root,entries,renderList,element) {
     }
     for (const [i,link] of [...results.children].entries()) {
       const {summary}=matches[i];
-      const lower=summary.toLocaleLowerCase();
+      const lower=words.length?summary.toLocaleLowerCase():'';
       const hit=words.find(word=>lower.includes(word));
       const start=hit ? Math.max(0,lower.indexOf(hit)-12):0;
-      const excerpt=element('p',(start?'…':'')+summary.slice(start,start+65)+(start+65<summary.length?'…':''));
+      const end=start+excerptLength;
+      const excerpt=element('p',(start?'…':'')+summary.slice(start,end)+(end<summary.length?'…':''));
       link.append(excerpt);
       if (words.length) for(const node of link.querySelectorAll('strong,.ga-row-tag,p')) emphasize(node,words);
     }
