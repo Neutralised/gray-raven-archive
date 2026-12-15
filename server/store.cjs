@@ -32,6 +32,29 @@ function draft(input,prior,user){
 const canReview=(user,row)=>user.role==='editor' && row.review && !row.deleted;
 const canSee=(user,row)=>user.role==='owner'||user.id===row.owner||canReview(user,row);
 const mediaNames=body=>[...new Set(Array.from(body.matchAll(/\/media\/([a-f0-9]{64}\.(?:png|jpg|webp))/g),m=>m[1]))];
+// Both serving and offline export use the live policy and only the published revision.
+// An export must never create profile IDs or materialize a locked post, even temporarily.
+function publishedPosts(db,ensureProfile){
+  const rows=db.prepare(`SELECT a.id, p.live IS NOT NULL AS locked,
+      json_extract(a.data,'$.preview') AS post,json_extract(a.data,'$.owner') AS owner,
+      json_extract(a.data,'$.byline') AS byline,json_extract(a.data,'$.legacy') AS legacy
+    FROM articles a LEFT JOIN article_access p ON a.id=p.id
+    WHERE json_extract(a.data,'$.deleted')=0 AND json_type(a.data,'$.preview')='object'
+      AND (p.live IS NULL OR ?=1) ORDER BY a.rowid`).all(ensureProfile?1:0);
+  const media=db.prepare('SELECT src FROM media WHERE name=? LIMIT 1');
+  const profiles=db.prepare('SELECT value FROM settings WHERE key=?');
+  return rows.map(row=>{
+    const post=JSON.parse(row.post),{id,title,date,priority}=post;
+    check(row.id===id,'文章标识不一致',409);
+    if(row.locked)return {id,title,date,priority,protected:true};
+    const assets=Object.create(null);
+    for(const name of mediaNames(post.body)){
+      const data=media.get(name);if(data)assets[name]=data;
+    }
+    const profile=ensureProfile?ensureProfile(row.owner):profiles.get('profile/'+row.owner)?.value;
+    return {...post,assets,legacy:row.legacy&&JSON.parse(row.legacy),byline:row.byline,profile};
+  });
+}
 function openStore(options){
   check(validUser(options.owner),'需设置站长 GitHub 数字 ID',400);
   const db=new DatabaseSync(options.filename);
@@ -72,27 +95,13 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   const member=id=>id===owner?{id,role:'owner',name:extension?.ownerName?.()||ownerName}:team?one('SELECT * FROM members WHERE id=?',id):undefined;
   const insertMedia=(name,creator,img)=>run('INSERT OR IGNORE INTO media VALUES(?,?,?)',name,creator,img.src);
   const media=name=>one('SELECT src FROM media WHERE name=? LIMIT 1',name);
-  function withAssets(post){
-    const assets=Object.create(null);
-    for(const name of mediaNames(post.body)){
-      const data=media(name);if(data)assets[name]=data;
-    }
-    return {...post,assets};
-  }
   function profile(id){
     const key='profile/'+id;
     const prior=one('SELECT value FROM settings WHERE key=?',key);
     if(prior)return prior.value;
     const slug=randomUUID();run('INSERT INTO settings VALUES(?,?)',key,slug);return slug;
   }
-  function published(){
-    const protectedIds=new Set(query('SELECT id FROM article_access WHERE live IS NOT NULL').map(row=>row.id));
-    return all().filter(r=>!r.deleted&&r.preview).map(r=>{
-      const {id,title,date,priority}=r.preview;
-      if(protectedIds.has(id))return {id,title,date,priority,protected:true};
-      return withAssets({...r.preview,legacy:r.legacy,byline:r.byline,profile:profile(r.owner)});
-    });
-  }
+  function published(){return publishedPosts(db,profile)}
   function protectedPost(id,stamp,file){
     const row=get(id),p=row?.preview;
     check(p&&!row.deleted&&stamp&&policy(id).stamp===stamp,'阅读权限已失效，请重新打开文章。',403);
@@ -287,4 +296,4 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       return Buffer.from(media(name).src.split(',')[1],'base64');
     }};
 }
-module.exports={openStore,check};
+module.exports={openStore,check,publishedPosts};

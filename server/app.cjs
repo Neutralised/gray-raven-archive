@@ -5,9 +5,8 @@ const {check,openStore}=require('./store.cjs');
 const {uploadImage}=require('./images.cjs');
 const {reading,credential}=require('./reading.cjs');
 const {auth,github}=require('./auth.cjs');
-const {personalize,read}=require('../theme/render.cjs');
-const types={'.svg':'image/svg+xml','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
-  '.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'};
+const {personalize,read,isThemeAsset}=require('../theme/render.cjs');
+const {delivery,mime}=require('./http-assets.cjs');
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
   'author/online.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
 function studio(){
@@ -38,6 +37,7 @@ function createServer(options,provider=github(options),setup){
   const store=openStore(options),login=auth(origin,provider,store);
   const access=reading(store,login,options);
   const extension=setup?.(store,login);
+  const deliver=delivery();
   const desk=extension?.studio?extension.studio(studio()):studio();
   const scripts=new Map(privateFiles.map(file=>[file,read(file)]));
   const album=options.album||require('../theme/album-art.cjs').albumCache(path.join(path.dirname(options.filename),'albums'));
@@ -61,7 +61,7 @@ function createServer(options,provider=github(options),setup){
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');
     res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
     function send(file,data,status=200){
-      res.writeHead(status,{'Content-Type':types[path.extname(file)]||'text/plain; charset=utf-8'});res.end(data);
+      res.writeHead(status,{'Content-Type':mime(file)});res.end(data);
     }
     const json=(obj,status)=>send('data.json',JSON.stringify(obj),status);
     const go=location=>{res.writeHead(303,{Location:location});res.end()};
@@ -141,7 +141,11 @@ function createServer(options,provider=github(options),setup){
       const content=(extension?.site?.()||store.site()).get(file);
       if(content!=null){
         const page=extension?.page||personalize;
-        return send(file,file.endsWith('.html')?page(content,user,user&&store.editable(user)):content);
+        // The public URL alone is insufficient. Posts can be withdrawn or locked at any time.
+        if(isThemeAsset(file))return await deliver(req,res,file,content,true);
+        if(file.endsWith('.html'))return await deliver(req,res,file,page(content,user,user&&store.editable(user)),false);
+        if(file==='catalog.js'||file==='search.json')return await deliver(req,res,file,content,false);
+        return send(file,content);
       }
       const thumbnail=/^art\/protected\/([a-z0-9-]{1,80})\.svg$/.exec(file);
       if(thumbnail)return send(file,await previewCover(thumbnail[1]));

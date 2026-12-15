@@ -144,4 +144,4 @@ async function buildStatic(posts,config,cacheFolder,get){
   for(const [id,bytes] of covers)pages.set(file(id),bytes);
   return pages;
 }
-module.exports={buildPublic,buildStatic,personalize,read,catalog,render};
+module.exports={buildPublic,buildStatic,personalize,read,catalog,render,isThemeAsset:file=>assets.has(file)};
