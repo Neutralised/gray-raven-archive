@@ -69,14 +69,23 @@ function buildPublic(posts,{root='/',title='灰域档案',description='这里收
     const {id,date,priority,category,style,visible,body}=post;
     if(!validId(id)||Object.hasOwn(articles,id))throw Error('文章 ID 无效或重复');
     const url=root+'posts/'+id+'/';
-    if(post.sealed){
-      // Use an allowlist. No normal excerpt, search text, source image or custom cover may escape.
-      const {key,hint}=post.sealed;
-      if(!/^GRAY_POST_[A-Z0-9_]+$/.test(key))throw Error('无效的文章口令变量');
-      const text=render(body,{sealed:true,assets:post.assets||{}});
-      output.set('sealed/'+id+'.json',seal(id,text,keys[key]));
-      articles[id]={title:post.title,lead:'此文章已加密，输入口令后阅读。',date,priority,tags:['加密'],tag:'加密',category:'加密',
-        slug:id,show_cover:true,cover_id:id,cover_type:'terrain',url,locked:true,hint:hint||''};
+    if(post.protected||post.sealed){
+      if(post.protected){
+        articles[id]={title:post.title,lead:'本文受密码保护，解锁后可阅读正文与讨论。',date,priority,
+          tag:'密码保护',tags:['密码保护'],category:'密码保护',slug:id,url,show_cover:true,cover_id:id,locked:true,online:true};
+      }else{
+        // Use an allowlist. No normal excerpt, search text, source image or custom cover may escape.
+        const {key,hint}=post.sealed;
+        if(!/^GRAY_POST_[A-Z0-9_]+$/.test(key))throw Error('无效的文章口令变量');
+        const cover=post.image&&visible?'<img data-sealed-cover src="'+escape(post.image.src)+'" alt="">':'';
+        const text=cover+render(body,{sealed:true,assets:post.assets||{}});
+        output.set('sealed/'+id+'.json',seal(id,text,keys[key]));
+        articles[id]={title:post.title,lead:'此文章已加密，输入口令后阅读。',date,priority,tags:['加密'],tag:'加密',category:'加密',
+          slug:id,show_cover:true,cover_id:id,cover_type:'terrain',url,locked:true,hint:hint||''};
+      }
+      const coverPath='art/protected/'+id+'.svg';
+      articles[id].cover=root+coverPath;
+      if(post.sealed)output.set(coverPath,post.blurred||require('./locked-cover.cjs').fallback(post));
       output.set('posts/'+id+'/index.html',base.replace('data-public ',`data-public data-initial="${id}" `));
       for(const file of ['shared/sheet.css','shared/sheet.js','blog/unlock.js'])if(!output.has(file))output.set(file,read(file));
       continue;
@@ -103,4 +112,4 @@ function buildPublic(posts,{root='/',title='灰域档案',description='这里收
   output.set('catalog.js',catalog({title,root,articles}));
   return output;
 }
-module.exports={buildPublic,personalize,read,catalog};
+module.exports={buildPublic,personalize,read,catalog,render};

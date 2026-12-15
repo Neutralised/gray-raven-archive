@@ -21,10 +21,13 @@ if(command!=='export'){
   try{
     // Write into a new directory every time, so withdrawn files cannot linger.
     fs.mkdirSync(folder);
-    for(const [name,content] of store.site()){
+    // An offline snapshot has no reader service. Omit password-protected online articles entirely.
+    const posts=store.published().filter(post=>!post.protected);
+    const snapshot=require('../theme/render.cjs').buildPublic(posts,{title:env.GRAY_TITLE});
+    for(const [name,content] of snapshot){
       const file=path.join(folder,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,content,{flag:'wx'});
     }
-    console.log(`已导出 ${store.published().length} 篇公开文章`);
+    console.log(`已导出 ${posts.length} 篇公开文章`);
   }finally{store.close()}
 }

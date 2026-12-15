@@ -1,7 +1,7 @@
 const {randomUUID}=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
 const {imageData,hash,validId}=require('../theme/content.cjs');
-const {buildPublic}=require('../theme/render.cjs');
+const {buildPublic,render}=require('../theme/render.cjs');
 function check(ok,message='无权执行该操作',status=403){
   if(!ok)throw Object.assign(new Error(message),{status});
 }
@@ -50,6 +50,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   const schema=`
     CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY, role TEXT, name TEXT);
     CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS article_access(id TEXT PRIMARY KEY,draft TEXT,live TEXT,stamp TEXT);
     CREATE TABLE IF NOT EXISTS history(id TEXT, version INTEGER, data TEXT, PRIMARY KEY(id,version));
     CREATE TABLE IF NOT EXISTS media(name TEXT, creator TEXT, src TEXT, PRIMARY KEY(name,creator));
     CREATE TABLE IF NOT EXISTS events(time TEXT, actor TEXT, action TEXT, target TEXT);
@@ -60,6 +61,12 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   const quota=require('./quota.cjs').imageQuota({db,one,run,check},imageQuotaBytes);
   const get=id=>JSON.parse(one('SELECT data FROM articles WHERE id=?',id)?.data||'null');
   const all=()=>query('SELECT data FROM articles').map(row=>JSON.parse(row.data));
+  // Access policy is independent of content history. Restoring a draft never restores an old password.
+  const policy=id=>one('SELECT draft,live,stamp FROM article_access WHERE id=?',id)||{draft:null,live:null,stamp:null};
+  function savePolicy(id,{draft,live,stamp}){
+    if(!draft&&!live)run('DELETE FROM article_access WHERE id=?',id);
+    else run('INSERT OR REPLACE INTO article_access VALUES(?,?,?,?)',id,draft,live,stamp);
+  }
   const save=row=>run('INSERT OR REPLACE INTO articles VALUES(?,?)',row.working.id,JSON.stringify(row));
   const log=(user,action,target)=>run('INSERT INTO events VALUES(?,?,?,?)',new Date().toISOString(),user.id,action,target);
   const member=id=>id===owner?{id,role:'owner',name:extension?.ownerName?.()||ownerName}:team?one('SELECT * FROM members WHERE id=?',id):undefined;
@@ -79,7 +86,27 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     const slug=randomUUID();run('INSERT INTO settings VALUES(?,?)',key,slug);return slug;
   }
   function published(){
-    return all().filter(r=>!r.deleted&&r.preview).map(r=>withAssets({...r.preview,byline:r.byline,profile:profile(r.owner)}));
+    const protectedIds=new Set(query('SELECT id FROM article_access WHERE live IS NOT NULL').map(row=>row.id));
+    return all().filter(r=>!r.deleted&&r.preview).map(r=>{
+      const {id,title,date,priority}=r.preview;
+      if(protectedIds.has(id))return {id,title,date,priority,protected:true};
+      return withAssets({...r.preview,byline:r.byline,profile:profile(r.owner)});
+    });
+  }
+  function protectedPost(id,stamp,file){
+    const row=get(id),p=row?.preview;
+    check(p&&!row.deleted&&stamp&&policy(id).stamp===stamp,'阅读权限已失效，请重新打开文章。',403);
+    const cover=p.style==='custom'&&p.visible?p.image:null;
+    if(file){
+      const image=file==='cover'?cover:mediaNames(p.body).includes(file)&&media(file);
+      check(image,'图片不存在',404);
+      return {file:file==='cover'?'cover.'+cover.ext:file,bytes:Buffer.from(image.src.split(',')[1],'base64')};
+    }
+    const root='/api/read/'+id+'/';
+    // Render only on demand. Each private image request checks membership and the current grant again.
+    const assets=Object.fromEntries(mediaNames(p.body).map(name=>[name,true]));
+    return {html:render(p.body,{root,assets,include:()=>{}}),lead:p.description,tag:p.tags[0]||p.category||'未分类',
+      show_cover:p.visible,cover_type:p.style,cover:cover?root+'cover':null};
   }
   let site,extension;
   function atomic(fn){
@@ -101,7 +128,8 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     if(!prior){
       if(addon)run("INSERT INTO settings VALUES('addon',?)",addon.id);
       run("INSERT INTO settings VALUES('owner',?)",owner);
-      for(const {assets,...working} of seed){
+      for(const {assets,readingCredential,...working} of seed){
+        if(readingCredential)savePolicy(working.id,{draft:readingCredential,live:readingCredential,stamp:randomUUID()});
         for(const [name,img] of Object.entries(assets||{}))insertMedia(name,owner,img);
         save({owner,byline:ownerName,working,preview:working,version:1,review:false,deleted:false});
       }
@@ -112,7 +140,11 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   });
   function access(user,id){const row=get(id);check(row&&canSee(user,row));return row}
   function visible(user,rows){
-    return rows.filter(row=>row&&canSee(user,row)).map(({owner,...row})=>({...row,mine:owner===user.id}));
+    const flags=db.prepare('SELECT draft IS NOT NULL AS locked,live IS NOT NULL AS published,draft IS NOT live AS changed FROM article_access WHERE id=?');
+    return rows.filter(row=>row&&canSee(user,row)).map(({owner,...row})=>{
+      const info=flags.get(row.working.id);
+      return {...row,mine:owner===user.id,protected:!!info?.locked,liveProtected:!!info?.published,accessChanged:!!(row.preview&&info?.changed)};
+    });
   }
   function list(user){
     const admin=team&&user.role==='owner';
@@ -133,7 +165,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   function changeMember(user,input){
     atomic(()=>{setMember(user,input);extension?.onMemberChange?.(input)});
   }
-  function change(user,{action,targets,value,data}){
+  function change(user,{action,targets,value,data,confirmPublic},credential){
     const admin=user.role==='owner';
     check(Array.isArray(targets)&&targets.length>0&&targets.length<=100,'每次请选择 1 至 100 篇文章',400);
     check(new Set(targets.map(t=>t.id)).size===targets.length,'不能重复操作同一篇文章',400);
@@ -145,7 +177,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
         check(old?canSee(user,old):['save','submit','publish'].includes(action));
         check(version===(old?.version||0),'版本已变化，请先导出当前修改，再刷新页面',409);
         const row=old?{...old}:{owner:user.id,byline:user.name,deleted:false,review:false,preview:null};
-        const own=row.owner===user.id;
+        const own=row.owner===user.id,access=policy(id);
         check(!row.deleted||['restore','purge'].includes(action));
         if(data!=null){
           check(targets.length===1&&['save','submit','publish'].includes(action)&&data.id===id);
@@ -158,18 +190,26 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
         const w=row.working;
         if(['publish','submit'].includes(action))check(w.title.trim(),'请先填写文章标题',400);
         switch(action){
+          case 'protection':{
+            check((admin||own)&&targets.length===1);
+            check(value==='public'||(value==='password'&&credential),'请设置阅读密码',400);
+            access.draft=value==='public'?null:credential;
+            row.review=false;break;
+          }
           case 'save':check(data);break;
           case 'submit':check(team&&own&&!admin);row.review=true;break;
           case 'return':check(row.review&&(own||admin||canReview(user,row)));row.review=false;break;
           case 'publish':
             check(admin||canReview(user,row)||(own&&user.role==='editor'));
+            check(!access.live||access.draft||confirmPublic===true,'请确认解除保护后再发布。',409);
+            access.live=access.draft;access.stamp=access.live?randomUUID():null;
             row.preview=w;row.review=false;rebuild=true;break;
-          case 'withdraw':check(admin);row.preview=null;row.review=false;rebuild=true;break;
-          case 'trash':check(admin||(own&&!row.preview));row.review=false;row.deleted=true;rebuild||=!!row.preview;break;
+          case 'withdraw':check(admin);access.live=access.stamp=null;row.preview=null;row.review=false;rebuild=true;break;
+          case 'trash':check(admin||(own&&!row.preview));if(access.live)access.stamp=randomUUID();row.review=false;row.deleted=true;rebuild||=!!row.preview;break;
           case 'restore':check(row.deleted&&(admin||(own&&!row.preview)));row.deleted=false;rebuild||=!!row.preview;break;
           case 'purge':
             check(row.deleted&&(admin||(own&&!row.preview)));
-            quota.purge(row.owner,id);run('DELETE FROM articles WHERE id=?',id);run('DELETE FROM history WHERE id=?',id);log(user,action,id);continue;
+            savePolicy(id,{});quota.purge(row.owner,id);run('DELETE FROM articles WHERE id=?',id);run('DELETE FROM history WHERE id=?',id);log(user,action,id);continue;
           case 'rollback':{
             check(old&&(admin||own));
             const entry=one('SELECT data FROM history WHERE id=? AND version=?',id,value);
@@ -192,6 +232,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
           run('INSERT INTO history VALUES(?,?,?)',id,version,JSON.stringify(old.working));
           run('DELETE FROM history WHERE id=? AND version NOT IN (SELECT version FROM history WHERE id=? ORDER BY version DESC LIMIT 20)',id,id);
         }
+        if(['publish','withdraw','trash','protection'].includes(action))savePolicy(id,access);
         quota.sync(row,old,changed);
         row.version=version+1;save(row);log(user,action,id);
       }
@@ -202,12 +243,23 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
   function discussionIndex(){
     const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title,
+      (SELECT stamp FROM article_access WHERE article_access.id=articles.id) AS stamp,
       COALESCE(purges,0) AS generation FROM articles LEFT JOIN
       (SELECT target,COUNT(*) AS purges FROM events WHERE action='purge' GROUP BY target) ON target=id
       WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
     return new Map(rows.map(row=>[row.id,row]));
   }
-  return {member,list,change,changeMember,published,discussionIndex,extension,storage:quota.usage,
+  return {member,list,change,changeMember,published,discussionIndex,extension,storage:quota.usage,protectedPost,
+    async blurredCover(id){
+      const row=get(id);
+      check(row&&!row.deleted&&row.preview&&policy(id).live,'图片不存在',404);
+      return require('../theme/locked-cover.cjs').lockedCover(row.preview);
+    },
+    readingKey(id){
+      const row=one(`SELECT live,stamp FROM article_access JOIN articles USING(id)
+        WHERE id=? AND live IS NOT NULL AND json_extract(data,'$.deleted')=0 AND json_type(data,'$.preview')='object'`,id);
+      check(row,'文章已变更，请刷新页面。',404);return row;
+    },
     sameCover(user,data){
       const row=validId(data.id)&&get(data.id);
       return row&&canSee(user,row)&&row.working.image?.src===data.image?.src;

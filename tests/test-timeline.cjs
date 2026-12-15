@@ -51,7 +51,7 @@ const dest = process.env.PGR_SCREENSHOT_DIR || path.join(__dirname,'../docs/scre
         assert(await left(viewport)>0,name+' wheel');
         await links.first().focus();
         await page.keyboard.press('Home');
-        await page.waitForTimeout(390);
+        await page.waitForFunction(el=>el.scrollLeft===0,await viewport.elementHandle(),{timeout:3000});
         assert.equal(await left(viewport),0);
         assert(await viewport.evaluate(v=>!v.dispatchEvent(new WheelEvent('wheel',{deltaY:-95,cancelable:true})))===false,'start should release page');
         await page.keyboard.press('ArrowRight');
@@ -71,7 +71,7 @@ const dest = process.env.PGR_SCREENSHOT_DIR || path.join(__dirname,'../docs/scre
         await page.waitForTimeout(380);
         assert(await links.nth(count-2).evaluate(el=>el===document.activeElement));
         await page.keyboard.press('Home');
-        await page.waitForTimeout(600);
+        await page.waitForFunction(el=>el.scrollLeft===0,await viewport.elementHandle(),{timeout:3000});
         assert.equal(await left(viewport),0);
       };
       await capture('home');

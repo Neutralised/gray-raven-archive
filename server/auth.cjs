@@ -31,7 +31,7 @@ function auth(origin,provider,store){
   const secure=origin.startsWith('https:');
   check(new URL(origin).origin===origin&&(secure||/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)),'仅支持 HTTPS 或本机回环地址',500);
   const sid=secure?'__Host-gray':'gray-local-'+new URL(origin).port,nonce=sid+'-login';
-  const sessions=new Map(),pending=new Map();
+  const sessions=new Map(),pending=new Map(),guests=new Map(),reader=sid+'-reader';
   const cookie=(name,value,age)=>`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure?'; Secure':''}`;
   const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(/;\s*/).map(c=>c.split('=')));
   function trim(map){for(const [key,item] of map)if(item.expires<=Date.now())map.delete(key);check(map.size<1024,'会话过多，稍后重试',429)}
@@ -48,12 +48,30 @@ function auth(origin,provider,store){
   }
   // Sessions identify accounts. The studio independently requires a live member record.
   function issue(req,res,id){
+    guests.delete(cookies(req)[reader]);
     sessions.delete(cookies(req)[sid]);trim(sessions);
     const key=token(),created=Date.now();
     sessions.set(key,{id,created,device:device(req),ref:token(),expires:created+28800000});
     res.setHeader('Set-Cookie',[cookie(nonce,'',0),cookie(sid,key,28800)]);
   }
   return {accountId,issue,
+    // Members use their existing device session. Anonymous readers get an opaque, short-lived cookie.
+    readings(req,res){
+      const jar=cookies(req);
+      let entry=accountId(req)&&sessions.get(jar[sid]);
+      if(!entry){
+        entry=guests.get(jar[reader]);
+        if(entry?.expires<=Date.now()){guests.delete(jar[reader]);entry=null}
+        if(res){
+          const key=entry?jar[reader]:token();
+          if(!entry){trim(guests);entry={};guests.set(key,entry)}
+          entry.expires=Date.now()+900000;
+          res.setHeader('Set-Cookie',cookie(reader,key,900));
+        }
+      }
+      if(entry&&res)entry.grants??=new Map();
+      return entry?.grants;
+    },
     current(req){const id=accountId(req);return id&&store.member(id)},
     // Public references are independent of the bearer cookies.
     list(req){
@@ -96,7 +114,7 @@ function auth(origin,provider,store){
       else check(store.member(id),'当前账号未获邀请，请联系站长');
       issue(req,res,id);
     },
-    logout(req,res){sessions.delete(cookies(req)[sid]);res.setHeader('Set-Cookie',cookie(sid,'',0))},
+    logout(req,res){guests.delete(cookies(req)[reader]);sessions.delete(cookies(req)[sid]);res.setHeader('Set-Cookie',cookie(sid,'',0))},
     revoke(id){for(const [key,entry] of sessions)if(entry.id===id)sessions.delete(key)}
   };
 }

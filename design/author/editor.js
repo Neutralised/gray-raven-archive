@@ -63,7 +63,12 @@
       status(publish?'正在提交…':'正在保存…');
       pending=pending.then(async()=>{
         try {
-          await online.change(action,[working.id],null,working);
+          const row=library.rows.get(working.id);
+          const confirmPublic=action==='publish'&&row?.liveProtected&&!row.protected;
+          if(confirmPublic&&!await online.confirmChange('解除保护并公开正文、图片和讨论？','公开发布')){
+            status('已取消发布');return false;
+          }
+          await online.change(action,[working.id],null,working,{confirmPublic});
           if(active===working.id&&edits===stamp){
             if(working.style==='custom')image=library.rows.get(active)?.working.image||image;
             dirty=false;
@@ -287,6 +292,9 @@
     const data=collect();
     const asset=data.style==='custom' && image;
     const meta={title:data.title.trim()||'未命名文章'};
+    const row=online&&library.rows.get(data.id);
+    const guarded=row?.protected||row?.liveProtected;
+    if(guarded)meta.published=false;
     if(data.category.trim()) meta.categories=[data.category.trim()];
     if(data.description.trim()) meta.description=data.description.trim();
     if(data.tags.length)meta.tags=data.tags;
@@ -302,12 +310,14 @@
     el('source').textContent=source;
     el('md-download').href=URL.createObjectURL(new Blob([source],{type:'text/markdown;charset=utf-8'}));
     el('md-download').download=active+'.md';
-    el('asset-path').hidden=el('image-download').hidden=!asset;
+    el('image-download').hidden=!asset;
+    el('asset-path').hidden=!asset&&!guarded;
     if(asset) {
       el('image-download').href=asset.src;
       el('image-download').download=active+'.'+asset.ext;
       el('asset-path').textContent='同时下载封面，保存为 source'+meta.cover;
     }
+    if(guarded)el('asset-path').textContent='导出文件含明文，请妥善保存。已标记为未发布，阅读密码不会导出。';
     dialog.showModal();
   };
   el('close').onclick=()=>dialog.close();

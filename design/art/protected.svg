@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" preserveAspectRatio="xMidYMid slice">
+  <title>密码保护</title>
+  <!-- blurred background -->
+  <path transform="translate(480 180)" fill="#f7fcff" opacity=".76" fill-rule="evenodd" d="M-31-12V-28A31 31 0 0 1 31-28V-12H39Q45-12 45-6V39L32 52H-39Q-45 52-45 46V-6Q-45-12-39-12ZM-19-12H19V-28A19 19 0 0 0-19-28ZM-4 23V34H4V23A9 9 0 1 0-4 23Z"/>
+</svg>

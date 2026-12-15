@@ -52,6 +52,13 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
       head.append(node('b','系统消息'),date(item.at));main.append(head,node('p',item.text));
       row.append(node('i','','gu-signal'),main);return row;
     }
+    if(item.state==='locked'){
+      row.dataset.record=item.no;
+      head.append(node('b','受保护的讨论'),date(item.at));
+      main.append(head,target(item,item.title,'gu-origin'),node('p','解锁文章后可查看讨论内容。'));
+      actions.append(target(item,'解锁查看 ↗','gu-text gu-locate'));
+      row.append(node('i','','gu-signal'),main,actions);return row;
+    }
     const live=item.state==='published',reply=!!item.reply;
     row.dataset.record=item.no;
     if(inbox){

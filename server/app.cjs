@@ -3,9 +3,10 @@ const path=require('node:path');
 const fs=require('node:fs');
 const {check,openStore}=require('./store.cjs');
 const {uploadImage}=require('./images.cjs');
+const {reading,credential}=require('./reading.cjs');
 const {auth,github}=require('./auth.cjs');
 const {personalize,read}=require('../theme/render.cjs');
-const types={'.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
+const types={'.svg':'image/svg+xml','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
   '.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'};
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
   'author/online.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
@@ -16,7 +17,7 @@ function studio(){
     .replaceAll('site-preview.html','/').replace('  <script defer src="shared/catalog.js"></script>','  <link rel="stylesheet" href="author/online.css">')
     .replace('<script defer src="author/editor.js">','<script defer src="author/online.js"></script>\n  <script defer src="author/editor.js">')
     .replace('<main class="ga-wrap aw-main">',()=>'<main class="ga-wrap aw-main">'+read('author/online.html').toString())
-    .replace('<button id="publish"','<button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
+    .replace('<button id="publish"','<button id="protection" class="aw-btn" aria-haspopup="dialog">阅读权限 · 公开</button><button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
     .replace('placeholder="搜索标题、分类或标签"','placeholder="搜索标题、分类、标签或作者"')
     .replace('示例草稿 · 仅本地','正在载入文章…').replace('更新博客预览','发布文章').replace('已展示 <b>','已发布 <b>')
     .replace('<button data-filter="trash">','<button data-filter="review" hidden>待审核 <b></b></button><button data-filter="trash">')
@@ -35,9 +36,25 @@ async function body(req,origin){
 function createServer(options,provider=github(options),setup){
   const {origin}=options;
   const store=openStore(options),login=auth(origin,provider,store);
+  const access=reading(store,login,options);
   const extension=setup?.(store,login);
   const desk=extension?.studio?extension.studio(studio()):studio();
   const scripts=new Map(privateFiles.map(file=>[file,read(file)]));
+  let snapshot;
+  const previews=new Map();
+  async function previewCover(id){
+    const current=store.site();
+    if(snapshot!==current){previews.clear();snapshot=current}
+    if(!previews.has(id)){
+      if(previews.size>=64)previews.delete(previews.keys().next().value);
+      const pending=store.blurredCover(id);
+      previews.set(id,pending);
+      pending.catch(()=>{if(previews.get(id)===pending)previews.delete(id)});
+    }
+    const svg=await previews.get(id);
+    check(current===store.site(),'封面已更新，请刷新页面。',409);
+    return svg;
+  }
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');
@@ -55,19 +72,25 @@ function createServer(options,provider=github(options),setup){
       check(post||req.method==='GET'||req.method==='HEAD','不支持的请求方法',405);
       if(extension?.handles(route)){
         const input=post?await body(req,origin):null;
-        return await extension.handle({req,res,url,route,post,input,json,go,send});
+        return await extension.handle({req,res,url,route,post,input,json,go,send,canRead:info=>access.allowed(req,info)});
       }
       if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
       if(!post&&route==='/auth/login')return go(login.start(res,req));
       if(!post&&route==='/auth/callback'){await login.finish(req,res,url.searchParams);return go('/studio/')}
       if(route.startsWith('/api/')){
         const input=post?await body(req,origin):null;
+        if(route.startsWith('/api/read/'))return await access.handle({req,res,route,post,input,json,send});
         const user=login.current(req);check(user,'请重新登录后再试',401);
         if(!post&&route==='/api/library')return json(store.list(user));
         if(!post&&route==='/api/history')return json(store.history(user,url.searchParams.get('id')));
         if(post&&route==='/api/logout'){login.logout(req,res);return json({ok:true})}
         if(post&&(route==='/api/change'||route==='/api/upload')){
           const upload=route==='/api/upload';
+          if(!upload&&input.action==='protection'){
+            const key=input.value==='password'?await credential(input.password):null;
+            const current=login.current(req);check(current?.id===user.id,'请重新登录后再试',401);
+            return json(store.change(current,input,key));
+          }
           const cover=input.data?.style==='custom'&&!store.sameCover(user,input.data);
           if(upload||cover){
             const image=await uploadImage(upload?input.image:input.data.image);
@@ -96,12 +119,15 @@ function createServer(options,provider=github(options),setup){
         if(/^media\/[a-f0-9]{64}\.(png|webp|jpg)$/.test(file))return send(file,store.image(user,file.slice(6)));
         if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
       }
+      if(['/shared/sheet.js','/shared/sheet.css'].includes(route))return send(route,read(route.slice(1)));
       const file=route.slice(1)+(route.endsWith('/')?'index.html':'');
       const content=(extension?.site?.()||store.site()).get(file);
       if(content!=null){
         const page=extension?.page||personalize;
         return send(file,file.endsWith('.html')?page(content,user,user&&store.editable(user)):content);
       }
+      const thumbnail=/^art\/protected\/([a-z0-9-]{1,80})\.svg$/.exec(file);
+      if(thumbnail)return send(file,await previewCover(thumbnail[1]));
       send('error.txt','找不到该页面',404);
     }catch(error){
       const message=error.status?error.message:'操作未完成，已保留原有版本，请重试';

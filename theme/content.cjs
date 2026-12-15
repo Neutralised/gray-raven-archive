@@ -61,7 +61,7 @@ function importHexo(folder,{allowed,allowSealed=false,now=new Date(),sourceDir='
       if(ids.has(id))throw Error('文章标识重复 '+id);
       ids.add(id);
       if(sealed&&!/^GRAY_POST_[A-Z0-9_]+$/.test(meta.password_env||''))throw Error('加密文章需指定 GRAY_POST_ 开头的 password_env');
-      const image=!sealed&&asset(file,source,meta.cover);
+      const image=asset(file,source,meta.cover);
       const assets={};
       const body=meta._content.replace(/(!\[[^\]\n]*\]\()([^()\n]+)\)/g,(all,start,ref)=>{
         const img=asset(file,source,ref);

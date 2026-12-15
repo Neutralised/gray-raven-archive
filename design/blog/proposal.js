@@ -51,12 +51,21 @@
     for (const button of tagPicker.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.filter === activeTag));
     renderList(tagList, entries.filter(([, article]) => (article.tags||[article.tag]).includes(activeTag)));
   }
+  let expiration;
+  function clearProtected(){
+    clearTimeout(expiration);
+    root.querySelector('[data-reading-prose]').replaceChildren();
+    root.querySelector('.ga-reader .gc-banner')?.remove();
+    root.querySelector('.ga-lock-again')?.remove();
+    root.querySelector('[data-reading-lead]').textContent='';
+    const meta=root.querySelector('[data-reading-meta]');meta.textContent='';delete meta.dataset.tag;
+    root.dispatchEvent(new Event('ga:relock'));
+  }
   function show(view, initial = false) {
     if(view!=='reading'){
       readVersion++;
       if(activePanel==='reading'&&articles[currentPost]?.locked){
-        root.querySelector('[data-reading-prose]').replaceChildren();
-        root.dispatchEvent(new Event('ga:relock'));
+        clearProtected();
       }
     }
     if (activePanel !== 'reading') priorPanel = activePanel;
@@ -82,11 +91,11 @@
   }
   let readVersion=0;
   async function read(name, trigger, initial = false) {
-    const article = articles[name];
+    let article = articles[name];
     if (!Object.hasOwn(articles,name)) return;
     const version=++readVersion;
     const comment=trigger?.dataset.comment;
-    let rendered;
+    let rendered,lock;
     if(article.locked){
       if(initial)prepare('home');
       try {
@@ -102,7 +111,21 @@
         if(initial){history.replaceState(null,'',published.root);show('home',true)}
         trigger?.focus({preventScroll:true});return;
       }
-      if(!initial)history.pushState(null,'',article.url);
+      if(article.online){
+        // Only this view receives the unlocked metadata. The catalog and search always keep their public fields.
+        article={...article,...rendered.metadata,unlocked:true};
+        clearTimeout(expiration);
+        expiration=setTimeout(()=>{
+          if(activePanel==='reading'&&currentPost===name){clearProtected();location.reload()}
+        },Math.max(0,rendered.remaining));
+        lock=rendered.control;
+        rendered=rendered.content;
+      }else{
+        const cover=rendered.querySelector('[data-sealed-cover]');
+        article={...article,cover:cover?.getAttribute('src')||null};
+        cover?.remove();
+      }
+      if(!initial)history.pushState(null,'',article.url+(comment?'#comment-'+comment:''));
     }else if(article.url){
       const pane=root.querySelector('[data-reading-prose]');
       if(initial && root.dataset.initial===name)rendered=pane;
@@ -121,9 +144,12 @@
       rendered=await site.renderMarkdown(article.markdown);
       if(version!==readVersion)return;
     }
+    if(!article.online)clearTimeout(expiration);
+    root.querySelector('.ga-lock-again')?.remove();
+    if(lock)root.querySelector('.ga-metadata').append(lock);
     currentPost = name;
     const edit=root.querySelector('[data-edit-post]');
-    if(edit&&published)edit.hidden=!!article.locked||(root.dataset.editable!=='*'&&!root.dataset.editable?.split(',').includes(name));
+    if(edit&&published)edit.hidden=!!article.locked&&!article.unlocked||(root.dataset.editable!=='*'&&!root.dataset.editable?.split(',').includes(name));
     if(edit)edit.href=(published?'/studio/':'author-preview.html')+'?edit='+encodeURIComponent(name);
     const byline=root.querySelector('[data-byline]');
     if(byline){
@@ -526,6 +552,7 @@
     location.assign(destination.href);
   });
   if(published){
+    window.addEventListener('pagehide',()=>{if(activePanel==='reading'&&articles[currentPost]?.locked)clearProtected()});
     window.addEventListener('popstate',()=>location.reload());
     window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
   }

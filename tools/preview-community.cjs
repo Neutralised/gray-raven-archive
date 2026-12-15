@@ -72,4 +72,4 @@ if(require.main===module){
   process.once('SIGINT',()=>server.close());
   process.once('SIGTERM',()=>server.close());
 }
-module.exports={demo,openPreview};
+module.exports={demo,openPreview,preview};

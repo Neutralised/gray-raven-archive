@@ -194,6 +194,7 @@ async function refresh(position,move=false){
   if(studio)return;
   const panel=one('[data-panel]:not([hidden])'),view=panel.dataset.panel;
   const ticket=++revision;
+  for(const prior of root.querySelectorAll('[data-panel][hidden] .gu-activity'))prior.replaceChildren();
   if(!Object.hasOwn(views,view))return;
   if(!user)return sign(false,view);
   const list=panel.querySelector('.gu-activity');
@@ -251,7 +252,7 @@ if(!studio){
   const box=one('.gu-comments');let observer,serial=0;
   function watch(article,comment){
     observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
-    if(!article||article.locked)return;
+    if(!article||(article.locked&&!article.unlocked))return;
     box.hidden=false;
     async function load(){
       if(version!==serial)return;
@@ -267,6 +268,7 @@ if(!studio){
     observer.observe(box);
   }
   const fragment=()=>/^#comment-(\d+)$/.exec(location.hash)?.[1];
+  root.addEventListener('ga:relock',()=>watch());
   root.addEventListener('ga:article',({detail})=>watch(detail.article,detail.comment||(detail.initial&&fragment())));
   root.addEventListener('ga:view',e=>{if(e.detail.view!=='reading')watch()});
   if(!one('.ga-reader').hidden)watch(GrayPublic.articles[root.dataset.initial],fragment());

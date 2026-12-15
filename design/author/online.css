@@ -1,4 +1,14 @@
 #gray-archive-preview[data-author] {
+  & .am-article small {display:flex;align-items:center;gap:8px;margin-top:2px;}
+  & .am-article small [data-action=protection] {display:inline-flex;align-items:center;flex-shrink:0;gap:6px;min-height:24px;padding:0 8px 0 0;color:#355f79;font-size:12px;font-weight:600;border-right:1px solid #b7cada;border-radius:0;}
+  & .am-article small [data-action=protection]:not(:disabled):hover {color:#095586;text-decoration:underline;}
+  & [data-locked]::before {content:'';display:inline-block;vertical-align:middle;width:12px;height:14px;background:currentColor;clip-path:polygon(0 38%,12% 38%,12% 23%,25% 5%,38% 0,62% 0,75% 5%,88% 23%,88% 38%,100% 38%,100% 90%,88% 100%,0 100%,0 38%,28% 38%,72% 38%,72% 24%,60% 14%,40% 14%,28% 24%,28% 38%);}
+  & #protection[data-locked]::before {margin-right:6px;}
+  & .gs-modes {display:flex;border-bottom:1px solid #b9cad5;gap:4px;}
+  & .gs-modes button {font:600 16px/1.5 var(--ga-sans);color:#496476;flex:1;padding:10px 4px 8px;border:0;border-bottom:3px solid transparent;background:#eef2f5;}
+  & .gs-modes [aria-pressed=true] {background:#e1eff9;color:#164d72;border-color:#2877a6;}
+  & .gs-modes button:hover {background:#d9eaf6;}
+  & .gs-advice {font:500 14px/1.65 var(--ga-sans);color:#38526a;}
   & .gs-account, & .gs-actions, & .gs-account>div, & .gs-member {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   & .gs-account {justify-content:space-between;margin:20px 0 10px;border-block:1px solid #afc5d4;padding:10px 0;color:#1a3c55;font-size:14px;order:-2;}
   & .gs-account small {font:650 11px var(--ga-mono);color:#256996;letter-spacing:.08em;border-left:4px solid #2575af;padding-left:10px;}
@@ -14,6 +24,7 @@
   & #access-feedback {color:#903a32;}
   & [data-state=review] {color:#71430c;background:#fff1d5;}
   & .aw-tools {flex-wrap:wrap;}
+  & .aw-tools #insert-image {white-space:nowrap;min-width:38px;padding-inline:2px;}
   & .am-actions {display:flex;flex-wrap:wrap;}
   & .aw-publish {flex-wrap:wrap;}
   & .aw-publish #visibility {margin-right:auto;}

@@ -32,8 +32,8 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
   function details(a){
     return {user:session(a),storage:store.storage(a.id),request:accounts.request(a.id),...accounts.stats(a.id),comments:comments.count(a)};
   }
-  function inbox(a,input){
-    const result=comments.readNotes(a.id,input);
+  function inbox(a,input,canRead){
+    const result=comments.readNotes(a.id,input,canRead);
     return {...result,user:session(a),requests:a.id==='1'?accounts.pending():[],remaining:accounts.unread(a.id)};
   }
   const assets=['community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
@@ -57,7 +57,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
         .replace('<button class="aw-btn" id="logout"','<button hidden class="aw-btn" id="logout"');
     },
     handles(route){return route.startsWith(prefix)||route.startsWith('/auth/')||['/shared/sheet.css','/shared/sheet.js'].includes(route)},
-    async handle({req,res,url,route,post,input,json,go,send}){
+    async handle({req,res,url,route,post,input,json,go,send,canRead}){
       if(!post&&route.startsWith('/shared/'))return send(route,read(route.slice(1)));
       if(route.startsWith('/auth/')){
         if(!identity)return go('/#login');
@@ -83,7 +83,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       if(!post&&key==='session')return json(session(a));
       const params=Object.fromEntries(url.searchParams);
       if(!post&&key==='comments'){
-        const result=comments.thread(params.post,a,params);
+        const result=comments.thread(params.post,a,params,canRead);
         return json(params.window==='1'?result:result.items);
       }
       if(post&&key==='sample'&&sample){
@@ -134,14 +134,14 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
         }
       }
       if(!post&&key==='me')return json(details(a));
-      if(!post&&key==='my-comments')return json({user:session(a),...comments.history(a,params)});
-      if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params)});
+      if(!post&&key==='my-comments')return json({user:session(a),...comments.history(a,params,canRead)});
+      if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params,canRead)});
       check(post,'没有此操作',404);
-      if(key==='comment')return json(comments.add(a.id,input));
-      if(key==='remove')return json(comments.remove(a,input));
-      if(key==='report')return json(comments.report(a,input));
-      if(key==='moderate')return json(comments.decide(a,input));
-      if(key==='seen')return json(inbox(a,input));
+      if(key==='comment')return json(comments.add(a.id,input,canRead));
+      if(key==='remove')return json(comments.remove(a,input,canRead));
+      if(key==='report')return json(comments.report(a,input,canRead));
+      if(key==='moderate')return json(comments.decide(a,input,canRead));
+      if(key==='seen')return json(inbox(a,input,canRead));
       if(key==='avatar'){
         const image=await croppedAvatar(a.id,input.image,prefix);
         check(login.accountId(req)===a.id,'请重新登录后再试',401);

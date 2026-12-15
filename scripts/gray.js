@@ -3,10 +3,11 @@
 const {importHexo}=require('../theme/content.cjs');
 const {buildPublic}=require('../theme/render.cjs');
 let site;
-hexo.extend.generator.register('gray-archive',function(locals){
+hexo.extend.generator.register('gray-archive',async function(locals){
   const allowed=new Set(locals.posts.toArray().map(post=>post.source.replaceAll('\\','/')));
   const {posts,skipped}=importHexo(this.base_dir,{allowed,allowSealed:true,sourceDir:this.config.source_dir});
   this.log.info('Gray Archive: %d public, %d excluded',posts.length,skipped.length);
+  for(const post of posts)if(post.sealed)post.blurred=await require('../theme/locked-cover.cjs').lockedCover(post);
   site=buildPublic(posts,this.config);
   return [...site].map(([path,data])=>({path,data}));
 });

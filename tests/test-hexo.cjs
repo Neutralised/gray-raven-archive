@@ -49,6 +49,9 @@ async function check(){
     assert(!/SUPPRESSED_|GRAY_POST_TEST_FIXTURE|review-only-one-use-test|secret\.webp/.test(name+await read(name)),name);
   }
   const {posts}=importHexo(fixture,{allowSealed:true}),sealed=posts.find(p=>p.sealed);
+  const thumbnail=await read('art/protected/protected.svg');
+  assert.match(thumbnail,/opacity=".76"/);assert(!thumbnail.includes(sealed.image.src));
+  assert.match(thumbnail,/data:image\/webp;base64|feGaussianBlur/);
   assert(!importHexo(fixture).posts.some(p=>p.id==='protected'));
   assert.throws(()=>buildPublic([sealed],{},{}),/缺少构建口令/);
   const sealedSite=buildPublic([sealed]);assert(![...sealedSite.keys()].some(n=>n.startsWith('media/')));
@@ -62,7 +65,7 @@ async function check(){
     d.setAuthTag(data.subarray(-16));d.setAAD(Buffer.from('gray-v1/'+id));
     return Buffer.concat([d.update(data.subarray(0,-16)),d.final()]).toString();
   }
-  const plain=decrypt('protected');assert.match(plain,/SUPPRESSED_BODY/);assert.match(plain,/data:image\/webp;base64,/);
+  const plain=decrypt('protected');assert.match(plain,/SUPPRESSED_BODY/);assert.match(plain,/data-sealed-cover/);assert.match(plain,/data:image\/webp;base64,/);
   assert.throws(()=>decrypt('different-id'));
   const page=await read(routes.find(n=>n.startsWith('posts/')&&!n.includes('protected')));
   assert.match(page,/class="katex"/);assert.match(page,/src="\/blog\/media\//);assert(!page.includes('author-preview'));

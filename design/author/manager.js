@@ -14,7 +14,7 @@ function mountManager(library,editor){
   const online=window.GrayStudio;
   if(online){
     Object.assign(actions,{publish:'发布文章',submit:'提交审核',return:'撤回或退回',withdraw:'撤下文章'});
-    Object.assign(fields,{publish:'公开选中的完整工作稿，所有访客都能看到它。',submit:'提交当前工作稿给编辑和站长审核。',
+    Object.assign(fields,{publish:'按每篇工作稿的阅读权限发布。',submit:'提交当前工作稿给编辑和站长审核。',
       return:'结束审核，保留工作稿和原有公开版本。',withdraw:'从站点撤下，保留工作稿。',trash:'从站点撤下并放入回收站。',
       restore:'恢复工作稿以及删除前的公开状态。',purge:'永久删除文章和历史版本，此操作无法撤销。'});
   }
@@ -98,6 +98,15 @@ function mountManager(library,editor){
       const copy=make('div','');
       const edit=()=>{editor.open(w);show(false)};
       copy.append(deleted?make('strong',title):button(title,edit,'open'),make('small',(byline?byline+' · ':'')+(w.tags.join('   /   ')||'未添加标签')));
+      if(online&&!deleted){
+        const item=library.rows.get(w.id);
+        const label=online.accessLabel(item);
+        const access=button(label,()=>online.protection(w.id,editor,render).catch(error=>editor.status(error.message,true)),'protection');
+        access.setAttribute('aria-label',title+' · 阅读权限 · '+label);
+        access.toggleAttribute('data-locked',item.protected);
+        access.disabled=!mine&&!library.admin;
+        copy.lastChild.prepend(access);
+      }
       info.append(thumb,copy);
       const badge=make('span',deleted?'已删除':!preview?'草稿':preview===w?'已展示':'有修改','am-status');
       if(online){if(review)badge.textContent='待审核';else if(!deleted&&preview===w)badge.textContent='已发布'}
@@ -125,6 +134,11 @@ function mountManager(library,editor){
     el('operation-title').textContent=actions[action];
     const subject=ids.length===1?'《'+(first.title||'未命名草稿')+'》':'选中的 '+ids.length+' 篇文章';
     el('explain').textContent=subject+'。'+fields[action];
+    if(online&&action==='publish'){
+      const rows=ids.map(id=>library.rows.get(id));
+      const locked=rows.filter(r=>r.protected).length,release=rows.filter(r=>r.liveProtected&&!r.protected).length;
+      el('explain').textContent+=' 公开 '+(rows.length-locked)+' 篇，密码保护 '+locked+' 篇。'+(release?'其中 '+release+' 篇将解除保护，正文、图片和讨论将公开。':'');
+    }
     el('validation').textContent='';
     value.hidden=!['priority','category','tags'].includes(action);
     value.type=action==='priority'?'number':'text';value.min='0';value.max='99';
@@ -144,7 +158,7 @@ function mountManager(library,editor){
     if(operation==='tags'&&!GrayLibrary.tags(v).length)throw Error('请至少输入一个标签');
     if(online){
       el('apply').disabled=true;
-      try{await online.change(operation,targets,operation==='priority'?Number(v):operation==='tags'?GrayLibrary.tags(v):v)}
+      try{await online.change(operation,targets,operation==='priority'?Number(v):operation==='tags'?GrayLibrary.tags(v):v,undefined,{confirmPublic:operation==='publish'})}
       finally{el('apply').disabled=false}
       const current=library.rows.get(editor.active());
       const next=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
