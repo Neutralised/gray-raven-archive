@@ -99,6 +99,7 @@ const dest = process.env.PGR_SCREENSHOT_DIR || path.join(__dirname,'../docs/scre
       await root.locator('input').fill('在窄屏下');
       assert.equal(await root.locator('[data-search-results] a').count(),1);
       await root.locator('[data-search-results] a').click();
+      await root.locator('.ga-search-dialog').waitFor({state:'hidden'});
       assert.equal(await root.locator('#ga-reading-title').innerText(),'在窄屏下整理导航');
       assert.deepEqual(errors,[]);
       console.log(width,'passed: images, geometry, wheel, keyboard, boundaries, reading, modes, tags, search');

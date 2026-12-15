@@ -21,9 +21,22 @@ const embedArt = file => {
   if (covers && !['art/map-bg.webp','art/diagram.webp','art/route-study.webp'].includes(file)) return file;
   return 'data:image/webp;base64,' + fs.readFileSync(path.join(__dirname,'../design',file)).toString('base64');
 };
-const fragment = [stage, '<style>', read('shared/proposal.css').replaceAll('../art/','art/'),motion?read('shared/motion.css'):'',mathCss,reader?read('blog/reader.css'):'',covers?read('blog/cover-preview.css'):'',
-  '</style>', '<script>',...scripts,reader?read('blog/reader.js'):'',read('shared/catalog.js'),read('blog/proposal.js'),motion?read('shared/motion.js'):'','</script>'].join('\n')
+// Reuse the image already in the markup for both the sample catalog and the reader.
+const scriptsText = [read('shared/dialog.js'),...scripts,reader?read('blog/reader.js'):'',read('shared/catalog.js'),read('blog/proposal.js'),motion?read('shared/motion.js'):''].join('\n')
+  .replaceAll("'art/diagram.webp'", "document.querySelector('#gray-archive-preview .ga-figure img').src");
+let fragment = [stage, '<style>', read('shared/proposal.css').replaceAll('../art/','art/'),motion?read('shared/motion.css'):'',mathCss,reader?read('blog/reader.css'):'',covers?read('blog/cover-preview.css'):'',
+  read('shared/sheet.css'),'</style>', '<script>',scriptsText,'</script>'].join('\n')
   .replace(/art\/[\w-]+\.webp/g,embedArt);
-if (fragment.includes('\\n') || fragment.includes('\\"') || Buffer.byteLength(fragment)>1000000) throw Error('Invalid markup or file size: ' + Buffer.byteLength(fragment));
-fs.writeFileSync(output,fragment);
-console.log(output,Buffer.byteLength(fragment));
+async function pack(){
+  // Only the old self-contained reader with all seven thumbnails needs a smaller WebP.
+  if (Buffer.byteLength(fragment)>1000000) {
+    const sharp=require('node:module').createRequire(path.join(__dirname,'../server/package.json'))('sharp');
+    const file='art/diagram.webp';
+    const image=await sharp(path.join(__dirname,'../design',file)).webp({quality:88,effort:5}).toBuffer();
+    fragment=fragment.replace(embedArt(file),'data:image/webp;base64,'+image.toString('base64'));
+  }
+  if (fragment.includes('\\n') || fragment.includes('\\"') || Buffer.byteLength(fragment)>1000000) throw Error('Invalid markup or file size: ' + Buffer.byteLength(fragment));
+  fs.writeFileSync(output,fragment);
+  console.log(output,Buffer.byteLength(fragment));
+}
+pack().catch(error=>{console.error(error);process.exitCode=1});

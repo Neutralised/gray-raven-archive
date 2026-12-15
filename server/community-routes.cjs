@@ -40,7 +40,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
   if(identity)assets.push('community/security.js');
   if(recovery)assets.push('community/verification.js');
   const menu='<div class="gu-account" data-account></div>';
-  const head=`<link rel="stylesheet" href="${prefix}community/account.css"><link rel="stylesheet" href="/shared/sheet.css"><script type="module" src="${prefix}community/account.js"></script></head>`;
+  const head=`<link rel="stylesheet" href="${prefix}community/account.css"><script type="module" src="${prefix}community/account.js"></script></head>`;
   const panels=read('community/panels.html').toString();
   return {
     loginPage:'/#login',site,
@@ -56,7 +56,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
         .replace('按站内编号授权。','按个人主页上的站内编号授权。')
         .replace('<button class="aw-btn" id="logout"','<button hidden class="aw-btn" id="logout"');
     },
-    handles(route){return route.startsWith(prefix)||route.startsWith('/auth/')||['/shared/sheet.css','/shared/sheet.js'].includes(route)},
+    handles(route){return route.startsWith(prefix)||route.startsWith('/auth/')||route==='/shared/sheet.js'},
     async handle({req,res,url,route,post,input,json,go,send,canRead}){
       if(!post&&route.startsWith('/shared/'))return send(route,read(route.slice(1)));
       if(route.startsWith('/auth/')){

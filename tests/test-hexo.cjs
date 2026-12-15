@@ -73,6 +73,9 @@ async function check(){
   const plain=decrypt('protected');assert.match(plain,/SUPPRESSED_BODY/);assert.match(plain,/data-sealed-cover/);assert.match(plain,/data:image\/webp;base64,/);
   assert.throws(()=>decrypt('different-id'));
   const page=await read(routes.find(n=>n.startsWith('posts/')&&!n.includes('protected')));
+  for(const file of ['shared/dialog.js','shared/sheet.css']){
+    assert(routes.includes(file));assert(page.includes('"/blog/'+file+'"'));
+  }
   assert.match(page,/<figure><img [^>]+src="\/blog\/media\/[^\"]+" alt="来自正文"><figcaption>图注<\/figcaption><\/figure>/);
   assert.match(page,/&lt;img src=&quot;first.webp&quot;&gt;/);
   assert.match(page,/data-legacy-anchor="旧章节"/);

@@ -35,6 +35,8 @@ const author=pathToFileURL(path.resolve(__dirname,'../design/author-preview.html
     await b.click('#all');await b.click('#batch-actions [data-action=purge]');await b.click('#apply');
     await b.reload();assert.equal(await b.locator('.am-row').count(),0);
     await b.click('#create');await b.fill('#title','重新开始');await b.click('#publish');await b.click('#back-blog');
+    // The initial template still contains a sample title until the deferred scripts run.
+    await b.waitForLoadState('domcontentloaded');
     assert.equal(await b.textContent('#ga-feature-title'),'重新开始');
     console.log('Legacy drafts, reused terms, stale tab, quota rollback, empty library and first article passed');
   }finally{await browser.close()}

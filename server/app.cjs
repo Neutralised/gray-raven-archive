@@ -14,6 +14,7 @@ function studio(){
     .replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
     .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
     .replaceAll('site-preview.html','/').replace('  <script defer src="shared/catalog.js"></script>','  <link rel="stylesheet" href="author/online.css">')
+    .replace('</head>','  <link rel="stylesheet" href="/shared/sheet.css">\n  <script defer src="/shared/dialog.js"></script>\n</head>')
     .replace('<script defer src="author/editor.js">','<script defer src="author/online.js"></script>\n  <script defer src="author/editor.js">')
     .replace('<main class="ga-wrap aw-main">',()=>'<main class="ga-wrap aw-main">'+read('author/online.html').toString())
     .replace('<button id="publish"','<button id="protection" class="aw-btn" aria-haspopup="dialog">阅读权限 · 公开</button><button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
@@ -130,7 +131,7 @@ function createServer(options,provider=github(options),setup){
         if(/^media\/[a-f0-9]{64}\.(png|webp|jpg)$/.test(file))return send(file,store.image(user,file.slice(6)));
         if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
       }
-      if(['/shared/sheet.js','/shared/sheet.css'].includes(route))return send(route,read(route.slice(1)));
+      if(route==='/shared/sheet.js')return send(route,read(route.slice(1)));
       if(/^\/\d{4}\//.test(route)){
         let decoded;
         try{decoded=decodeURIComponent(route)}catch{check(false,'地址格式错误',400)}

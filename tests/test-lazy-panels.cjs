@@ -89,6 +89,7 @@ async function check(browser,width){
     assert.equal(await page.evaluate(()=>window.templateCopies),0);
     assert.equal(await q('#ga-entry-layers').innerHTML(),original);
     await visit('search','home');
+    assert.equal(await q('.ga-search-dialog.ga-sheet[open] .gs-plane').count(),4);
     assert.equal(await q('[data-search-results] a').count(),5);
     const input=q('.ga-search-dialog input');
     await input.fill('不存在的搜索词');

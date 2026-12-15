@@ -1,4 +1,4 @@
-import {sheet,decorate} from '/shared/sheet.js';
+import {sheet} from '/shared/sheet.js';
 const root=document.getElementById('gray-archive-preview');
 const one=s=>root.querySelector(s),account=one('[data-account]');
 const studio=root.hasAttribute('data-author');
@@ -37,7 +37,7 @@ const safe=fn=>e=>Promise.resolve().then(()=>fn(e)).catch(report);
 function button(text,click,cls='aw-btn'){
   const el=node('button',text,cls);el.type='button';el.onclick=safe(click);return el;
 }
-for(const dialog of root.querySelectorAll('.ga-search-dialog,#operation,#output,#access'))decorate(dialog);
+if(studio)for(const dialog of root.querySelectorAll('#operation,#output,#access'))decorateGrayDialog(dialog);
 function hideMenu(){
   const trigger=one('.gu-trigger');if(!trigger)return;
   trigger.setAttribute('aria-expanded','false');one('.gu-menu').hidden=true;

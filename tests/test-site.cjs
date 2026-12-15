@@ -118,6 +118,7 @@ async function check(browser,width){
     await input.press('ArrowDown');
     assert(await q('[data-search-results] a').first().evaluate(node=>node===document.activeElement));
     await page.keyboard.press('Enter');
+    await q('.ga-search-dialog').waitFor({state:'hidden'});
     assert.equal(await q('#ga-reading-title').innerText(),'用 CSS 绘制细线地图');
     await page.goto(site+'?direct#missing');
     await q('[data-find]').waitFor();

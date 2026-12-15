@@ -35,7 +35,7 @@ function render(body,env){
     .replace(/<h2(?=[ >])/g,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2'})+(section?'</section>':'');
 }
 const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/appearance.js','shared/appearance.css','shared/covers.js',
-  'blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
+  'shared/dialog.js','shared/sheet.css','blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
   'shared/vendor/katex.min.css','shared/vendor/katex.LICENSE',...['katex/fonts','shared/vendor/fonts'].flatMap(dir=>fs.readdirSync(path.join(design,dir)).filter(n=>n.endsWith('.woff2')).map(n=>dir+'/'+n))];
 const assets=new Map(files.map(file=>[file,read(file)]));
 const preview=require('../tools/build-site.cjs').build();
@@ -96,7 +96,7 @@ function buildPublic(posts,{root='/',title='灰域档案',redirects,sleeve,descr
       articles[id].cover=root+coverPath;
       if(post.sealed)output.set(coverPath,post.blurred||require('./locked-cover.cjs').fallback(post));
       output.set('posts/'+id+'/index.html',base.replace('data-public ',`data-public data-initial="${id}" `));
-      for(const file of ['shared/sheet.css','shared/sheet.js','blog/unlock.js'])if(!output.has(file))output.set(file,read(file));
+      for(const file of ['shared/sheet.js','blog/unlock.js'])if(!output.has(file))output.set(file,read(file));
       continue;
     }
     const tags=post.tags.length?post.tags:['未标记'];

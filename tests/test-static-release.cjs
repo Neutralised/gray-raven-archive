@@ -32,6 +32,52 @@ async function transport(url){
   assert.equal((await get(url,'gzip;q=0, br;q=0')).headers['content-encoding'],undefined);
   const head=await get(url,'br',null,'HEAD');assert.equal(head.body.length,0);assert.equal(+head.headers['content-length'],br.body.length);
 }
+// Compare the search UI on both servers using the same article and browser settings.
+async function searchPreview(browser,community){
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5500);
+  const errors=[],requests=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>requests.push(new URL(r.url()).pathname));
+  const dialog=page.locator('.ga-search-dialog.ga-sheet[open]');
+  async function inspect(){
+    await dialog.locator('input:focus').waitFor();
+    assert.equal(await dialog.locator('.gs-panel').count(),1);
+    assert.equal(await dialog.locator('.gs-plane:visible').count(),4);
+    return dialog.evaluate(d=>{
+      const rect=d.getBoundingClientRect(),panel=d.querySelector('.gs-panel');
+      const field=d.querySelector('.ga-search-field').getBoundingClientRect();
+      if(Math.abs(rect.width-document.documentElement.clientWidth)>1||Math.abs(rect.height-innerHeight)>1||
+        Math.abs(field.left+field.width/2-rect.width/2)>1||panel.scrollWidth>panel.clientWidth+1)throw Error('Search layout');
+      return {veil:getComputedStyle(d).backgroundImage,shadow:getComputedStyle(d.querySelector('h2')).textShadow,
+        fade:getComputedStyle(d).animationDuration,delay:getComputedStyle(d.querySelector('.gs-plane.near')).animationDelay};
+    });
+  }
+  try{
+    await page.goto(origin+'/#search');
+    const light=await inspect();
+    assert.match(light.veil,/radial-gradient/);assert.notEqual(light.shadow,'none');assert.equal(light.fade,'0s');
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await page.setViewportSize({width:1440,height:900});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.selectOption('[data-appearance]','dark');
+    await page.locator('[data-open-search]').click();
+    const dark=await inspect();
+    assert.notEqual(dark.veil,light.veil);assert.equal(dark.fade,'0.2s');assert.equal(dark.delay,'0.33s');
+    await dialog.locator('.ga-dialog-close').click();await dialog.waitFor({state:'hidden'});
+    assert(await page.locator('[data-open-search]:focus').count());
+    assert(!requests.includes('/search.json'));
+    await page.keyboard.press('/');await dialog.locator('input').fill('公开内容');
+    await dialog.locator('[data-search-results] mark').first().waitFor();
+    await page.keyboard.press('Enter');await page.waitForURL(origin+'/posts/public/');
+    await page.locator('[data-reading-prose] .katex').first().waitFor();
+    assert.equal(requests.filter(p=>p==='/shared/sheet.css').length,1);
+    assert.equal(requests.some(p=>p.includes('/community/account.js')),community);
+    if(!community)assert(!requests.some(p=>/^\/(account|studio|api|community)\/|\/shared\/sheet\.js/.test(p)));
+    assert.deepEqual(errors,[]);
+    return {light,dark};
+  }finally{await page.close()}
+}
 async function main(){
   const parent=path.resolve(__dirname,'../.gray');fs.mkdirSync(parent,{recursive:true});
   const folder=fs.mkdtempSync(path.join(parent,'release-test-')),filename=path.join(folder,'community.sqlite');
@@ -86,11 +132,15 @@ async function main(){
     await page.goto(origin+'/2026/05/12/旧址/');await page.waitForURL(origin+'/posts/public/');
     await page.locator('[data-reading-prose] .katex').first().waitFor({state:'visible',timeout:8000});
     assert.equal(await page.locator('[data-account],a[href^="/studio/"]').count(),0);assert.deepEqual(errors,[]);
-    await browser.close();browser=null;await stop(server);
+    await page.close();
+    const staticSearch=await searchPreview(browser,false);
+    await stop(server);
     const next=await publish('site',filename,opts);assert.notEqual(next,dir);
     fs.writeFileSync(path.join(next,'public','extra.txt'),'private');assert.throws(()=>verify(next),/清单外/);
     fs.appendFileSync(path.join(dir,'public','index.html'),'changed');assert.throws(()=>verify(dir),/不符/);
     server=createSite(options,{});await start(server);await transport('/blog/reader.js');
+    assert.deepEqual(await searchPreview(browser,true),staticSearch);
+    await browser.close();browser=null;
     for(const route of ['/','/catalog.js','/search.json','/posts/public/','/account/session','/api/library','/posts/locked/','/art/protected/locked.svg']){
       const reply=await get(route,'br','*');assert.match(reply.headers['cache-control'],/no-store/);assert(!reply.headers.etag);
       assert.notEqual(reply.status,304);if(route==='/')assert.equal(reply.headers['content-encoding'],'br');

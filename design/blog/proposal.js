@@ -8,6 +8,7 @@
   const panels = [...root.querySelectorAll('[data-panel]')];
   const nav = [...root.querySelectorAll('.ga-navigation a')];
   const dialog = root.querySelector('.ga-search-dialog');
+  decorateGrayDialog(dialog);
   const searchInput = dialog.querySelector('input');
   const searchResults = dialog.querySelector('[data-search-results]');
   const searchTrigger = root.querySelector('[data-open-search]');
