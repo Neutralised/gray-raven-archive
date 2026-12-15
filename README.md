@@ -1,5 +1,13 @@
 # 灰域档案 · Hexo 主题原型
 
+## v0.10.4 账号与访问控制审阅版
+
+运行 `node tools/preview-accounts.cjs`，打开[账号预览](http://127.0.0.1:8796/)。在页头注册专用测试账号，密码至少 12 位。进入[个人主页](http://127.0.0.1:8796/#me)的「账号安全」体验修改密码、模拟绑定 GitHub、查看和退出其他设备。此实例没有角色选择器，模拟授权只使用当前浏览器的本机身份。账号保存在独立数据库中，重启后需重新登录。
+
+[登录窗](docs/screenshots/v0104-login.png) · [账号安全](docs/screenshots/v0104-security.png) · [手机个人主页](docs/screenshots/v0104-mobile.png) · [修改密码](docs/screenshots/v0104-password.png) · [体验与配置说明](docs/账号与访问控制.md)
+
+B+ 社区入口 `server/community-site.cjs` 需单独配置 GitHub OAuth 和站长编号，使用全新数据库。默认的私人站点及下方演示入口保持独立。请勿把带有模拟身份的预览服务公开。
+
 ## v0.10.3 社区审阅 · 本机保存与备份
 
 运行 `node tools/preview-community.cjs --persist`，打开[持久化预览](http://127.0.0.1:8795/)。在右上角注册试用账号或选择体验身份。[个人主页](http://127.0.0.1:8795/#me)可查看站内编号、更换头像、申请写作。[我的评论](http://127.0.0.1:8795/#my-comments)和[消息通知](http://127.0.0.1:8795/#messages)可直达文章中的讨论。评论与回复通过本地规则检查后立即发布。[加密示例](http://127.0.0.1:8795/posts/ridge/)口令为 `ridge-0617`。

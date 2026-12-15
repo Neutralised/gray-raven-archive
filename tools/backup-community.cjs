@@ -2,13 +2,14 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
-const {previewId}=require('../server/community.cjs');
-function backup(source,folder){
+const {previewId,accountPreviewId,siteId}=require('../server/community.cjs');
+function backup(source,folder,expected=previewId){
   const live=new DatabaseSync(source,{readOnly:true});
   let destination;
   try{
     const kind=live.prepare("SELECT value FROM settings WHERE key='addon'").get()?.value;
-    if(kind!==previewId)throw Error('仅可备份社区审阅数据库');
+    if(![previewId,accountPreviewId,siteId].includes(expected)||kind!==expected)
+      throw Error(expected===previewId?'默认仅可备份社区审阅数据库':'数据库与当前备份模式不匹配');
     fs.mkdirSync(folder,{recursive:true,mode:0o700});
     const timestamp=new Date().toISOString().replace(/[:.]/g,'-');
     destination=path.join(fs.mkdtempSync(path.join(folder,timestamp+'-')),'community.sqlite');
@@ -22,7 +23,12 @@ function backup(source,folder){
   return destination;
 }
 if(require.main===module){
-  const home=path.resolve(__dirname,'../.gray');
-  console.log(backup(path.join(home,'community-preview/community.sqlite'),path.join(home,'community-backups')));
+  const mode=process.argv[2];
+  if(process.argv.length>3||(mode&&!['--accounts','--site'].includes(mode)))throw Error('用法 node tools/backup-community.cjs [--accounts|--site]');
+  const isSite=mode==='--site';
+  const home=isSite?path.resolve(process.env.GRAY_DATA||'.gray'):path.resolve(__dirname,'../.gray');
+  const [kind,folder,output]=isSite?[siteId,'community-site','community-site-backups']:
+    mode?[accountPreviewId,'account-preview','account-preview-backups']:[previewId,'community-preview','community-backups'];
+  console.log(backup(path.join(home,folder,'community.sqlite'),path.join(home,output),kind));
 }
 module.exports={backup};

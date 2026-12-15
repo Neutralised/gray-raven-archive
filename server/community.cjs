@@ -1,15 +1,15 @@
-// Optional local community store. All compound operations use the article database's transaction.
+// Optional community store. All compound operations use the article database's transaction.
 const fs=require('node:fs');
 const path=require('node:path');
 const {check}=require('./store.cjs');
-const previewId='community-preview-v1';
+const previewId='community-preview-v1',accountPreviewId='account-preview-v1',siteId='community-site-v1';
 function openCommunity(store,fresh){
   const {db,one,query,run,atomic,member,setMember}=store;
   if(fresh)db.exec(fs.readFileSync(path.join(__dirname,'community.sql'),'utf8'));
   const owner=member('1');
   run('DELETE FROM submissions WHERE at<=?',Date.now()-60000);
   const account=id=>id&&one('SELECT id,name,avatar FROM profiles WHERE uid=?',id);
-  const credentials=handle=>one('SELECT CAST(id AS TEXT) AS id,salt,digest FROM accounts WHERE handle=?',handle);
+  const credentials=handle=>one('SELECT CAST(id AS TEXT) AS id,handle,salt,digest FROM accounts WHERE handle=?',handle);
   const avatar=url=>one('SELECT data FROM avatars WHERE url=?',url)?.data;
   function saveAvatar(id,image){
     if(!image)run('DELETE FROM avatars WHERE account=?',id);
@@ -75,4 +75,4 @@ function openCommunity(store,fresh){
     unread:id=>one('SELECT COUNT(*) AS n FROM notes WHERE recipient=? AND unread=1',id).n,
     pendingCount:()=>one("SELECT COUNT(*) AS n FROM applications WHERE state='pending'").n};
 }
-module.exports={openCommunity,previewId};
+module.exports={openCommunity,previewId,accountPreviewId,siteId};

@@ -57,7 +57,7 @@ function createServer(options,provider=github(options),setup){
         return await extension.handle({req,res,url,route,post,input,json,go,send});
       }
       if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
-      if(!post&&route==='/auth/login')return go(login.start(res));
+      if(!post&&route==='/auth/login')return go(login.start(res,req));
       if(!post&&route==='/auth/callback'){await login.finish(req,res,url.searchParams);return go('/studio/')}
       if(route.startsWith('/api/')){
         const input=post?await body(req,origin):null;
@@ -76,7 +76,7 @@ function createServer(options,provider=github(options),setup){
       const user=login.current(req);
       if(route==='/studio')return go('/studio/');
       if(route.startsWith('/studio/')){
-        if(!user&&route==='/studio/')return go('/auth/login');
+        if(!user&&route==='/studio/')return go(extension?.loginPage||'/auth/login');
         check(user,'请先登录',401);
         const file=route.slice(8);
         if(!file)return send('index.html',desk);

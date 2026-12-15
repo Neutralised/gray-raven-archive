@@ -2,6 +2,11 @@ import {sheet,decorate} from '/shared/sheet.js';
 const root=document.getElementById('gray-archive-preview');
 const one=s=>root.querySelector(s),account=one('[data-account]');
 const studio=root.hasAttribute('data-author');
+const accounts=root.hasAttribute('data-accounts'),simulated=root.hasAttribute('data-simulated');
+const endpoint=new URL('../',import.meta.url);
+const signinFeedback={unbound:'这个 GitHub 账号尚未绑定。请先登录站内账号，再从个人主页绑定。',conflict:'该身份已绑定其他账号，原有绑定保持不变。',expired:'授权已取消或失效，请重试。'};
+const reason=new URL(location.href).searchParams.get('signin');
+let signinError=Object.hasOwn(signinFeedback,reason)?signinFeedback[reason]:null;
 const roles={owner:'站长',editor:'编辑',author:'作者',reader:'读者'};
 const colors=['#265b83','#21645f','#674c77','#3f5884','#85503d','#405f70'];
 const graphemes=Intl.Segmenter&&new Intl.Segmenter('zh',{granularity:'grapheme'});
@@ -20,7 +25,7 @@ function avatar({id,name,avatar:src}){
   return el;
 }
 async function api(path,input){
-  const r=await fetch('/review/'+path,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify(input)}:{});
+  const r=await fetch(new URL(path,endpoint),input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify(input)}:{});
   const result=await r.json();if(!r.ok)throw Error(result.error||'请稍后重试');return result;
 }
 function report(error){
@@ -96,16 +101,26 @@ function header(next){
   };
 }
 async function sign(join,returnView){
-  const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',
-    caption:root.hasAttribute('data-persistent')?'资料和发言保存在本机，重启后请重新登录。请使用专用测试密码。':'本机审阅，重启后数据清空。请使用临时账号和密码。',
-    content:`<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="off" required maxlength="32" autofocus>
+  const min=accounts?12:8;
+  let caption=root.hasAttribute('data-persistent')?'资料和发言保存在本机，重启后请重新登录。请使用专用测试密码。':'本机审阅，重启后数据清空。请使用临时账号和密码。';
+  if(accounts)caption=simulated?'仅供本机体验。请使用测试密码，GitHub 授权由当前浏览器模拟。':
+    join?'注册后可以发表评论，并在个人主页申请写作权限。':'使用站内账号或已绑定的 GitHub 账号登录。';
+  const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption,
+    content:`<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="username" required maxlength="32" autofocus>
     ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">':''}
-    <input type="password" aria-label="试用密码" name="password" autocomplete="new-password" placeholder="测试密码 · 至少 8 位" required minlength="8" maxlength="128">
-    ${join?'':'<div class="gu-choices"><span>体验身份</span></div>'}`,
+    <input type="password" aria-label="密码" name="password" autocomplete="${join?'new-password':'current-password'}" placeholder="${accounts&&!simulated?'密码':'测试密码'} · 至少 ${min} 位" required minlength="${min}" maxlength="128">
+    ${join?'':'<div class="gu-choices"></div>'}`,
     setup(form,finish){
-      if(!join)for(const [id,label] of [['4','读者'],['2','作者'],['3','编辑'],['1','站长']]){
-        form.querySelector('.gu-choices').append(button(label,async()=>finish(await api('sample',{id}))));
+      if(join)return;
+      const choices=form.querySelector('.gu-choices');
+      if(accounts)choices.append(button(simulated?'模拟 GitHub 登录':'使用 GitHub 登录',()=>location.assign('/auth/login')));
+      else{
+        choices.append(node('span','体验身份'));
+        for(const [id,label] of [['4','读者'],['2','作者'],['3','编辑'],['1','站长']]){
+          choices.append(button(label,async()=>finish(await api('sample',{id}))));
+        }
       }
+      if(signinError){form.querySelector('.gs-error').textContent=signinError;signinError=null}
     },confirm:join?'注册并登录':'登录',submit:values=>api(join?'join':'login',values)});
   if(!result){if(returnView)one('.ga-brand').click();return}
   if(join||location.hash==='#login'){location.replace('/#me');return}
@@ -152,7 +167,17 @@ async function refresh(){
     const [data,activity]=await Promise.all([view==='messages'?api('seen',{}):api(view),list&&import('./activity.js')]);
     if(ticket!==revision)return;
     header(data.user);
-    if(view==='me')showProfile(data);
+    if(view==='me'){
+      showProfile(data);
+      if(accounts){
+        const target=one('[data-security]');target.hidden=false;
+        try{
+          const [mod,security]=await Promise.all([import('./security.js'),api('security')]);
+          if(ticket!==revision)return;
+          mod.render(target,security,{root,simulated,api,button,node,sheet,refresh});
+        }catch(e){if(ticket===revision)target.replaceChildren(node('p',e.message,'gu-line'),button('重试',refresh))}
+      }
+    }
     else activity.render(list,view,data,{api,avatar,button,node,sheet,root,refresh});
   }catch(error){
     if(ticket!==revision)return;
@@ -163,6 +188,10 @@ async function refresh(){
 const ready=api('session').then(header);
 ready.then(()=>{
   root.addEventListener('ga:view',safe(refresh));
+  if(signinError){
+    history.replaceState(history.state,'',location.pathname+location.hash);
+    if(user)report(Error(signinError));
+  }
   if(location.hash==='#login'&&!user){one('.ga-brand').click();return sign(false)}
   return refresh();
 }).catch(report);
