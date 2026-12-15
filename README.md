@@ -1,8 +1,16 @@
 # 灰域档案 · Hexo 主题原型
 
-[博客首页](design/site-preview.html) · [文章管理](design/author-preview.html#manage) · [写作台](design/author-preview.html) · [设计记录](design/设计记录.md) · [界面设计准则](design/设计准则.md) · [性能优化计划](docs/性能优化计划.md)
+[v0.8 交互审阅](docs/review-v08.html) · [博客首页](design/site-preview.html) · [文章管理](design/author-preview.html#manage) · [写作台](design/author-preview.html) · [设计记录](design/设计记录.md) · [界面设计准则](design/设计准则.md) · [性能优化计划](docs/性能优化计划.md)
 
 在同一个浏览器中打开整站预览，在右上角直接选择「文章管理」或「写作台」。长文目录和搜索框底部也有这两个入口，正文还可选择「编辑本文」。管理与编辑之间切换后，点击「返回原页」即可回到离开时的位置。预览支持直接打开本地 HTML，跨页面共享本地数据已在 Edge 测试。若浏览器隔离本地文件存储，可在仓库根目录运行 `python -m http.server 8080 --bind 127.0.0.1 --directory design`，访问 `http://127.0.0.1:8080/site-preview.html`。不同来源的浏览器存储彼此独立。
+
+## 体验 v0.8
+
+在[审阅页](docs/review-v08.html)切换长文、写作台、归档时间线，选择 320、390、736 px 或可用全宽。宽度受当前窗口限制，标尺显示实际尺寸。也可以在桌面浏览器直接打开各预览 HTML。使用上面的本地服务器时，网页根目录是 `design/`，审阅页需另外从文件系统打开。
+
+- **阅读**　在正文前切换字号。吸顶目录右侧的左右箭头可跳到相邻章节。
+- **写作**　选择「收起设置」腾出正文空间，切换到实时预览后再返回。试写时请新建文章，编辑器会自动保存。
+- **归档**　在列表与横向时间线之间切换。卡片区支持滚轮或触摸横滑，键盘聚焦后可使用方向键、Home 和 End。
 
 ## 文章如何流转
 
@@ -35,10 +43,10 @@ node tools/build-site.cjs
 node tests/run.cjs
 ```
 
-构建只需 Node.js。测试使用可被 Node 解析的 Playwright 和本机 Microsoft Edge，自动创建隔离的测试环境。`node tests/test-management.cjs --screenshots` 可重新生成后台预览图，`node tests/test-workspace.cjs --screenshots` 可重新生成双入口与统一按钮预览图。测试不会读写实际浏览器配置。
+构建只需 Node.js。测试使用可被 Node 解析的 Playwright 和本机 Microsoft Edge，自动创建隔离的测试环境。`node tests/test-management.cjs --screenshots` 可重新生成后台预览图，`node tests/test-workspace.cjs --screenshots` 可重新生成双入口与统一按钮预览图。测试不会读写实际浏览器配置。使用 `node tests/run.cjs --review` 可在同一轮回归中生成 v0.8 移动端截图。失败的测试文件统一列在末尾，修复后可单独重跑对应文件。
 
 ## 开发中的性能复查
 
-v0.8 第一阶段沿用 v0.7.2 的视觉与交互，整站预览按需创建各页内容。后续开发触及资源、页面渲染、数据加载或动效时，在 [性能优化计划](docs/性能优化计划.md) 更新对应目标、证据与下一步。版本验收时补充同条件复测记录，保留旧数据供比较。
+v0.8 整站预览按需创建各页内容，时间线只加载附近的封面。后续开发触及资源、页面渲染、数据加载或动效时，在 [性能优化计划](docs/性能优化计划.md) 更新对应目标、证据与下一步。版本验收时补充同条件复测记录，保留旧数据供比较。
 
 运行 `node tests/profile-site.cjs` 可单独测试首页、长文和 10 轮切页。使用 `--long` 扩展到 30 轮，`--mobile` 模拟手机视口，`--reduced` 测试减少动态效果。使用 `--scenario=reading`、`--scenario=timeline`、`--scenario=search` 或 `--scenario=idle` 可拆开测量。`--cooldown` 在每个会话结束前额外静置 60 秒采样，`--first-open` 单独测首次打开各面板的同步处理和布局时间。脚本只在测试时运行，不随主题加载。
