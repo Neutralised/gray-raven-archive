@@ -1,14 +1,17 @@
 // SQL records keep stable comment IDs. Resolve public article metadata and visibility on each read.
 const {createHash}=require('node:crypto');
 const {check}=require('../server/store.cjs');
+const {windowOf,filterIndex}=require('../server/window.cjs');
 const {assess,normalize}=require('./comment-policy.cjs');
 const reasons=['攻击或骚扰','危险内容','泄露隐私','广告或垃圾信息','其他'];
 function discussion(store,{notify},owner){
   const {one,query,run,atomic}=store;
-  let previous,posts;
+  store.db.exec("CREATE INDEX IF NOT EXISTS hidden_comments ON comments(no) WHERE state='hidden'; CREATE INDEX IF NOT EXISTS by_reply ON comments(account,reply IS NOT NULL,no DESC)");
+  let previous,posts,generations;
   function article(key){
     if(!posts||previous!==store.site()){
       posts=store.discussionIndex();previous=store.site();
+      generations=JSON.stringify(Object.fromEntries([...posts].map(([key,p])=>[key,p.generation])));
     }
     return posts.get(key);
   }
@@ -59,19 +62,36 @@ function discussion(store,{notify},owner){
     const chars=Array.from(c.text),text=chars.length>140?chars.slice(0,140).join('')+'…':c.text;
     return {...describe(c),...profile(c),at,kind:c.kind,text};
   }
-  function readNotes(id){
+  function readNotes(id,input){
     return atomic(()=>{
-      // Resolve the entire inbox in one query. A removed comment leaves only its notification time.
-      const notes=query('SELECT n.at AS sent,n.kind,n.text AS message,'+fields+
-        ' FROM notes n LEFT JOIN comments c ON c.no=n.no '+joins+' WHERE n.recipient=? ORDER BY n.id DESC',id).map(note);
-      run('UPDATE notes SET unread=0 WHERE recipient=? AND unread=1',id);return notes;
+      const {items,page}=windowOf(store,{
+        from:'FROM notes n WHERE n.recipient=?',params:[id],key:'n.id',
+        select:(marks,keys)=>query('SELECT n.id AS serial,n.unread,n.at AS sent,n.kind,n.text AS message,'+fields+
+          ' FROM notes n LEFT JOIN comments c ON c.no=n.no '+joins+' WHERE n.recipient=? AND n.id IN ('+marks+') ORDER BY n.id DESC',id,...keys)
+      },input);
+      const unread=items.filter(n=>n.unread).map(n=>n.serial);
+      if(unread.length)run('UPDATE notes SET unread=0 WHERE recipient=? AND id IN ('+unread.map(()=>'?').join(',')+')',id,...unread);
+      return {notes:items.map(n=>({...note(n),unread:!!n.unread})),page};
     });
   }
-  function thread(post,a){
+  function thread(post,a,input){
     const info=article(post);check(info,'文章无法评论',404);
-    return query('SELECT '+fields+',EXISTS(SELECT 1 FROM reports WHERE no=c.no AND account=?) AS reported FROM comments c '+joins+
-      " WHERE c.post=? AND c.generation=? AND c.state='published' ORDER BY c.no",a?.id??null,post,info.generation)
-      .map(c=>({...visible(c),...profile(c),reported:!!c.reported}));
+    const params=[post,info.generation];
+    return windowOf(store,{
+      from:"FROM comments c WHERE c.post=? AND c.generation=? AND c.state='published'",params,key:'c.no',desc:false,
+      select:(marks,keys)=>query('SELECT '+fields+',EXISTS(SELECT 1 FROM reports WHERE no=c.no AND account=?) AS reported FROM comments c '+joins+
+        ' WHERE c.no IN ('+marks+') ORDER BY c.no',a?.id??null,...keys)
+        .map(c=>({...visible(c),...profile(c),reported:!!c.reported}))
+    },input);
+  }
+  function history(a,input={}){
+    const filter=filterIndex(input);
+    const {total,replies}=one('SELECT COUNT(*) AS total,COUNT(reply) AS replies FROM comments WHERE account=?',a.id);
+    return windowOf(store,{
+      from:'FROM comments c WHERE c.account=?'+['',' AND (c.reply IS NOT NULL)=0',' AND (c.reply IS NOT NULL)=1'][filter],
+      counts:[total,total-replies,replies],filter,params:[a.id],key:'c.no',
+      select:(marks,keys)=>query(selection+' WHERE c.no IN ('+marks+') ORDER BY c.no DESC',...keys).map(describe)
+    },input);
   }
   function report(a,{no,reason}){
     const c=get(no);check(c?.state==='published'&&live(c),'评论已不可见。',404);
@@ -80,14 +100,28 @@ function discussion(store,{notify},owner){
     if(assess(c.text))run("UPDATE comments SET state='hidden' WHERE no=?",no);
     return {ok:true};
   }
-  const flagged='c.no IN (SELECT no FROM reports WHERE resolved IS NULL)';
-  function review(a){
+  const awaiting='SELECT no FROM reports WHERE resolved IS NULL';
+  const hidden="SELECT no FROM comments WHERE state='hidden'";
+  const reviewSource='FROM comments c WHERE c.no IN ('+awaiting+' UNION '+hidden+
+    ') AND (c.post,c.generation) IN (SELECT key,value FROM json_each(?))';
+  function reportCounts(){
+    article(); // Refresh the visible generation map after a publish, withdrawal or permanent removal.
+    const {total,open}=one("SELECT COUNT(*) AS total,COUNT(*) FILTER (WHERE c.state='published') AS open "+reviewSource,generations);
+    return [total,open,total-open];
+  }
+  function review(a,input={}){
     check(a.id===owner);
-    const reasons='(SELECT json_group_array(reason) FROM reports WHERE no=c.no AND resolved IS NULL)';
-    return query('SELECT '+fields+','+reasons+' AS reasons FROM comments c '+joins+
-      " WHERE c.state='hidden' OR "+flagged+' ORDER BY c.no DESC').filter(live).map(c=>({
-      ...describe(c),...profile(c),reports:JSON.parse(c.reasons)
-    }));
+    const filter=filterIndex(input),counts=reportCounts();
+    const reasons='(SELECT json_group_array(DISTINCT reason) FROM reports WHERE no=c.no AND resolved IS NULL)';
+    const count='(SELECT COUNT(*) FROM reports WHERE no=c.no AND resolved IS NULL)';
+    return windowOf(store,{
+      from:reviewSource+[''," AND c.state='published'"," AND c.state='hidden'"][filter],
+      params:[generations],counts,filter,key:'c.no',
+      select:(marks,keys)=>query('SELECT '+fields+','+reasons+' AS reasons,'+count+' AS reportCount FROM comments c '+joins+
+        ' WHERE c.no IN ('+marks+') ORDER BY c.no DESC',...keys).map(c=>({
+          ...describe(c),...profile(c),reports:JSON.parse(c.reasons),reportCount:c.reportCount
+        }))
+    },input);
   }
   function decide(a,{no,action}){
     check(a.id===owner);
@@ -107,7 +141,6 @@ function discussion(store,{notify},owner){
   return {add:(id,input)=>atomic(()=>add(id,input)),seed:(id,input)=>add(id,input,true),thread,readNotes,review,
     report:(a,input)=>atomic(()=>report(a,input)),decide:(a,input)=>atomic(()=>decide(a,input)),remove,
     count:a=>one('SELECT COUNT(*) AS n FROM comments WHERE account=?',a.id).n,
-    history:a=>query(selection+' WHERE c.account=? ORDER BY c.no DESC',a.id).map(describe),
-    reported:()=>query("SELECT post,generation FROM comments c WHERE c.state='published' AND "+flagged).filter(live).length};
+    history,reported:()=>reportCounts()[1]};
 }
 module.exports={discussion};

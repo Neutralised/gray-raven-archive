@@ -65,6 +65,7 @@
         try {
           await online.change(action,[working.id],null,working);
           if(active===working.id&&edits===stamp){
+            if(working.style==='custom')image=library.rows.get(active)?.working.image||image;
             dirty=false;
             if(!library.rows.has(active)){
               afterReview(active,'已发布至本站');return true;

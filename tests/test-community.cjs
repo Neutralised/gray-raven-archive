@@ -107,7 +107,9 @@ async function check(){
     const photo=mobile.locator('.gu-trigger .gu-avatar img');await photo.waitFor();
     const url=await photo.getAttribute('src');assert.match(url,/^\/review\/avatars\/4\//);
     const saved=await mobile.request.get(origin+url);
-    assert.equal((await saved.body()).toString('base64'),cropped.split(',')[1]);
+    const sharp=require('../server/node_modules/sharp');
+    const rgba=b=>sharp(b).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    assert.deepEqual(await rgba(await saved.body()),await rgba(Buffer.from(cropped.split(',')[1],'base64')));
     await mobile.reload();await mobile.waitForSelector('[data-avatar] img');
     assert.equal(await photo.getAttribute('src'),url);
     await hit(mobile,'[data-avatar]');await hit(mobile,'[data-default]');await mobile.keyboard.press('Escape');

@@ -175,3 +175,34 @@
     & .gu-current {font-size:13px}
   }
 }
+#gray-archive-preview {
+  & .gu-storage {background:#ffffffc7;padding:20px clamp(19px,3vw,40px);border-top:1px solid #bcd2e3;color:#254359}
+  & .gu-storage>div {display:flex;justify-content:space-between;gap:7px 24px;flex-wrap:wrap;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+  & .gu-storage strong {font-size:16px}
+  & .gu-storage meter {display:block;width:100%;height:7px;appearance:none;background:#d5e4f0;border:none;margin:13px 0}
+  & .gu-storage meter::-webkit-meter-bar {border:none;background:#d5e4f0;border-radius:0}
+  & .gu-storage meter::-webkit-meter-optimum-value {background:#2775ac}
+  & .gu-storage meter::-moz-meter-bar {background:#2775ac}
+  & .gu-storage [data-breakdown] {justify-content:start;color:#46617a;font-size:13px}
+  & .gu-pager {display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:12px 0;color:#345875}
+  & .gu-pager span {display:flex;align-items:center;gap:10px;margin-right:auto;font:600 14px var(--ga-mono);line-height:32px}
+  & .gu-pager span::before {content:'';width:6px;height:13px;transform:skew(-21deg);background:#2979ac;margin-left:3px}
+  & .gu-step {border:0;min-height:42px;padding:0 18px;background:#e4eff9;color:#235980;font:600 14px var(--ga-sans);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+  & .gu-step:is(:hover,:focus-visible):enabled {color:#114972;background:#d0e6f9;box-shadow:inset 0 -3px #2979ac}
+  & .gu-step:disabled {color:#6a7b8b;background:#edf2f6;cursor:default}
+  & :is(.gu-thread,.gu-activity) {scroll-margin-top:28px;outline:none}
+  & .gu-remaining {margin-left:auto;font:600 14px var(--ga-sans);color:#265f89}
+  & .gu-fresh {padding:0 6px;background:#daeefe;color:#1c5985;font-weight:650;font-size:13px}
+  @media(max-width:570px){
+    & .gu-pager {gap:3px}
+    & .gu-step {padding:0 10px;min-height:44px;font-size:13px}
+    & .gu-pager span {font-size:12px;gap:6px}
+    & .gu-storage {padding:16px}
+    & .gu-storage [data-breakdown] {gap:6px 14px}
+    & .gu-remaining {width:100%}
+  }
+  @media(max-width:420px){
+    & .gu-pager span {flex-basis:100%}
+    & .gu-step {flex:1}
+  }
+}

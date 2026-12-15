@@ -63,6 +63,7 @@ async function run(){
     await reader.locator('[data-panel=my-comments] [data-record="'+no+'"]').waitFor();
     await fits(reader);await shot(reader,'history');
     await reader.locator('.gu-tabs button').filter({hasText:'回复'}).click();
+    await reader.locator('[data-panel=my-comments] .gu-tabs button[aria-pressed=true]').filter({hasText:'回复'}).waitFor();
     assert.equal(await reader.locator('[data-panel=my-comments] .gu-event').count(),2);
     await reader.locator('[data-panel=my-comments] .gu-locate').first().click();await located(reader,no);
     await reader.locator('[data-back]').first().click();await reader.waitForSelector('[data-panel=my-comments] .gu-event');

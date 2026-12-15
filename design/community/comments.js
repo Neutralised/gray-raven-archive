@@ -1,5 +1,5 @@
 // Fetched near the thread, or immediately when a link targets a specific comment.
-export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root},comment){
+export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root,pager},comment){
   const target=node('div','');box.replaceChildren(target);
   const title=node('h2','评论'),list=node('div','','gu-thread'),form=node('form','','gu-compose');
   const field=node('textarea',''),reply=node('div','','gu-reply'),submit=node('button','发表评论','aw-btn');
@@ -22,20 +22,30 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
     };
   }else form.append(button('登录后参与讨论',()=>sign(false)));
   target.append(title,form,list);
+  function follow(no){
+    if(list.querySelector('#comment-'+no))return locate(no);
+    return load(no);
+  }
   function locate(no){
     if(!target.isConnected)return;
     const row=list.querySelector('#comment-'+no);
     const focus=row||node('p','该评论已删除或已隐藏。','gu-line');
     if(!row)list.prepend(focus);
+    else history.replaceState(history.state,'','#comment-'+no);
     focus.tabIndex=-1;focus.dataset.located='';
     focus.focus({preventScroll:true});focus.scrollIntoView({block:'center',behavior:'instant'});
     focus.addEventListener('blur',()=>focus.removeAttribute('data-located'),{once:true});
   }
-  async function load(no){
+  async function load(no,position={},move=false){
     const ticket=++revision;
-    const entries=await api('comments?post='+encodeURIComponent(post));
+    const params=new URLSearchParams({post,window:'1',...position});
+    if(no&&Number.isSafeInteger(Number(no))&&Number(no)>0)params.set('target',no);
+    const result=await api('comments?'+params);
     if(ticket!==revision||!target.isConnected)return;
-    list.replaceChildren();title.textContent='评论　'+entries.length;
+    const entries=Array.isArray(result)?result:result.items,page=result.page;
+    list.replaceChildren();title.textContent='评论　'+(page?.total??entries.length);
+    const turn=next=>load(null,next,true);
+    const top=pager(page,turn,true);if(top)list.append(top);
     for(const entry of entries){
       const row=node('div','','gu-comment'),body=node('div',''),head=node('div','','gu-comment-head');
       row.id='comment-'+entry.no;
@@ -58,12 +68,17 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
           const label=hide?'隐藏':'删除';
           const ok=await sheet(root,{title:label+'这条评论？',caption:entry.text,confirm:label,
             submit:()=>hide?api('moderate',{no:entry.no,action:'hide'}):api('remove',{no:entry.no})});
-          if(ok){if(parent===entry.no)reset();await load()}
+          if(ok){if(parent===entry.no)reset();await load(null,page?{at:page.first}:{},true)}
         },'gu-text'));
       }
       body.append(head);
-      if(entry.reply)body.append(entry.parent?button('回复 '+entry.parent.name+'　/　'+entry.parent.text,()=>locate(entry.reply),'gu-quote gu-parent'):node('small','原评论已不可见','gu-quote'));
+      if(entry.reply)body.append(entry.parent?button('回复 '+entry.parent.name+'　/　'+entry.parent.text,()=>follow(entry.reply),'gu-quote gu-parent'):node('small','原评论已不可见','gu-quote'));
       body.append(node('p',entry.text));row.append(avatar(entry),body);list.append(row);
+    }
+    if(top)list.append(pager(page,turn,true));
+    if(move){
+      if(location.hash.startsWith('#comment-'))history.replaceState(history.state,'',location.pathname+location.search);
+      list.tabIndex=-1;list.focus({preventScroll:true});list.scrollIntoView({block:'start',behavior:'instant'});
     }
     if(no)requestAnimationFrame(()=>{if(ticket===revision)locate(no)});
   }

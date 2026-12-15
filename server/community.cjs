@@ -12,8 +12,11 @@ function openCommunity(store,fresh){
   const credentials=handle=>one('SELECT CAST(id AS TEXT) AS id,handle,salt,digest FROM accounts WHERE handle=?',handle);
   const avatar=url=>one('SELECT data FROM avatars WHERE url=?',url)?.data;
   function saveAvatar(id,image){
-    if(!image)run('DELETE FROM avatars WHERE account=?',id);
-    else run('INSERT INTO avatars VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET url=excluded.url,data=excluded.data',id,image.url,image.data);
+    atomic(()=>{
+      store.quota.avatar(id,image?.data.length);
+      if(!image)run('DELETE FROM avatars WHERE account=?',id);
+      else run('INSERT INTO avatars VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET url=excluded.url,data=excluded.data',id,image.url,image.data);
+    });
   }
   function notify(id,message){
     const {kind='system',no=null,text=null}=typeof message==='string'?{text:message}:message;
@@ -36,7 +39,7 @@ function openCommunity(store,fresh){
       if(role&&role.id!==owner.id)setMember(owner,{...role,name});
     });
   }
-  const pending=()=>query("SELECT p.id,p.name,p.avatar,a.body AS text FROM applications a JOIN profiles p ON p.uid=a.account WHERE a.state='pending' ORDER BY a.id");
+  const pending=()=>query("SELECT p.id,p.name,p.avatar,a.body AS text FROM applications a JOIN profiles p ON p.uid=a.account WHERE a.state='pending' ORDER BY a.id LIMIT 20");
   const request=id=>one("SELECT body FROM applications WHERE account=? AND state='pending'",id)?.body||'';
   function apply(id,body){
     atomic(()=>{

@@ -1,5 +1,5 @@
 // Loaded only for inbox, personal history and report records.
-export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh}){
+export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh,pager,turn}){
   const mine=view==='my-comments',inbox=view==='messages',reports=view==='moderation';
   const link=(label,view,cls='gu-text')=>{
     const a=node('a',label,cls);a.href='/#'+view;a.dataset.view=view;return a;
@@ -16,7 +16,11 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     time.dateTime=new Date(at).toISOString();return time;
   };
   const bar=node('div','','gu-tools'),feed=node('div','','gu-feed');
-  list.replaceChildren(bar,feed);
+  list.replaceChildren(bar);
+  const top=pager(data.page,turn);if(top)list.append(top);
+  list.append(feed);
+  if(top)list.append(pager(data.page,turn));
+  if(inbox&&data.remaining)bar.append(node('span','还有 '+data.remaining+' 条未读通知','gu-remaining'));
   if(inbox&&data.user.role==='owner'){
     const review=link('举报记录','moderation','aw-btn');
     review.append(node('b',data.user.reviewCount));bar.append(review);
@@ -43,6 +47,7 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
   function card(item){
     const row=node('article','','gu-event'),main=node('div','','gu-event-main'),head=node('div','','gu-event-head');
     const actions=node('div','','gu-event-actions');
+    if(item.unread)head.append(node('span','新','gu-fresh'));
     if(!item.no){
       head.append(node('b','系统消息'),date(item.at));main.append(head,node('p',item.text));
       row.append(node('i','','gu-signal'),main);return row;
@@ -66,7 +71,7 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     if(mine)actions.append(action(item,'删除','remove'));
     if(reports){
       if(live){
-        main.append(node('small',item.reports.length+' 次举报　·　'+[...new Set(item.reports)].join('、'),'gu-quote'));
+        main.append(node('small',(item.reportCount??item.reports.length)+' 次举报　·　'+[...new Set(item.reports)].join('、'),'gu-quote'));
         actions.append(action(item,'保留','keep'),action(item,'隐藏','hide'));
       }else actions.append(action(item,'恢复','restore'));
     }
@@ -86,13 +91,14 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     const tabs=node('div','','gu-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','筛选记录');
     for(const [index,[label,filter]] of filters.entries()){
       const tab=node('button',label);tab.type='button';tab.setAttribute('aria-pressed',String(index===active));
-      tab.append(node('b',items.filter(filter).length));
+      tab.append(node('b',data.page?.counts[index]??items.filter(filter).length));
       tab.onclick=()=>{
+        if(data.page){if(active!==index)return turn({filter:String(index)});return}
         for(const el of tabs.children)el.setAttribute('aria-pressed',String(el===tab));
         list.dataset.filter=index;show(filter);
       };tabs.append(tab);
     }
     bar.append(tabs,link(mine?'返回个人主页':'返回消息通知',mine?'me':'messages'));
-    show(filters[active][1]);
+    show(data.page?()=>true:filters[active][1]);
   }
 }

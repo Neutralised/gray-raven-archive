@@ -47,25 +47,29 @@ function preview(store,login,persistent){
     },
   });
 }
-function demo(port=8792,filename=':memory:'){
-  const addon={id:previewId,open:openPreview};
+function demo(port=8792,filename=':memory:',long=false){
+  const addon=long?{id:'discussion-preview-v1',open(store,fresh){
+    const extension=openPreview(store,fresh);
+    if(fresh)require('./sample-discussion.cjs').populate(store,extension);
+    return extension;
+  }}:{id:previewId,open:openPreview};
   return createServer({origin:'http://127.0.0.1:'+port,filename,owner:'1',ownerName:'北辰',team:true,seed,addon},{},
     (store,login)=>preview(store,login,filename!==':memory:'));
 }
 if(require.main===module){
-  const args=process.argv.slice(2),persist=args.includes('--persist');
-  const ports=args.filter(arg=>arg!=='--persist');
-  const port=Number(ports[0]??(persist?8795:8792));
-  check(ports.length<=1&&Number.isInteger(port)&&port>0&&port<=65535,'用法 node tools/preview-community.cjs [端口] [--persist]',400);
+  const args=process.argv.slice(2),long=args.includes('--long'),persist=long||args.includes('--persist');
+  const ports=args.filter(arg=>arg!=='--persist'&&arg!=='--long');
+  const port=Number(ports[0]??(long?8797:persist?8795:8792));
+  check(ports.length<=1&&Number.isInteger(port)&&port>0&&port<=65535,'用法 node tools/preview-community.cjs [端口] [--persist|--long]',400);
   let filename=':memory:';
   if(persist){
-    const folder=path.resolve(__dirname,'../.gray/community-preview');
+    const folder=path.resolve(__dirname,'../.gray',long?'discussion-preview':'community-preview');
     fs.mkdirSync(folder,{recursive:true,mode:0o700});
     filename=path.join(folder,'community.sqlite');
   }
-  const server=demo(port,filename);
+  const server=demo(port,filename,long);
   server.listen(port,'127.0.0.1',()=>console.log((persist?'本机持久化审阅':'本机临时审阅')+' http://127.0.0.1:'+port+'/'));
   process.once('SIGINT',()=>server.close());
   process.once('SIGTERM',()=>server.close());
 }
-module.exports={demo};
+module.exports={demo,openPreview};

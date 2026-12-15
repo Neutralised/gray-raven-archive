@@ -37,7 +37,7 @@ function openStore(options){
   const db=new DatabaseSync(options.filename);
   try{return initialize(db,options)}catch(error){db.close();throw error}
 }
-function initialize(db,{owner,team=false,title,description,ownerName='站长',seed=[],addon}){
+function initialize(db,{owner,team=false,title,description,ownerName='站长',seed=[],addon,imageQuotaBytes=Number(process.env.GRAY_IMAGE_QUOTA_MIB??100)*1048576}){
   db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
   // Refuse to attach sample identities to a real archive, or to open a review DB as a public one.
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").get()){
@@ -57,6 +57,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   const run=(sql,...params)=>db.prepare(sql).run(...params);
   const query=(sql,...params)=>db.prepare(sql).all(...params);
   const one=(sql,...params)=>db.prepare(sql).get(...params);
+  const quota=require('./quota.cjs').imageQuota({db,one,run,check},imageQuotaBytes);
   const get=id=>JSON.parse(one('SELECT data FROM articles WHERE id=?',id)?.data||'null');
   const all=()=>query('SELECT data FROM articles').map(row=>JSON.parse(row.data));
   const save=row=>run('INSERT OR REPLACE INTO articles VALUES(?,?)',row.working.id,JSON.stringify(row));
@@ -105,7 +106,8 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
         save({owner,byline:ownerName,working,preview:working,version:1,review:false,deleted:false});
       }
     }else check(!seed.length||addon,'只能将文章导入全新的数据库',409);
-    if(addon)extension=addon.open({db,one,query,run,atomic,member,setMember,discussionIndex,site:()=>site},!prior);
+    if(addon)extension=addon.open({db,one,query,run,atomic,quota,member,setMember,discussionIndex,site:()=>site},!prior);
+    quota.init();
     return true;
   });
   function access(user,id){const row=get(id);check(row&&canSee(user,row));return row}
@@ -114,7 +116,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   }
   function list(user){
     const admin=team&&user.role==='owner';
-    return {user,team,items:visible(user,all()),
+    return {user,team,storage:quota.usage(user.id),items:visible(user,all()),
       members:admin?query('SELECT * FROM members ORDER BY id'):[],
       events:user.role==='owner'?query('SELECT * FROM events ORDER BY rowid DESC LIMIT 25'):[]};
   }
@@ -167,7 +169,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
           case 'restore':check(row.deleted&&(admin||(own&&!row.preview)));row.deleted=false;rebuild||=!!row.preview;break;
           case 'purge':
             check(row.deleted&&(admin||(own&&!row.preview)));
-            run('DELETE FROM articles WHERE id=?',id);run('DELETE FROM history WHERE id=?',id);log(user,action,id);continue;
+            quota.purge(row.owner,id);run('DELETE FROM articles WHERE id=?',id);run('DELETE FROM history WHERE id=?',id);log(user,action,id);continue;
           case 'rollback':{
             check(old&&(admin||own));
             const entry=one('SELECT data FROM history WHERE id=? AND version=?',id,value);
@@ -185,15 +187,17 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
           }
           default:check(false,'不支持的操作',400);
         }
-        if(old&&JSON.stringify(old.working)!==JSON.stringify(row.working)){
+        const changed=old&&JSON.stringify(old.working)!==JSON.stringify(row.working);
+        if(changed){
           run('INSERT INTO history VALUES(?,?,?)',id,version,JSON.stringify(old.working));
           run('DELETE FROM history WHERE id=? AND version NOT IN (SELECT version FROM history WHERE id=? ORDER BY version DESC LIMIT 20)',id,id);
         }
+        quota.sync(row,old,changed);
         row.version=version+1;save(row);log(user,action,id);
       }
       return rebuild;
     });
-    return {items:visible(user,targets.map(t=>get(t.id)))};
+    return {storage:quota.usage(user.id),items:visible(user,targets.map(t=>get(t.id)))};
   }
   // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
   function discussionIndex(){
@@ -203,14 +207,23 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
     return new Map(rows.map(row=>[row.id,row]));
   }
-  return {member,list,change,changeMember,published,discussionIndex,extension,
+  return {member,list,change,changeMember,published,discussionIndex,extension,storage:quota.usage,
+    sameCover(user,data){
+      const row=validId(data.id)&&get(data.id);
+      return row&&canSee(user,row)&&row.working.image?.src===data.image?.src;
+    },
     editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
     site:()=>site,close:()=>db.close(),
     history(user,id){
       const row=access(user,id);check(row.owner===user.id||user.role==='owner');
       return query('SELECT version,json_extract(data,\'$.title\') AS title FROM history WHERE id=? ORDER BY version DESC',id);
     },
-    upload(user,image){const img=picture(image);check(img,'请选择图片',400);const name=hash(img.src)+'.'+img.ext;insertMedia(name,user.id,img);return name},
+    upload(user,image){
+      const img=picture(image);check(img,'请选择图片',400);
+      const name=hash(img.src)+'.'+img.ext;
+      atomic(()=>{if(insertMedia(name,user.id,img).changes)quota.media(user.id,name,img.src)});
+      return name;
+    },
     image(user,name){
       check(one('SELECT 1 FROM media WHERE name=? AND creator=?',name,user.id)||all().some(row=>canSee(user,row)&&mediaNames(row.working.body).includes(name)));
       return Buffer.from(media(name).src.split(',')[1],'base64');

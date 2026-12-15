@@ -1,5 +1,15 @@
 # 灰域档案 · Hexo 主题原型
 
+## v0.10.5 长讨论与图片空间审阅版
+
+首次使用在线服务，在 `server` 目录运行 `npm ci`，再回到项目根目录运行 `node tools/preview-community.cjs --long`。静态 Hexo 主题无需安装这个子目录的依赖。
+
+- 打开[长讨论中的第 77 条回复](http://127.0.0.1:8797/posts/sample-wave/#comment-77)，点浅蓝引用回到第一条，再试「下一页」和「最新」。
+- 选择「登录 → 读者」，打开[消息通知](http://127.0.0.1:8797/#messages)。首次读取 26 条中的 20 条后还剩 6 条未读。到[我的评论](http://127.0.0.1:8797/#my-comments)筛选回复，或到[个人主页](http://127.0.0.1:8797/#me)更换头像查看图片空间。切换为站长后可体验[举报记录](http://127.0.0.1:8797/#moderation)。
+- 仅供本机体验，虚构身份和数据保存在 `.gray/discussion-preview/community.sqlite`。与下方实例隔离，重启后保留改动。
+
+[桌面通知](docs/screenshots/v0105-inbox.png) · [手机讨论](docs/screenshots/v0105-mobile.png) · [图片空间](docs/screenshots/v0105-space.png) · [使用与配置](docs/账号评论与文章加密.md#长讨论与图片空间) · [性能采样](docs/性能优化计划.md)
+
 ## v0.10.4 账号与访问控制审阅版
 
 运行 `node tools/preview-accounts.cjs`，打开[账号预览](http://127.0.0.1:8796/)。在页头注册专用测试账号，密码至少 12 位。进入[个人主页](http://127.0.0.1:8796/#me)的「账号安全」体验修改密码、模拟绑定 GitHub、查看和退出其他设备。此实例没有角色选择器，模拟授权只使用当前浏览器的本机身份。账号保存在独立数据库中，重启后需重新登录。

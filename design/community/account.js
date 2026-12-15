@@ -126,7 +126,29 @@ async function sign(join,returnView){
   if(join||location.hash==='#login'){location.replace('/#me');return}
   location.reload();
 }
+function pager(page,go,thread=false){
+  if(!page||(!page.first||page.start===1&&page.end===page.total))return;
+  const nav=node('nav','','gu-pager');nav.setAttribute('aria-label',thread?'评论翻页':'记录翻页');
+  const {start,end,total,first,last}=page;
+  const range=node('span',start+'–'+end+' / '+total);range.setAttribute('aria-live','polite');
+  const step=(label,position,disabled)=>{
+    const el=button(label,()=>go(position),'gu-step');el.disabled=disabled;return el;
+  };
+  nav.append(range,step('上一页',{before:first},start===1),step('下一页',{after:last},end===total),
+    step('最新',thread?{tail:1}:{},thread?end===total:start===1));
+  return nav;
+}
+function showStorage(info){
+  const panel=one('.gu-storage');if(!panel||!info)return;
+  const size=n=>n>=1048576?+(n/1048576).toFixed(2)+' MiB':n>=1024?+(n/1024).toFixed(1)+' KiB':n+' B';
+  panel.hidden=false;
+  panel.querySelector('[data-capacity]').textContent=size(info.used)+' / '+size(info.limit);
+  const meter=panel.querySelector('meter');meter.max=info.limit;meter.value=info.used;
+  const details=panel.querySelector('[data-breakdown]');details.replaceChildren();
+  for(const [label,key] of [['头像','avatar'],['正文插图','media'],['文章封面','cover']])details.append(node('span',label+'　'+size(info[key])));
+}
 function showProfile(data){
+  showStorage(data.storage);
   const {user:u,request}=data;
   one('.gu-profile').hidden=one('.gu-rights').hidden=false;
   one('[data-avatar]').replaceChildren(avatar(u));
@@ -153,18 +175,22 @@ function showProfile(data){
   });
 }
 const views={me:'个人主页',messages:'消息通知','my-comments':'我的评论',moderation:'举报记录'};
-async function refresh(){
+async function refresh(position,move=false){
   if(studio)return;
   const panel=one('[data-panel]:not([hidden])'),view=panel.dataset.panel;
   const ticket=++revision;
   if(!Object.hasOwn(views,view))return;
   if(!user)return sign(false,view);
   const list=panel.querySelector('.gu-activity');
-  if(list)list.textContent='正在读取…';
+  const returning=position?.detail?.previous==='reading';
+  const saved=returning?list?.dataset.at:history.state?.activity?.view===view?history.state.activity.at:null;
+  if(!position||position instanceof Event)position=saved?{at:saved,filter:list?.dataset.filter||history.state?.activity?.filter||'0'}:{};
+  if(list&&!list.childElementCount)list.textContent='正在读取…';
   if(view==='moderation'&&user.role!=='owner'){list.textContent='仅站长可查看举报记录。';return}
   document.title=views[view]+' · 灰域档案';
   try{
-    const [data,activity]=await Promise.all([view==='messages'?api('seen',{}):api(view),list&&import('./activity.js')]);
+    const params=new URLSearchParams(position);
+    const [data,activity]=await Promise.all([view==='messages'?api('seen',position):api(view+(params.size?'?'+params:'')),list&&import('./activity.js')]);
     if(ticket!==revision)return;
     header(data.user);
     if(view==='me'){
@@ -178,11 +204,22 @@ async function refresh(){
         }catch(e){if(ticket===revision)target.replaceChildren(node('p',e.message,'gu-line'),button('重试',refresh))}
       }
     }
-    else activity.render(list,view,data,{api,avatar,button,node,sheet,root,refresh});
+    else{
+      const filter=String(data.page?.filter||0),at=data.page?.first;
+      if(data.page){
+        list.dataset.filter=filter;list.dataset.at=at||'';
+        history.replaceState({...history.state,activity:{view,filter,at}},'');
+      }
+      const turn=next=>{if(!panel.hidden)return refresh({filter,...next},true)};
+      activity.render(list,view,data,{api,avatar,button,node,sheet,root,pager,turn,refresh:()=>turn(at?{at}:{})});
+      if(move){
+        list.tabIndex=-1;list.focus({preventScroll:true});list.scrollIntoView({block:'start',behavior:'instant'});
+      }
+    }
   }catch(error){
     if(ticket!==revision)return;
     if(!list)throw error;
-    list.replaceChildren(node('p',error.message,'gu-line'),button('重试',refresh));
+    list.replaceChildren(node('p',error.message,'gu-line'),button('重试',()=>refresh(position,move)));
   }
 }
 const ready=api('session').then(header);
@@ -206,7 +243,7 @@ if(!studio){
       observer?.disconnect();
       try{
         const [mod]=await Promise.all([import('./comments.js'),ready]);
-        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root},comment);
+        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root,pager},comment);
       }catch(e){if(version===serial)box.textContent=e.message}
     }
     // Deep links must mount the thread even when the reader starts several screens above it.

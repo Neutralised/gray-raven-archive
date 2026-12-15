@@ -56,6 +56,8 @@ async function run(){
     assert.equal(user.role,'reader');assert.equal(typeof user.id,'string');
     await reader('profile',{name:'墨川'});
     const url=(await reader('avatar',{image})).user.avatar;
+    const savedAvatar=Buffer.from(await (await fetch(origin+url)).arrayBuffer());
+    assert(url.endsWith(require('../theme/content.cjs').hash(savedAvatar)+'.png'));
     await reader('apply',{text:request});
     await admin('decide',{id:'0'+user.id,approve:true},409);
     const c=await reader('comment',{post,text});
@@ -77,7 +79,7 @@ async function run(){
     await reader('join',{...login,handle:'RETEST',name:'duplicate'},409);
     const current=await reader('login',login);assert.equal(current.id,user.id);assert.equal(current.name,'墨川');
     assert.equal(current.avatar,url);assert.equal(current.unread,2);assert.equal((await reader('me')).request,request);
-    assert.equal(Buffer.from(await (await fetch(origin+url)).arrayBuffer()).toString('base64'),image.split(',')[1]);
+    assert.deepEqual(Buffer.from(await (await fetch(origin+url)).arrayBuffer()),savedAvatar);
     assert.equal((await author('sample',{id:'2'})).role,'reader');await asOwner();
     assert.equal((await admin('api/library')).user.name,'北辰星');
     const flagged=(await admin('moderation')).items[0];assert.equal(flagged.no,c.no);assert.deepEqual(flagged.reports,['其他']);

@@ -2,6 +2,7 @@ const http=require('node:http');
 const path=require('node:path');
 const fs=require('node:fs');
 const {check,openStore}=require('./store.cjs');
+const {uploadImage}=require('./images.cjs');
 const {auth,github}=require('./auth.cjs');
 const {personalize,read}=require('../theme/render.cjs');
 const types={'.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
@@ -65,11 +66,22 @@ function createServer(options,provider=github(options),setup){
         if(!post&&route==='/api/library')return json(store.list(user));
         if(!post&&route==='/api/history')return json(store.history(user,url.searchParams.get('id')));
         if(post&&route==='/api/logout'){login.logout(req,res);return json({ok:true})}
-        if(post&&route==='/api/change'){return json(store.change(user,input))}
+        if(post&&(route==='/api/change'||route==='/api/upload')){
+          const upload=route==='/api/upload';
+          const cover=input.data?.style==='custom'&&!store.sameCover(user,input.data);
+          if(upload||cover){
+            const image=await uploadImage(upload?input.image:input.data.image);
+            // Recheck the same session after asynchronous decoding, before entering a synchronous transaction.
+            const current=login.current(req);check(current?.id===user.id,'请重新登录后再试',401);
+            if(upload)return json({name:store.upload(current,image),storage:store.storage(current.id)});
+            input.data.image=image;
+            return json(store.change(current,input));
+          }
+          return json(store.change(user,input));
+        }
         if(post&&route==='/api/members'){
           store.changeMember(user,input);login.revoke(input.id);return json(store.list(user));
         }
-        if(post&&route==='/api/upload')return json({name:store.upload(user,input.image)});
         return json({error:'没有此操作'},404);
       }
       check(!post,'不支持的请求方法',405);
@@ -93,7 +105,7 @@ function createServer(options,provider=github(options),setup){
       send('error.txt','找不到该页面',404);
     }catch(error){
       const message=error.status?error.message:'操作未完成，已保留原有版本，请重试';
-      if(req.url.startsWith('/api/')||req.url.startsWith('/review/'))json({error:message},error.status||500);
+      if(req.url.startsWith('/api/')||req.url.startsWith('/review/')||req.url.startsWith('/account/'))json({error:message},error.status||500);
       else send('error.txt',message,error.status||500);
     }
   });

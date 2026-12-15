@@ -1,23 +1,13 @@
 const {isIP}=require('node:net');
 const {check}=require('./store.cjs');
 const {limiter,passwords}=require('./identity.cjs');
-const {hash,raster}=require('../theme/content.cjs');
+const {croppedAvatar}=require('./images.cjs');
 const {read}=require('../theme/render.cjs');
 const {assess}=require('../tools/comment-policy.cjs');
 const field=(value,max)=>{
   check(typeof value==='string'&&value.trim()&&value.length<=max,`请填写 1 至 ${max} 个字符`,400);
   return value.trim();
 };
-// Only the square canvas export crosses the wire. Keep image bytes out of profile and comment JSON.
-function croppedAvatar(id,src,prefixPath){
-  if(src===null)return null;
-  const prefix='data:image/png;base64,';
-  check(typeof src==='string'&&src.startsWith(prefix)&&src.length<=400000,'请上传裁剪后的 PNG 头像',400);
-  const data=Buffer.from(src.slice(prefix.length),'base64');
-  check(data.length>=45&&raster(data)==='png'&&data.readUInt32BE(16)===256&&data.readUInt32BE(20)===256,
-    '头像尺寸应为 256 × 256 像素',400);
-  return {data,url:prefixPath+'avatars/'+id+'/'+hash(data)+'.png'};
-}
 function nickname(value){
   const name=field(value,16);check(!assess(name),'请换一个适合公开展示的昵称。',422);return name;
 }
@@ -38,11 +28,11 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
     return {...a,role:role(a),unread,reviewCount};
   }
   function details(a){
-    return {user:session(a),request:accounts.request(a.id),...accounts.stats(a.id),comments:comments.count(a)};
+    return {user:session(a),storage:store.storage(a.id),request:accounts.request(a.id),...accounts.stats(a.id),comments:comments.count(a)};
   }
-  function inbox(a){
-    const notes=comments.readNotes(a.id);
-    return {user:session(a),notes,requests:a.id==='1'?accounts.pending():[]};
+  function inbox(a,input){
+    const result=comments.readNotes(a.id,input);
+    return {...result,user:session(a),requests:a.id==='1'?accounts.pending():[],remaining:accounts.unread(a.id)};
   }
   const assets=['community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
   if(identity)assets.push('community/security.js');
@@ -88,7 +78,11 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       }
       const a=accounts.account(login.accountId(req));
       if(!post&&key==='session')return json(session(a));
-      if(!post&&key==='comments')return json(comments.thread(url.searchParams.get('post'),a));
+      const params=Object.fromEntries(url.searchParams);
+      if(!post&&key==='comments'){
+        const result=comments.thread(params.post,a,params);
+        return json(params.window==='1'?result:result.items);
+      }
       if(post&&key==='sample'&&sample){
         const user=sample(input.id);login.issue(req,res,user.id);return json(session(user));
       }
@@ -120,23 +114,25 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
         }
       }
       if(!post&&key==='me')return json(details(a));
-      if(!post&&key==='my-comments')return json({user:session(a),items:comments.history(a)});
-      if(!post&&key==='moderation')return json({user:session(a),items:comments.review(a)});
+      if(!post&&key==='my-comments')return json({user:session(a),...comments.history(a,params)});
+      if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params)});
       check(post,'没有此操作',404);
       if(key==='comment')return json(comments.add(a.id,input));
       if(key==='remove')return json(comments.remove(a,input));
       if(key==='report')return json(comments.report(a,input));
       if(key==='moderate')return json(comments.decide(a,input));
-      if(key==='seen')return json(inbox(a));
+      if(key==='seen')return json(inbox(a,input));
       if(key==='avatar'){
-        accounts.saveAvatar(a.id,croppedAvatar(a.id,input.image,prefix));
+        const image=await croppedAvatar(a.id,input.image,prefix);
+        check(login.accountId(req)===a.id,'请重新登录后再试',401);
+        accounts.saveAvatar(a.id,image);
       }else if(key==='profile'){
         accounts.rename(a.id,nickname(input.name));
       }else if(key==='apply'){
         accounts.apply(a.id,input.withdraw?null:field(input.text,240));
       }else if(key==='decide'){
         accounts.decide(a.id,input.id,input.approve);
-        return json(inbox(a));
+        return json({user:session(a)});
       }else check(false,'没有此操作',404);
       return json(details(accounts.account(a.id)));
     }

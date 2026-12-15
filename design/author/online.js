@@ -10,7 +10,13 @@ window.GrayStudio=(()=>{
     if(!response.ok)throw Error(data.error||'连接失败，请重试');
     return data;
   }
+  function storage(info){
+    if(!info||!el('storage'))return;
+    const mib=n=>+(n/1048576).toFixed(2);
+    el('storage').textContent='图片空间 '+(info.used&&mib(info.used)===0?'<0.01':mib(info.used))+' / '+mib(info.limit)+' MiB';
+  }
   function apply(payload){
+    storage(payload.storage);
     const {user,team,members,items}=payload;
     Object.assign(library,{user,team,members,admin:user.role==='owner',author:user.role==='author'});
     library.rows=new Map(items.map(row=>{
@@ -36,7 +42,8 @@ window.GrayStudio=(()=>{
     busy=true;
     try{
       // Only update records in this operation. Keep other local versions for conflict checks.
-      const {items}=await api('change',{action,targets,value,data});
+      const {items,storage:usage}=await api('change',{action,targets,value,data});
+      storage(usage);
       for(const id of ids)if(!items.some(row=>row.working.id===id))library.rows.delete(id);
       for(const row of items){
         if(JSON.stringify(row.preview)===JSON.stringify(row.working))row.preview=row.working;
@@ -109,7 +116,8 @@ window.GrayStudio=(()=>{
       const id=editor.active();
       const src=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});
       const image=new Image();image.src=src;await image.decode();
-      const {name}=await api('upload',{image:{src}});
+      const {name,storage:usage}=await api('upload',{image:{src}});
+      storage(usage);
       if(editor.active()!==id)return;
       const field=el('body');field.setRangeText(`\n![插图](/media/${name})\n`,field.selectionStart,field.selectionEnd,'end');
       field.dispatchEvent(new Event('input'));field.focus();
