@@ -34,7 +34,7 @@ function render(body,env){
     .replace(/<pre><code(?: class="language-([\w+-]+)")?>/g,(_,lang)=>`<pre data-language="${lang||'TEXT'}" data-filename="代码示例"><code>`)
     .replace(/<h2(?=[ >])/g,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2'})+(section?'</section>':'');
 }
-const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/covers.js',
+const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/appearance.js','shared/appearance.css','shared/covers.js',
   'blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
   'shared/vendor/katex.min.css','shared/vendor/katex.LICENSE',...['katex/fonts','shared/vendor/fonts'].flatMap(dir=>fs.readdirSync(path.join(design,dir)).filter(n=>n.endsWith('.woff2')).map(n=>dir+'/'+n))];
 const assets=new Map(files.map(file=>[file,read(file)]));

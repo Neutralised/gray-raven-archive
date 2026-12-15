@@ -63,3 +63,19 @@ html:has(dialog.ga-sheet[open]) {overflow:hidden}
   }
 }
 @media(max-height:550px){#gray-archive-preview dialog.ga-sheet .gs-panel {padding:69px 0 30px}}
+
+html[data-palette=dark] #gray-archive-preview dialog.ga-sheet {
+  --gs-veil:radial-gradient(ellipse 72% 78% at center,#111e2b 0 52%,#111e2bfa 62%,#111e2bcd 76%,#111e2b73 90%,#111e2b00);
+  color:var(--ga-ink);
+  & .gs-plane {background:linear-gradient(147deg,#7e9fbe44,#708aa111)}
+  & .gs-plane.near {background:linear-gradient(140deg,#7194b65e,#435e7930)}
+  & :is(.gs-form,.ga-dialog-head,.aw-strip) h2 {color:var(--ga-ink);text-shadow:.04em .31em .025em #83b8dd29}
+  & :is(.gs-cross,.ga-dialog-close,.aw-strip button) {background:none;color:var(--ga-ink)}
+  & .gs-caption {color:var(--ga-soft-ink)}
+  & .gs-fields :is(input:not([type=radio],[type=file],[type=range]),textarea,select),& .ga-search-field {color:var(--ga-ink);background:var(--ga-white);border-color:var(--ga-edge)}
+  & .gs-fields :is(input,textarea,select):focus,& .ga-search-field:focus-within {border-color:var(--ga-blue)}
+  & .gs-error {color:var(--ga-alert)}
+  & .gs-submit button {--base:#2a445b}
+  & .gs-submit [type=submit] {--base:#205681}
+  @media(max-width:760px){--gs-veil:radial-gradient(ellipse 99% 75% at center,#111e2b 0 57%,#111e2bfa 70%,#111e2b99 88%,#111e2b00)}
+}

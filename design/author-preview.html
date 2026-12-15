@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'">
+  <script src="shared/appearance.js"></script>
   <title>写作台 · 灰域档案</title>
   <link rel="stylesheet" href="shared/proposal.css">
   <link rel="stylesheet" href="shared/motion.css">
@@ -15,6 +16,7 @@
   <script defer src="shared/library.js"></script>
   <script defer src="author/metadata.js"></script>
   <script defer src="author/manager.js"></script>
+  <link rel="stylesheet" href="shared/appearance.css">
   <script defer src="shared/motion.js"></script>
   <script defer src="shared/covers.js"></script>
   <script defer src="shared/vendor/markdown-it.min.js"></script>
@@ -84,6 +86,11 @@
           </svg>
           <span>动效</span>
         </button>
+        <label class="ga-appearance">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path fill="currentColor" stroke="none" d="M10 4a6 6 0 0 0 0 12z"/></svg>
+          <span aria-hidden="true">外观</span>
+          <select data-appearance aria-label="外观"><option value="light">浅色</option><option value="dark">深色</option><option value="system">跟随系统</option></select>
+        </label>
         <button id="manage-toggle" class="aw-btn">文章管理</button>
         <button id="save" class="aw-btn">保存草稿</button>
         <button id="export" class="aw-btn">导出文章</button>

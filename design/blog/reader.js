@@ -67,19 +67,56 @@ function* grayArticleText(content){
     }
     toggle.after(group);
   }
+  // Capture the line under the reader's eye before changing the column width. A DOM
+  // range survives reflow and doesn't require scanning every paragraph or formula.
+  const focusButton=$('.ga-immerse');
+  const focusLabel=$('span',focusButton);
+  function readingAnchor(){
+    const rect=paper.getBoundingClientRect();
+    const x=rect.left+rect.width/2;
+    const y=(stage?.getBoundingClientRect().top||0)+Math.min(scroller.clientHeight*.32,260);
+    const hit=document.elementFromPoint(x,y);
+    if(!paper.contains(hit))return paper;
+    const caret=document.caretPositionFromPoint?.(x,y);
+    if(caret?.offsetNode.nodeType===Node.TEXT_NODE && paper.contains(caret.offsetNode)){
+      const range=document.createRange();
+      range.setStart(caret.offsetNode,caret.offset);
+      range.collapse(true);
+      const line=range.getBoundingClientRect();
+      if(line.height&&Math.abs(line.top-y)<60)return range;
+    }
+    return hit.closest('p,li,tr,figure,pre,h1,h2,h3,h4,.katex-display')||hit;
+  }
+  function immerse(on,keepPosition=true){
+    focusButton.title=focusLabel.textContent=on?'退出沉浸':'沉浸阅读';
+    focusButton.setAttribute('aria-label',focusButton.title);
+    if(on===root.hasAttribute('data-immersive'))return;
+    expand(false);
+    const anchor=keepPosition&&scroller.scrollTop>4?readingAnchor():null;
+    const before=anchor&&relativeY(anchor);
+    root.toggleAttribute('data-immersive',on);
+    if(anchor)scroller.scrollTop+=relativeY(anchor)-before;
+    if(keepPosition&&document.activeElement!==focusButton)focusButton.focus({preventScroll:true});
+    schedule();
+  }
+  immerse(false);
+  focusButton.onclick=()=>immerse(!root.hasAttribute('data-immersive'));
   function expand(open) {
     toggle.setAttribute('aria-expanded', String(open));
     index.toggleAttribute('data-open', open);
-    if (open) nav.scrollTop = 0;
+    if (open) {
+      const link=current?.link;
+      nav.scrollTop = link ? nav.scrollTop + link.getBoundingClientRect().top - nav.getBoundingClientRect().top - nav.clientHeight/3 : 0;
+    }
   }
   function track() {
     scheduled = false;
-    if (panel.hidden || !chapters.length) return;
+    if (panel.hidden) return;
     const height = scroller.clientHeight;
     const line = Math.max(compact() ? 82 : 34, Math.min(height * .22, 145));
     const end = scroller.scrollHeight - height - scroller.scrollTop < 2 || relativeY(prose) + prose.offsetHeight <= height;
     const at = end ? locations.at(-1) : locations.findLast(loc => relativeY(loc.heading) <= line) || locations[0];
-    if (current !== at) {
+    if (at && current !== at) {
       current = at;
       if(steps.length){steps[0].disabled=at.i===0;steps[1].disabled=at.i===chapters.length-1}
       for (const loc of locations) {
@@ -103,6 +140,7 @@ function* grayArticleText(content){
     const percent = end ? 100 : Math.round(Math.max(0, Math.min(1, (line - relativeY(prose)) / distance)) * 100);
     const value = `${percent}%`;
     if ($('[data-percentage]').textContent !== value) {
+      index.dataset.progress=value;
       index.style.setProperty('--ga-progress', value);
       $('[data-percentage]').textContent = value;
       $('[data-small-progress]').textContent = value;
@@ -121,10 +159,11 @@ function* grayArticleText(content){
   document.addEventListener('pointerdown', e => { if (!index.contains(e.target)) expand(false); });
   document.addEventListener('focusin', e => { if (!index.contains(e.target)) expand(false); });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && index.hasAttribute('data-open')) {
+    if (e.key !== 'Escape' || e.defaultPrevented || panel.hidden || $('dialog[open]')) return;
+    if (index.hasAttribute('data-open')) {
       expand(false);
       toggle.focus({preventScroll:true});
-    }
+    } else if(root.hasAttribute('data-immersive')) immerse(false);
   });
   function jump(target, smooth = true) {
     expand(false);
@@ -164,6 +203,7 @@ function* grayArticleText(content){
       }
     }
     panel.toggleAttribute('data-brief', chapters.length <= 1);
+    if(!chapters.length)$('[data-current-label]').textContent='';
     schedule();
   }
 
@@ -272,6 +312,7 @@ function* grayArticleText(content){
   });
   window.addEventListener('pagehide',closeTrack);
   root.addEventListener('ga:relock',()=>{
+    immerse(false,false);
     closeTrack();
     contents();$('[data-current-label]').textContent='';
   });
@@ -321,6 +362,7 @@ function* grayArticleText(content){
   });
   root.addEventListener('ga:view', ({detail}) => {
     if (detail.view !== 'reading') {
+      immerse(false,false);
       closeTrack();
       expand(false);
       if (!stage && !root.hasAttribute('data-public')) {

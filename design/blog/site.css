@@ -102,7 +102,7 @@
   #gray-archive-preview[data-site] .gs-type {display:flex; margin-right:1px;}
   #gray-archive-preview[data-site] .gs-type button {min-width:44px; padding:0 9px;}
   #gray-archive-preview[data-site] .ga-reader:not([data-brief]) .ga-index {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; background:#1e3649;
+    display:grid; grid-template-columns:minmax(0,1fr) auto auto; background:#1e3649;
   }
   #gray-archive-preview[data-site] [data-contents-toggle] {min-width:0;white-space:nowrap;padding-inline:12px;gap:7px;}
   #gray-archive-preview[data-site] [data-contents-toggle]::after {display:none;}
@@ -129,3 +129,13 @@
 }
 #gray-archive-preview[data-public] .ga-local-art { max-width:100%; height:auto; }
 #gray-archive-preview[data-public] .ga-footer a { white-space:nowrap; }
+html[data-palette=dark] #gray-archive-preview[data-site] {
+  --gs-edge:var(--ga-edge);
+  & .ga-archive-row {background:var(--ga-paper)}
+  & .ga-archive-row:is(:hover,:focus-visible,[aria-selected=true]),& .gs-branch[aria-pressed=true] {background:var(--ga-control-fill);outline-color:var(--ga-blue)}
+  & :is(.gs-months,.ga-tag-picker) small,& .ga-search-results p,& .gs-intro p:not(.gs-id) {color:var(--ga-soft-ink)}
+  & :is(.gs-months,.ga-tag-picker,.gs-empty) button:is(:hover,:focus-visible,[aria-pressed=true]),& .gs-empty button,& .ga-search-results mark {color:var(--ga-control-accent);background:var(--ga-control-hover)}
+  & :is(.gs-links,.gs-query) :is(a,button) {color:var(--ga-blue);background:none}
+  & :is(.gs-shortcuts a,.ga-kicker [data-edit-post]) {color:var(--ga-blue)}
+  & #ga-contents .gs-shortcuts {background:var(--ga-paper);border-color:var(--ga-line)}
+}

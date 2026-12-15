@@ -39,3 +39,12 @@
     & .am-toolbar {gap:8px;}
   }
 }
+
+html[data-palette=dark] #gray-archive-preview[data-author] {
+  & .gs-account,& .gs-advice {color:var(--ga-soft-ink);border-color:var(--ga-edge)}
+  & .gs-account small,& .am-article small [data-action=protection]:not(:disabled):hover {color:var(--ga-blue)}
+  & .gs-member {border-color:var(--ga-line)}
+  & .gs-member button:last-child:not(:only-of-type) {color:var(--ga-alert)}
+  & #access {color:var(--ga-ink);border-color:var(--ga-line)}
+  & #access:not(.ga-sheet) {background:var(--ga-paper)}
+}

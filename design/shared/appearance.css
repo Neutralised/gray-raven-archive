@@ -1,0 +1,100 @@
+/* The same control is included in the reading and studio headers. Keep the
+   native picker for touch, keyboard, current selection and platform contrast. */
+#gray-archive-preview .ga-appearance {
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  flex:none;min-height:44px;min-width:36px;color:#35516b;white-space:nowrap;font-size:13px;font-weight:650;
+  & svg {color:var(--ga-blue)}
+  & select {position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0}
+  &:hover {color:var(--ga-blue)}
+  &:has(:focus-visible) {outline:2px solid var(--ga-focus);outline-offset:-1px}
+}
+@container ga (max-width:1160px) {
+  #gray-archive-preview .ga-appearance span {display:none}
+  #gray-archive-preview .ga-tools {gap:6px}
+  #gray-archive-preview .ga-motion-toggle span {display:none}
+}
+@container ga (max-width:900px) {
+  #gray-archive-preview .ga-header-inner {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr)}
+  #gray-archive-preview .ga-tools .ga-search-button kbd {display:none}
+}
+@container ga (max-width:735px) {
+  #gray-archive-preview .ga-header-inner {grid-template-columns:1fr auto;min-height:0;gap:0 4px}
+  #gray-archive-preview .ga-tools {grid-column:2;grid-row:1;gap:2px}
+  #gray-archive-preview .ga-brand {min-height:56px}
+  #gray-archive-preview .ga-navigation {grid-column:1/-1;grid-row:2;border-top:1px solid var(--ga-line)}
+  #gray-archive-preview .ga-navigation a {flex:1;min-width:0;min-height:44px;padding-inline:2px}
+}
+@container ga (max-width:510px) {
+  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-wordmark {display:none}
+  #gray-archive-preview .ga-workspace svg {display:none}
+}
+@container ga (max-width:380px) {
+  #gray-archive-preview .ga-workspace {--ga-control-pad:5px;gap:3px}
+  #gray-archive-preview .ga-tools .ga-search-button>span:not(.ga-search-icon) {display:none}
+  #gray-archive-preview .ga-tools .ga-search-button {min-width:36px;justify-content:center}
+}
+/* Night palette. Artwork, avatars, syntax highlighting and embedded media retain
+   their own colours. Only the monochrome contour texture changes polarity. */
+html[data-palette=dark], html[data-palette=dark] body {background:#101923;color-scheme:dark}
+html[data-palette=dark] #gray-archive-preview {
+  color-scheme:dark;
+  --ga-ink:#ebf3fb;--ga-soft-ink:#c4d3e2;--ga-steel:#a7bdce;--ga-blue:#83ceff;--ga-focus:#9cdcff;
+  --ga-line:#395064;--ga-edge:#58758b;--ga-paper:#172432;--ga-white:#1d2e3e;--ga-base:#101923;
+  --ga-control-ink:#d6eafa;--ga-control-accent:#9addff;--ga-control-fill:#203649;
+  --ga-control-hover:#284963;--ga-control-edge:#557993;--ga-alert:#ffb59e;--ga-success:#89e0ca;
+  background:var(--ga-base) linear-gradient(#1e344b,#121f2e 390px,#101923) center top / 100% 1050px no-repeat;
+  & #ga-slate stop {stop-color:#456687}
+  & #ga-light stop {stop-color:#0c1622}
+  & #ga-haze stop {stop-color:#37516b}
+  & #ga-fold stop {stop-color:#44688b}
+  & .ga-contours {mix-blend-mode:screen;filter:invert(1);opacity:.66}
+  & .ga-masthead {background:#121e2b;border-color:var(--ga-line)}
+  & .ga-mark {background:#b9dafa}
+  & .ga-mark::before,& .ga-mark::after {background:#142334}
+  & .ga-mark i {background:#317caf}
+  & :is(.ga-navigation a,.ga-motion-toggle,.ga-tools .ga-appearance,.ga-search-button,.ga-appearance,.ga-page-heading p,.ga-footer,.ga-wordmark small) {color:var(--ga-soft-ink)}
+  & .ga-navigation a+a::before {background:var(--ga-line)}
+  & .ga-navigation a:is(:hover,[aria-current]) {color:var(--ga-blue);background:linear-gradient(transparent,#28445c)}
+  & .ga-motion-toggle svg,& .ga-tools :is(.ga-appearance,.ga-motion-toggle,.ga-search-button):hover {color:var(--ga-blue)}
+  & .ga-motion-toggle[aria-pressed=false] svg {color:var(--ga-steel)}
+  & .ga-search-button kbd {background:var(--ga-white);border-color:var(--ga-edge);color:var(--ga-steel)}
+  & .ga-search-button .ga-search-icon {color:var(--ga-blue);background:transparent;box-shadow:none}
+  & .ga-feature {border-color:var(--ga-edge)}
+  & .ga-feature::before {background:var(--ga-blue)}
+  & .ga-feature-inner {background:linear-gradient(110deg,#192938fa,#1d3347db 56%,#28445da6)}
+  & .ga-feature-inner::after {background:linear-gradient(45deg,#203549 45%,var(--ga-edge) 46% 51%,var(--ga-base) 52%)}
+  & .ga-feature-cut {background:linear-gradient(116deg,#192939de 18%,#20394cb0 62%,#315b7a77)}
+  & .ga-feature-cut::after {opacity:.13}
+  & .ga-figure,& .ga-figure img {mix-blend-mode:normal}
+  & :is(.ga-feature-kicker,.ga-feature-kicker a,a.ga-section-link,.ga-card-content .ga-arrow,.ga-page-heading .ga-scale) {color:var(--ga-blue)}
+  & .ga-pinned {background:#2c506a;color:#ecf7ff}
+  & :is(.ga-feature p,.ga-feature-actions time,.ga-card-content p,.ga-transport,.ga-archive h1 small,.ga-period,.ga-no-results) {color:var(--ga-soft-ink)}
+  & a.ga-primary {color:#071d2c;background:linear-gradient(118deg,#a4defd,#71bdef)}
+  & a.ga-primary::before,& a.ga-primary:is(:hover,:focus-visible)::before {background:#c4eaff}
+  & .ga-node time {background:#2a4359}
+  & :is(.ga-entry[aria-posinset='1'],.ga-card:hover,.ga-card:focus-visible) .ga-node time {color:var(--ga-base);background:var(--ga-blue)}
+  & .ga-trace path {stroke:#6794b5}
+  & .ga-trace .ga-signal {stroke:var(--ga-blue)}
+  & :is(.ga-card-surface,.ga-archive-list,.gs-sheet,.gs-branch,.gc-detail,.gc-family,.gc-info,.am-no-posts,.ga-search-dialog:not(.ga-sheet),.ga-reading-surface) {color:var(--ga-ink);background:var(--ga-paper);border-color:var(--ga-edge);box-shadow:0 4px 14px #060e1838}
+  & :is(.ga-transport button,.ga-switch button,.ga-tag-picker button,.gs-months button,.gs-links a,.gs-query button,.gs-shortcuts a,.ga-dialog-close,.gc-actions button) {color:var(--ga-control-ink);background:var(--ga-control-fill);border-color:var(--ga-control-edge)}
+  & :is(.ga-transport,.ga-switch,.ga-tag-picker,.ga-options,.gs-months,.gs-links,.gs-query,.gs-shortcuts,.gc-actions) :is(a,button):is(:enabled:hover,:focus-visible,[aria-pressed=true],a:hover) {background:var(--ga-control-hover);color:var(--ga-control-accent)}
+  & :is(.ga-archive-row,.ga-archive-row strong,.gs-branch strong,.ga-card-content h3,.gs-intro,.gs-section h2,.gc-info h2) {color:var(--ga-ink);border-color:var(--ga-line)}
+  & :is(.ga-archive-row time,.ga-row-tag,.gs-query,.gs-search-bottom small,.gs-intro p,.gs-branch span,.gs-months small,.gs-id,.gs-number,.gc-meta,.gc-text) {color:var(--ga-steel)}
+  & :is(.ga-archive-row,.gs-branch):is(:hover,:focus-visible,[aria-selected=true]) {background:var(--ga-control-fill)}
+  & .ga-archive-row:is(:hover,:focus-visible,[aria-selected=true]) strong {color:var(--ga-blue)}
+  & .ga-archive-row::before {opacity:.1}
+  & .ga-search-dialog {color-scheme:dark}
+  & .ga-search-dialog:not(.ga-sheet)::before {background:linear-gradient(120deg,#2b475d,#20384d)}
+  & .ga-search-dialog:not(.ga-sheet) .ga-dialog-head {color:var(--ga-ink)}
+  & :is(.gc-text p,.gc-family small,.ga-figure-label,.ga-figure-label b) {color:var(--ga-steel)}
+  & .gc-family[aria-pressed=true],& .ga-card[data-located] .ga-card-content {color:var(--ga-blue);background:var(--ga-control-hover)}
+  & .ga-search-field {color:var(--ga-steel);background:var(--ga-base);border-color:var(--ga-edge)}
+  & .ga-search-field input {color:var(--ga-ink);background:transparent}
+  & input::placeholder,& textarea::placeholder {color:var(--ga-steel);opacity:1}
+  & ::selection {color:#f5fbff;background:#285b7e}
+}
+
+/* Change foregrounds and surfaces together. Leave the backdrop clock alone. */
+html[data-palette-change] #gray-archive-preview *,
+html[data-palette-change] #gray-archive-preview *::before,
+html[data-palette-change] #gray-archive-preview *::after {transition:none !important}

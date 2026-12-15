@@ -130,3 +130,34 @@ body {margin:0; background:#eaf1f8;}
     & #rendered :is(pre,.aw-table,.katex-display) {overscroll-behavior-x:contain;}
   }
 }
+
+#gray-archive-preview[data-author] .aw-actions {flex-wrap:wrap}
+@media(max-width:1050px){
+  #gray-archive-preview[data-author] .aw-actions .ga-motion-toggle {padding-inline:3px;margin:0}
+  #gray-archive-preview[data-author] .ga-motion-toggle span {display:none}
+}
+@media(max-width:590px){
+  #gray-archive-preview[data-author] .aw-bar {position:relative}
+  #gray-archive-preview[data-author] .aw-actions .ga-appearance {position:absolute;right:0;top:9px}
+  #gray-archive-preview[data-author] .aw-return {margin-right:40px;padding-left:8px}
+  #gray-archive-preview[data-author] .aw-actions .ga-motion-toggle {margin-right:auto}
+  #gray-archive-preview[data-author] .aw-actions .gu-trigger>span {display:none}
+}
+html[data-palette=dark] #gray-archive-preview[data-author] {
+  --rule:var(--ga-line);--ink:var(--ga-ink);--accent:var(--ga-blue);
+  & :is(#delete,[data-action=purge],[data-action=trash]) {--ga-control-ink:var(--ga-alert);--ga-control-accent:#ffe4dd;--ga-control-hover:#56383a}
+  & :is(.aw-return,.aw-link,#preview-category,.am-status,.am-article small [data-action=protection]) {color:var(--ga-blue)}
+  & :is(.aw-state,.aw-fields label,.aw-strip>span,.aw-tools small,.aw-foot,.aw-publish,.aw-results small,.am-head small,.am-article small,.am-rank,.am-row time,.am-empty,.am-bottom,.am-status[data-state=draft],.ga-reading-lead) {color:var(--ga-steel)}
+  & :is(.aw-state[data-warning],.am-status[data-state=trash],#validation,#access-feedback) {color:var(--ga-alert)}
+  & :is(.aw-editor,.aw-preview,.aw-results,.am-board,.aw-export,.am-confirm,.gs-access-body) {color:var(--ga-ink);background:var(--ga-paper);border-color:var(--ga-line);box-shadow:0 0 0 1px var(--ga-line)}
+  & :is(.aw-strip,.aw-tools,.am-labels,.am-batch,.am-rank.raised,#chips button,.gs-modes button) {background:var(--ga-white);border-color:var(--ga-edge);color:var(--ga-soft-ink)}
+  & :is(.aw-tools button,.aw-results div,.am-article button,.am-article strong,.ga-reading-prose,#rendered :is(h1,h2,h3,h4)) {color:var(--ga-ink)}
+  & :is(.aw-tools button,.aw-results div,.am-row,.gs-modes button):is(:hover,[aria-selected=true],[aria-pressed=true]),& .am-row:has(:checked) {background:var(--ga-control-hover);color:var(--ga-control-accent)}
+  & :is(.aw-fields input:not([type=checkbox]),select,textarea,.am-query input,#value,#source,.gs-invite input) {color:var(--ga-ink);background:var(--ga-base);border-color:var(--ga-edge)}
+  & :is(input:not([type=checkbox]),select,textarea):focus {border-color:var(--ga-blue)}
+  & :is(.am-row,.am-bottom,.ga-reading-lead) {border-color:var(--ga-line)}
+  & :is(.am-status[data-state=pending],[data-state=review]) {color:#ffd19a;background:#392f24}
+  & #rendered :is(blockquote,.katex-display,.aw-table,:not(pre)>code,th) {background:var(--ga-white);color:var(--ga-ink);border-color:var(--ga-edge)}
+  & #rendered :is(table,td) {background:var(--ga-base);color:var(--ga-ink);border-color:var(--ga-line)}
+  & dialog.ga-sheet :is(.aw-strip,.aw-export,.am-confirm,.gs-access-body) {background:transparent;box-shadow:none}
+}

@@ -234,3 +234,21 @@
 @media(max-width:360px){
   #gray-archive-preview dialog.ga-sheet[open] .gs-fields input[name=handle] {padding-inline:10px}
 }
+
+html[data-palette=dark] #gray-archive-preview:has(.gu-account) {
+  & :is(.gu-account,.gu-login,.gu-trigger,.gu-menu-title strong,.gu-menu :is(a,button),.gu-stats strong,.gu-origin,.gu-event p) {color:var(--ga-ink)}
+  & :is(.gu-menu-title span,[data-role],.gu-history-link,.gu-history-link:hover strong,.gu-text,.gu-current,.gu-security-status,.gu-remaining,.gu-tools b,a.gu-origin:hover) {color:var(--ga-blue)}
+  & :is(.gu-menu,.gu-profile,.gu-event,.gu-line,.gu-storage) {background:var(--ga-paper);color:var(--ga-ink);border-color:var(--ga-line)}
+  & .gu-profile {background:linear-gradient(110deg,#172533,#233c53)}
+  & .gu-profile::before {opacity:.13}
+  & .gu-stats,& .gu-quote {background:var(--ga-white);color:var(--ga-soft-ink);border-color:var(--ga-line)}
+  & :is(.gu-menu-title,.gu-menu [data-action=logout],.gu-stats>div,.gu-comments,.gu-comment) {border-color:var(--ga-line)}
+  & :is(.gu-identity small,.gu-line p,.gu-choices,.gu-comment-head,.gu-comment-head time,.gu-text:disabled,.gu-compose-footer,.gu-event-head,.gu-event time,.gu-storage [data-breakdown],.gu-pager,.gu-devices-head span,.gu-dispatch,.gu-crop-tools,.gu-crop-tools label) {color:var(--ga-steel)}
+  & :is(.gu-login,.gu-trigger,.gu-menu a,.gu-menu button):is(:hover,:focus-visible,[aria-expanded=true]),& .gu-event:hover,& .gu-parent:hover,& .gu-thread [data-located] {background:var(--ga-control-fill);color:var(--ga-blue)}
+  & .gu-compose textarea,& .ga-sheet .gs-fields select {color:var(--ga-ink);background:var(--ga-base);border-color:var(--ga-edge)}
+  & :is(.gu-tabs button,.gu-step,.gu-fresh,.gu-send) {color:var(--ga-control-ink);background:var(--ga-control-fill);border-color:var(--ga-control-edge)}
+  & :is(.gu-tabs button,.gu-step,.gu-send):enabled:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--ga-control-accent);background:var(--ga-control-hover)}
+  & :is(.gu-step,.gu-send):disabled {color:var(--ga-steel);background:var(--ga-white)}
+  & .gu-status,& .gu-error {color:var(--ga-alert);background:#432e2d}
+  & .gu-feedback {color:var(--ga-alert)}
+}
