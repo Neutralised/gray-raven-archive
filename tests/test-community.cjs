@@ -64,6 +64,7 @@ async function check(){
     await hit(mobile,'[data-action=me]');await mobile.waitForSelector('[data-apply]');await shot(mobile,'profile-mobile');
     assert.equal((await mobile.request.get(origin+'/api/library')).status(),401);
     assert.equal((await mobile.request.get(origin+'/review/comments?post=ridge')).status(),404);
+    assert.match(await mobile.locator('[data-role]').textContent(),/站内编号 4/);
     assert.equal(await mobile.locator('[data-avatar] .gu-avatar').textContent(),'栖');
     assert(!await mobile.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/crop.js'))));
     await hit(mobile,'[data-rename]');await mobile.fill('dialog [name=name]','浅川');await submit(mobile);await mobile.locator('[data-name]').getByText('浅川').waitFor();
@@ -128,6 +129,7 @@ async function check(){
       const body={access:'.gs-access-body',operation:'.am-confirm',output:'.aw-export'}[dialog];
       await layout(owner,body);
       if(dialog==='access'){
+        assert.match(await owner.locator('#invite').innerText(),/站内编号/);
         await shot(owner,'members');
         for(const width of [320,390,1686,1440]){
           await owner.setViewportSize({width,height:width===320?620:880});await layout(owner,body);

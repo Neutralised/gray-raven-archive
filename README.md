@@ -1,12 +1,14 @@
 # 灰域档案 · Hexo 主题原型
 
-## v0.10.2 独立审阅 · 评论自动审核、消息定位与个人记录
+## v0.10.3 社区审阅 · 本机保存与备份
 
-运行 `node tools/preview-community.cjs`，打开 [审阅首页](http://127.0.0.1:8792/) 或 [解锁预览](http://127.0.0.1:8792/posts/ridge/)，演示口令为 `ridge-0617`。从右上角登录或注册，点击头像展开按身份显示的菜单。个人主页支持上传裁剪头像或恢复昵称首字头像。仅限本机，重启清空，请使用临时密码。正式服务仍沿用 v0.9 的账号策略。
+运行 `node tools/preview-community.cjs --persist`，打开[持久化预览](http://127.0.0.1:8795/)。在右上角注册试用账号或选择体验身份。[个人主页](http://127.0.0.1:8795/#me)可查看站内编号、更换头像、申请写作。[我的评论](http://127.0.0.1:8795/#my-comments)和[消息通知](http://127.0.0.1:8795/#messages)可直达文章中的讨论。评论与回复通过本地规则检查后立即发布。[加密示例](http://127.0.0.1:8795/posts/ridge/)口令为 `ridge-0617`。
 
-个人主页点击「我的评论 ↗」查看本人记录，消息中的「定位回复」会打开原文并聚焦对应评论。评论与回复由服务端本地规则自动检查。运行 `node tools/preview-community.cjs 8794` 可在 [8794 端口](http://127.0.0.1:8794/#my-comments) 另开独立实例。
+- **保留改动**　账号、头像、申请、授权、工作稿、评论、举报和通知保存在 `.gray/community-preview/community.sqlite`。重启后需重新登录。运行 `node tools/backup-community.cjs` 创建并校验独立快照。[备份与恢复说明](docs/账号评论与文章加密.md#备份与恢复)
+- **临时体验**　运行 `node tools/preview-community.cjs` 打开[临时预览](http://127.0.0.1:8792/)。关闭服务后清空数据。旧的临时实例和持久化实例相互独立。
+- **仅限本机**　能连接预览服务的人都可以选择站长身份。请使用专用测试密码，勿将服务或数据目录公开。正式入口保持 GitHub 登录与原有权限设置。
 
-[评论汇总](docs/screenshots/v010-history.png) · [消息通知](docs/screenshots/v010-notifications.png) · [手机定位](docs/screenshots/v010-located.png) · [举报记录](docs/screenshots/v010-reports.png)
+[登录提示](docs/screenshots/v0103-login.png) · [手机个人主页](docs/screenshots/v0103-profile.png) · [评论汇总](docs/screenshots/v010-history.png) · [消息通知](docs/screenshots/v010-notifications.png) · [手机定位](docs/screenshots/v010-located.png) · [举报记录](docs/screenshots/v010-reports.png)
 
 [体验方法、静态加密配置与后续计划](docs/账号评论与文章加密.md) · [头像菜单](docs/screenshots/v010-menu.png) · [手机主页](docs/screenshots/v010-profile-mobile.png) · [头像裁剪](docs/screenshots/v010-crop.png) · [成员管理](docs/screenshots/v010-members.png) · [搜索](docs/screenshots/v010-search.png) · [全屏弹窗](docs/screenshots/v010-unlock.png)
 
@@ -51,7 +53,9 @@
 | `design/author/` | 写作台模板、文章管理、表单、分类与标签推荐。 |
 | `design/shared/` | `catalog.js` 提供示例，`library.js` 维护草稿及展示版本。另含共享样式、背景动效、封面与按需加载的 Markdown 和 KaTeX 资源。 |
 | `design/art/`、`design/katex/` | 图形插画和预排版示例使用的数学字体。 |
-| `tools/` | 生成预览、公式排版、早期单文件演示打包。 |
+| `design/community/` | 头像菜单、个人资料、评论、通知与举报。 |
+| `server/` | 身份与会话、文章存储、可选的社区数据表及账号逻辑。 |
+| `tools/` | 启动审阅服务、社区快照、构建预览和公式排版。 |
 | `tests/` | 浏览器回归测试、截图脚本和独立的性能采样脚本。 |
 | `docs/性能优化计划.md` | 实测基线、优化目标、验收方法与各版本复测记录。 |
 | `docs/screenshots/` | 各阶段的设计截图。 |

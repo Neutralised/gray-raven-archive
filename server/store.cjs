@@ -32,16 +32,28 @@ function draft(input,prior,user){
 const canReview=(user,row)=>user.role==='editor' && row.review && !row.deleted;
 const canSee=(user,row)=>user.role==='owner'||user.id===row.owner||canReview(user,row);
 const mediaNames=body=>[...new Set(Array.from(body.matchAll(/\/media\/([a-f0-9]{64}\.(?:png|jpg|webp))/g),m=>m[1]))];
-function openStore({filename,owner,team=false,title,description,ownerName='站长',seed=[]}){
-  check(validUser(owner),'需设置站长 GitHub 数字 ID',400);
-  const db=new DatabaseSync(filename);
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+function openStore(options){
+  check(validUser(options.owner),'需设置站长 GitHub 数字 ID',400);
+  const db=new DatabaseSync(options.filename);
+  try{return initialize(db,options)}catch(error){db.close();throw error}
+}
+function initialize(db,{owner,team=false,title,description,ownerName='站长',seed=[],addon}){
+  db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
+  // Refuse to attach sample identities to a real archive, or to open a review DB as a public one.
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").get()){
+    const settings=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'").get();
+    check(settings,'无法识别已有数据库，已停止打开。',409);
+    const kind=db.prepare("SELECT value FROM settings WHERE key='addon'").get()?.value;
+    check(kind===addon?.id&&db.prepare("SELECT value FROM settings WHERE key='owner'").get()?.value===owner,'数据库用途或版本不匹配，已停止打开。',409);
+  }
+  db.exec('PRAGMA journal_mode=WAL');
+  const schema=`
     CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY, role TEXT, name TEXT);
     CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS history(id TEXT, version INTEGER, data TEXT, PRIMARY KEY(id,version));
     CREATE TABLE IF NOT EXISTS media(name TEXT, creator TEXT, src TEXT, PRIMARY KEY(name,creator));
     CREATE TABLE IF NOT EXISTS events(time TEXT, actor TEXT, action TEXT, target TEXT);
-    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);`);
+    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);`;
   const run=(sql,...params)=>db.prepare(sql).run(...params);
   const query=(sql,...params)=>db.prepare(sql).all(...params);
   const one=(sql,...params)=>db.prepare(sql).get(...params);
@@ -49,7 +61,7 @@ function openStore({filename,owner,team=false,title,description,ownerName='站�
   const all=()=>query('SELECT data FROM articles').map(row=>JSON.parse(row.data));
   const save=row=>run('INSERT OR REPLACE INTO articles VALUES(?,?)',row.working.id,JSON.stringify(row));
   const log=(user,action,target)=>run('INSERT INTO events VALUES(?,?,?,?)',new Date().toISOString(),user.id,action,target);
-  const member=id=>id===owner?{id,role:'owner',name:ownerName}:team?one('SELECT * FROM members WHERE id=?',id):undefined;
+  const member=id=>id===owner?{id,role:'owner',name:extension?.ownerName?.()||ownerName}:team?one('SELECT * FROM members WHERE id=?',id):undefined;
   const insertMedia=(name,creator,img)=>run('INSERT OR IGNORE INTO media VALUES(?,?,?)',name,creator,img.src);
   const media=name=>one('SELECT src FROM media WHERE name=? LIMIT 1',name);
   function withAssets(post){
@@ -68,26 +80,32 @@ function openStore({filename,owner,team=false,title,description,ownerName='站�
   function published(){
     return all().filter(r=>!r.deleted&&r.preview).map(r=>withAssets({...r.preview,byline:r.byline,profile:profile(r.owner)}));
   }
-  let site;
-  // Commit public snapshots and private state together. No partial batch is observable.
-  function transaction(fn){
+  let site,extension;
+  function atomic(fn){
     db.exec('BEGIN IMMEDIATE');
     try {
-      const changed=fn();
-      const next=changed?buildPublic(published(),{title,description}):site;
-      db.exec('COMMIT');site=next;
+      const result=fn();
+      db.exec('COMMIT');return result;
     }catch(error){db.exec('ROLLBACK');throw error}
   }
+  // Commit public snapshots and private state together. No partial batch is observable.
+  function transaction(fn){
+    site=atomic(()=>fn()?buildPublic(published(),{title,description}):site);
+  }
   transaction(()=>{
+    db.exec(schema);
     const prior=one("SELECT value FROM settings WHERE key='owner'");
     check(!prior||prior.value===owner,'此数据库属于另一位站长',409);
+    if(prior)check(one("SELECT value FROM settings WHERE key='addon'")?.value===addon?.id,'数据库用途不匹配',409);
     if(!prior){
+      if(addon)run("INSERT INTO settings VALUES('addon',?)",addon.id);
       run("INSERT INTO settings VALUES('owner',?)",owner);
       for(const {assets,...working} of seed){
         for(const [name,img] of Object.entries(assets||{}))insertMedia(name,owner,img);
         save({owner,byline:ownerName,working,preview:working,version:1,review:false,deleted:false});
       }
-    }else check(!seed.length,'只能将文章导入全新的数据库',409);
+    }else check(!seed.length||addon,'只能将文章导入全新的数据库',409);
+    if(addon)extension=addon.open({db,one,query,run,atomic,member,setMember,discussionIndex,site:()=>site},!prior);
     return true;
   });
   function access(user,id){const row=get(id);check(row&&canSee(user,row));return row}
@@ -100,17 +118,18 @@ function openStore({filename,owner,team=false,title,description,ownerName='站�
       members:admin?query('SELECT * FROM members ORDER BY id'):[],
       events:user.role==='owner'?query('SELECT * FROM events ORDER BY rowid DESC LIMIT 25'):[]};
   }
-  function changeMember(user,{id,role,name}){
+  function setMember(user,{id,role,name}){
     check(team&&user.role==='owner'&&validUser(id)&&id!==owner);
     check(['editor','author','revoke'].includes(role),'角色无效',400);
-    transaction(()=>{
-      if(role==='revoke')run('DELETE FROM members WHERE id=?',id);
-      else {
-        const alias=text(name,40).trim();check(alias,'请填写公开署名',400);
-        run('INSERT OR REPLACE INTO members VALUES(?,?,?)',id,role,alias);
-      }
-      log(user,role,id);
-    });
+    if(role==='revoke')run('DELETE FROM members WHERE id=?',id);
+    else {
+      const alias=text(name,40).trim();check(alias,'请填写公开署名',400);
+      run('INSERT OR REPLACE INTO members VALUES(?,?,?)',id,role,alias);
+    }
+    log(user,role,id);
+  }
+  function changeMember(user,input){
+    atomic(()=>{setMember(user,input);extension?.onMemberChange?.(input)});
   }
   function change(user,{action,targets,value,data}){
     const admin=user.role==='owner';
@@ -179,12 +198,12 @@ function openStore({filename,owner,team=false,title,description,ownerName='站�
   // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
   function discussionIndex(){
     const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title,
-      COALESCE(lastPurge,0) AS generation FROM articles LEFT JOIN
-      (SELECT target,MAX(rowid) AS lastPurge FROM events WHERE action='purge' GROUP BY target) ON target=id
+      COALESCE(purges,0) AS generation FROM articles LEFT JOIN
+      (SELECT target,COUNT(*) AS purges FROM events WHERE action='purge' GROUP BY target) ON target=id
       WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
     return new Map(rows.map(row=>[row.id,row]));
   }
-  return {member,list,change,changeMember,published,discussionIndex,
+  return {member,list,change,changeMember,published,discussionIndex,extension,
     editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
     site:()=>site,close:()=>db.close(),
     history(user,id){
