@@ -7,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {demo}=require('../tools/preview-community.cjs');
 const {backup}=require('../tools/backup-community.cjs');
 const {openStore}=require('../server/store.cjs');
-const port=18806,origin='http://127.0.0.1:'+port;
+const port=18826,origin='http://127.0.0.1:'+port;
 if(process.argv[2]==='worker'){
   const server=demo(port,process.argv[3]);
   server.listen(port,'127.0.0.1',()=>process.send('ready'));

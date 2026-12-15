@@ -72,6 +72,7 @@ function createServer(options,provider=github(options),setup){
       check(url.origin===origin);
       const post=req.method==='POST';
       check(post||req.method==='GET'||req.method==='HEAD','不支持的请求方法',405);
+      if(extension?.before?.(req,res,route,send))return;
       if(extension?.handles(route)){
         const input=post?await body(req,origin):null;
         return await extension.handle({req,res,url,route,post,input,json,go,send,canRead:info=>access.allowed(req,info)});

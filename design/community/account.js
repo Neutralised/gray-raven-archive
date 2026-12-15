@@ -4,7 +4,7 @@ const one=s=>root.querySelector(s),account=one('[data-account]');
 const studio=root.hasAttribute('data-author');
 const accounts=root.hasAttribute('data-accounts'),simulated=root.hasAttribute('data-simulated');
 const endpoint=new URL('../',import.meta.url);
-const signinFeedback={unbound:'这个 GitHub 账号尚未绑定。请先登录站内账号，再从个人主页绑定。',conflict:'该身份已绑定其他账号，原有绑定保持不变。',expired:'授权已取消或失效，请重试。'};
+const signinFeedback={restricted:'当前仅站长可使用 GitHub 登录，其他账号请使用站内密码。',unbound:'这个 GitHub 账号尚未绑定。请先登录站内账号，再从个人主页绑定。',conflict:'该身份已绑定其他账号，原有绑定保持不变。',expired:'授权已取消或失效，请重试。'};
 const reason=new URL(location.href).searchParams.get('signin');
 let signinError=Object.hasOwn(signinFeedback,reason)?signinFeedback[reason]:null;
 const roles={owner:'站长',editor:'编辑',author:'作者',reader:'读者'};
@@ -53,12 +53,13 @@ account.addEventListener('keydown',e=>{
     items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
   }
 });
-const icons={me:'M4 4h16v16H4z M8 9h8 M8 14h5',messages:'M3 5h18v14H3z M3 6l9 7 9-7',
+const icons={settings:'M3 6h5m4 0h9M3 12h12m4 0h2M3 18h3m4 0h11 M8 4h4v4H8z M15 10h4v4h-4z M6 16h4v4H6z',me:'M4 4h16v16H4z M8 9h8 M8 14h5',messages:'M3 5h18v14H3z M3 6l9 7 9-7',
   write:'M5 15l12-12 4 4L9 19l-6 2z M15 5l4 4',manage:'M3 5h4v4H3z M3 15h4v4H3z M11 7h10 M11 17h10',logout:'M12 4H4v16h8 M10 12h11 M16 7l5 5-5 5'};
 function header(next){
   user=next;account.replaceChildren();
   if(!user){
-    account.append(button('登录',()=>sign(false),'gu-login'),node('span','/'),button('注册',()=>sign(true),'gu-login'));
+    account.append(button('登录',()=>sign(false),'gu-login'));
+    if(root.dataset.registration!=='closed')account.append(node('span','/'),button('注册',()=>sign(true),'gu-login'));
     return;
   }
   const trigger=node('button','','gu-trigger');
@@ -72,7 +73,7 @@ function header(next){
     el.innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65"><path d="${icons[id]}"/></svg>`;
     el.append(title);el.dataset.action=id;
     if(href)el.href=href;
-    if(!studio&&['me','messages'].includes(id))el.dataset.view=id;
+    if(!studio&&['me','messages','settings'].includes(id))el.dataset.view=id;
     if(!studio&&['manage','write'].includes(id))el.dataset.write=id==='manage'?'manage':'';
     if(id==='messages'&&user.unread)el.append(node('b',user.unread));
     el.onclick=e=>{
@@ -94,6 +95,7 @@ function header(next){
   }
   item('me','个人主页','/#me');item('messages','消息通知','/#messages');
   if(user.role!=='reader'){item('write','写作台','/studio/');item('manage','管理文章','/studio/#manage')}
+  if(user.role==='owner')item('settings','站点设置','/#settings');
   item('logout','退出登录');account.append(trigger,menu);
   trigger.onclick=()=>{
     menu.hidden=!menu.hidden;trigger.setAttribute('aria-expanded',String(!menu.hidden));
@@ -103,7 +105,10 @@ function header(next){
 const verified=root.hasAttribute('data-verification');
 async function verify(purpose){
   const mod=await import('./verification.js');
-  return mod.verify(purpose,{api,root,sheet});
+  return mod.verify(purpose,{api,root,sheet,inviteField});
+}
+function inviteField(){
+  return root.dataset.registration==='invite'?'<input aria-label="邀请码" name="invite" placeholder="一次性邀请码" required maxlength="20" autocomplete="off">':'';
 }
 async function sign(join,returnView,resetDone=false){
   if(join&&verified){
@@ -113,11 +118,12 @@ async function sign(join,returnView,resetDone=false){
   const min=accounts?12:8;
   let caption=root.hasAttribute('data-persistent')?'资料和发言保存在本机，重启后请重新登录。请使用专用测试密码。':'本机审阅，重启后数据清空。请使用临时账号和密码。';
   if(accounts)caption=simulated?'仅供本机体验。请使用测试密码，GitHub 授权由当前浏览器模拟。':
-    join?'注册后可以发表评论，并在个人主页申请写作权限。':'使用站内账号或已绑定的 GitHub 账号登录。';
+    join?'创建站内账号，注册后可在个人主页完善资料。':'使用站内账号或已绑定的 GitHub 账号登录。';
+  if(accounts&&!join&&root.dataset.github==='owner')caption='请使用站内账号和密码登录。GitHub 登录暂时仅对站长开放。';
   if(resetDone)caption='密码已重置，所有设备已退出。请使用站内账号和新密码登录。';
   const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption,
     content:`<input aria-label="账号" name="handle" aria-description="3 至 32 位英文字母、数字、下划线或短横线" placeholder="账号 · 3–32 位字母、数字、_、-" autocomplete="username" required maxlength="32" autofocus>
-    ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">':''}
+    ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">'+inviteField():''}
     <input type="password" aria-label="密码" name="password" autocomplete="${join?'new-password':'current-password'}" placeholder="${accounts&&!simulated?'密码':'测试密码'} · 至少 ${min} 位" required minlength="${min}" maxlength="128">
     ${join?'':'<div class="gu-choices"></div>'}`,
     setup(form,finish){
@@ -172,6 +178,9 @@ function showProfile(data){
   one('[data-permission]').textContent=u.role==='reader'?(request?'已提交申请，等待站长审核':'尚未开通写作权限'):'已开通写作权限';
   one('[data-help]').textContent={owner:'你可以管理站点文章，在消息通知中审核写作申请。',editor:'你可以撰写文章、审阅投稿和发布文章。',author:'你可以撰写并提交文章，审核通过后公开。',reader:request||'告诉站长你想写的内容。申请通过后即可提交稿件。'}[u.role];
   const apply=one('[data-apply]');apply.hidden=u.role!=='reader';apply.textContent=request?'撤回申请':'申请写作权限';
+  if(u.role==='reader'&&!request&&root.dataset.applications==='false'){
+    apply.hidden=true;one('[data-help]').textContent='站长暂时关闭了写作申请。';
+  }
   const edit=options=>safe(async()=>{const result=await sheet(root,options);if(result){header(result.user);showProfile(result)}});
   apply.onclick=edit(request?{title:'撤回写作申请？',caption:request,confirm:'撤回',submit:()=>api('apply',{withdraw:true})}:
     {title:'申请写作权限',caption:'站长审核后，结果会出现在消息通知中。',content:'<textarea aria-label="写作方向" name="text" placeholder="想分享的主题或写作计划" rows="4" maxlength="240" required autofocus></textarea>',confirm:'提交申请',submit:v=>api('apply',v)});
@@ -189,15 +198,17 @@ function showProfile(data){
     }finally{cropping=false}
   });
 }
-const views={me:'个人主页',messages:'消息通知','my-comments':'我的评论',moderation:'举报记录'};
+const views={settings:'站点设置',me:'个人主页',messages:'消息通知','my-comments':'我的评论',moderation:'举报记录'};
 async function refresh(position,move=false){
   if(studio)return;
   const panel=one('[data-panel]:not([hidden])'),view=panel.dataset.panel;
   const ticket=++revision;
   for(const prior of root.querySelectorAll('[data-panel][hidden] .gu-activity'))prior.replaceChildren();
+  const settings=one('[data-site-settings]');
+  settings.replaceChildren();
   if(!Object.hasOwn(views,view))return;
   if(!user)return sign(false,view);
-  const list=panel.querySelector('.gu-activity');
+  const list=view==='settings'?settings:panel.querySelector('.gu-activity');
   const returning=position?.detail?.previous==='reading';
   const saved=returning?list?.dataset.at:history.state?.activity?.view===view?history.state.activity.at:null;
   if(!position||position instanceof Event)position=saved?{at:saved,filter:list?.dataset.filter||history.state?.activity?.filter||'0'}:{};
@@ -205,6 +216,12 @@ async function refresh(position,move=false){
   if(view==='moderation'&&user.role!=='owner'){list.textContent='仅站长可查看举报记录。';return}
   document.title=views[view]+' · 灰域档案';
   try{
+    if(view==='settings'){
+      if(user.role!=='owner'){settings.textContent='仅站长可以管理站点设置。';return}
+      const [data,mod]=await Promise.all([api('settings'),import('./settings.js')]);
+      if(ticket===revision)mod.render(settings,data,{api,root,sheet,button,node,refresh});
+      return;
+    }
     const params=new URLSearchParams(position);
     const [data,activity]=await Promise.all([view==='messages'?api('seen',position):api(view+(params.size?'?'+params:'')),list&&import('./activity.js')]);
     if(ticket!==revision)return;

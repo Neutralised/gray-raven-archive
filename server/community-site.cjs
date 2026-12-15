@@ -12,7 +12,7 @@ const {check}=require('./store.cjs');
 function siteStore(options){
   const {ownerGitHub,ownerName='站长'}=options;
   const addon={id:options.databaseId||siteId,open(store,fresh){
-    const accounts=openCommunity(store,fresh);
+    const accounts=openCommunity(store,fresh,options.sitePreset);
     const identity=openIdentity(store,accounts,fresh,ownerGitHub,ownerName);
     const recovery=openRecovery(store,accounts,options.mailer,options.clock);
     return {accounts,identity,recovery,comments:discussion(store,accounts,'1'),
@@ -42,8 +42,10 @@ function deployment(env){
   const host=env.GRAY_LISTEN||'127.0.0.1';
   check(['127.0.0.1','0.0.0.0'].includes(host),'GRAY_LISTEN 仅支持本机回环或容器监听地址',400);
   check(host==='127.0.0.1'||env.GRAY_TRUST_PROXY!=='1','容器监听时请关闭本机反代信任',400);
+  const sitePreset=env.GRAY_SITE_PRESET||'default';
+  check(['default','dev'].includes(sitePreset),'GRAY_SITE_PRESET 仅支持 default 或 dev',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
-  return {port,host,filename,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+  return {port,host,filename,sitePreset,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
     title:env.GRAY_TITLE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){

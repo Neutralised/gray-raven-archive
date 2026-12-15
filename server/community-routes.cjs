@@ -13,6 +13,7 @@ function nickname(value){
 }
 function community(store,login,{prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
   const {accounts,comments,identity,recovery}=store.extension;
+  const {policy}=accounts;
   if(recovery)flags+=' data-verification';
   if(previewMail)flags+=' data-mail-preview';
   const limit=limiter(),auth=passwords(accounts,identity,limit);
@@ -36,16 +37,30 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
     const result=comments.readNotes(a.id,input,canRead);
     return {...result,user:session(a),requests:a.id==='1'?accounts.pending():[],remaining:accounts.unread(a.id)};
   }
-  const assets=['community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
+  const assets=['community/settings.js','community/settings.css','community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
   if(identity)assets.push('community/security.js');
   if(recovery)assets.push('community/verification.js');
   const menu='<div class="gu-account" data-account></div>';
   const head=`<link rel="stylesheet" href="${prefix}community/account.css"><script type="module" src="${prefix}community/account.js"></script></head>`;
   const panels=read('community/panels.html').toString();
+  const maintenance=read('community/maintenance.html');
   return {
     loginPage:'/#login',site,
+    before(req,res,route,send){
+      const p=policy.current();
+      if(!p.indexing||p.maintenance)res.setHeader('X-Robots-Tag','noindex, nofollow');
+      if(!p.maintenance||login.accountId(req)==='1')return false;
+      if(identity&&(route==='/auth/login'||route==='/auth/callback'))return false;
+      if(route===prefix+'logout'||route==='/api/logout')return false;
+      res.setHeader('Retry-After','300');
+      if(route.startsWith('/api/')||route.startsWith(prefix))send('error.json',JSON.stringify({error:'站点维护中，请稍后再试。'}),503);
+      else send('maintenance.html',maintenance,503);
+      return true;
+    },
     page(html,user,ids){
-      return html.replace('</head>',head).replace('<!-- workspace -->',menu)
+      const p=policy.current();
+      const access='data-registration="'+p.registration+'" data-discussion="'+p.comments+'" data-applications="'+p.applications+'" data-github="'+p.github+'"';
+      return html.replace('</head>',head).replace('<!-- workspace -->',menu).replace('data-site ', 'data-site '+access+' ')
         .replace('data-public ',`data-public data-community ${flags} data-editable="${ids||''}" `)
         .replace('</main>',panels+'</main>')
         .replace('<footer class="ga-end">','<section class="gu-comments" hidden aria-label="文章评论"></section><footer class="ga-end">');
@@ -67,7 +82,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
         }
         check(route==='/auth/callback','找不到该页面',404);
         try{await login.finish(req,res,url.searchParams)}catch(error){
-          const reason=error.status===403?'unbound':error.status===409?'conflict':'expired';
+          const reason=error.status===403?(policy.current().github==='owner'?'restricted':'unbound'):error.status===409?'conflict':'expired';
           return go('/?signin='+reason+(login.accountId(req)?'#me':'#login'));
         }
         return go('/#me');
@@ -92,6 +107,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       if(post&&previewMail&&key==='preview-inbox')return json(previewMail(req,res,input.challenge));
       if(post&&recovery&&key==='mail-code'){
         limit('mail:'+address(req),8);
+        if(input.purpose==='join')policy.checkJoin(input.invite);
         if(previewMail)check(input.email===previewMail(req,res).email,'请使用当前浏览器的模拟邮箱。',400);
         return json(recovery.issue(input,a?.id));
       }
@@ -102,13 +118,24 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       }
       if(post&&(key==='join'||key==='login')){
         const join=key==='join';
-        const attach=join&&recovery?recovery.verify('join',input):undefined;
+        if(join)policy.checkJoin(input.invite);
+        const verified=join&&recovery?recovery.verify('join',input):undefined;
+        const attach=join?id=>{policy.checkJoin(input.invite,true);verified?.(id)}:undefined;
         const user=await auth.sign(address(req),join,input,join?nickname(input.name):null,attach);
         login.issue(req,res,user.id);return json(session(user));
       }
       if(post&&key==='logout'){login.logout(req,res);return json(null)}
       if((!identity&&key==='security')||(!sample&&key==='sample'))check(false,'没有此操作',404);
       check(a,'请先登录',401);
+      if(key==='settings'||key==='invite'){
+        check(a.id==='1','仅站长可以管理站点设置。');
+        if(key==='settings'){
+          if(post)check(!input.maintenance||(identity&&!flags.includes('data-simulated')),'此体验站没有真实站长登录入口，无法启用维护模式。',400);
+          return json(post?policy.save(input):policy.current());
+        }
+        check(post,'请使用站点设置生成邀请码。',405);
+        return json(policy.invite(input.revision));
+      }
       if(identity){
         if(!post&&key==='security'){
           const info=identity.info(a.id);
@@ -125,6 +152,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
         if(post&&['password','link','unlink'].includes(key)){
           await auth.confirm(a.id,input,key==='password',()=>login.accountId(req)===a.id);
           if(key==='link'){
+            check(policy.current().github==='linked','站长已暂停 GitHub 绑定。');
             check(!identity.info(a.id).subject,'已经绑定 GitHub',409);
             return json({url:login.start(res,req,true)});
           }
@@ -137,7 +165,10 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       if(!post&&key==='my-comments')return json({user:session(a),...comments.history(a,params,canRead)});
       if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params,canRead)});
       check(post,'没有此操作',404);
-      if(key==='comment')return json(comments.add(a.id,input,canRead));
+      if(key==='comment'){
+        check(policy.current().comments==='members','暂时停止评论和回复。');
+        return json(comments.add(a.id,input,canRead));
+      }
       if(key==='remove')return json(comments.remove(a,input,canRead));
       if(key==='report')return json(comments.report(a,input,canRead));
       if(key==='moderate')return json(comments.decide(a,input,canRead));
@@ -149,6 +180,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       }else if(key==='profile'){
         accounts.rename(a.id,nickname(input.name));
       }else if(key==='apply'){
+        check(input.withdraw||policy.current().applications,'暂时停止接收写作申请。');
         accounts.apply(a.id,input.withdraw?null:field(input.text,240));
       }else if(key==='decide'){
         accounts.decide(a.id,input.id,input.approve);

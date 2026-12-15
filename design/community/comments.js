@@ -7,7 +7,9 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
   field.rows=3;field.maxLength=600;field.required=true;field.placeholder='分享你的想法…';field.setAttribute('aria-label','评论内容');
   let parent,revision=0;
   const reset=()=>{parent=null;reply.replaceChildren();field.value='';submit.textContent='发表评论';feedback.textContent=''};
-  if(user){
+  const closed=root.dataset.discussion==='closed';
+  if(closed)form.append(node('small','评论与回复已暂停，已有讨论仍可阅读。'));
+  else if(user){
     const footer=node('div','','gu-compose-footer');
     footer.append(node('small','评论与回复会自动审核。请友善讨论，保护隐私。'),submit);
     form.append(reply,field,feedback,footer);
@@ -50,7 +52,7 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
       const row=node('div','','gu-comment'),body=node('div',''),head=node('div','','gu-comment-head');
       row.id='comment-'+entry.no;
       head.append(node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
-      if(user)head.append(button('回复',()=>{
+      if(user&&!closed)head.append(button('回复',()=>{
         parent=entry.no;feedback.textContent='';submit.textContent='发表回复';
         reply.replaceChildren('回复 '+entry.name,button('取消回复',reset,'gu-text'));field.focus();
       },'gu-text'));

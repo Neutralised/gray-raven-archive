@@ -33,7 +33,8 @@ export function render(target,data,{root,simulated,api,button,node,sheet,refresh
   const provider=simulated?'GitHub · 模拟授权':'GitHub';
   const githubAction=github?button('解除绑定',()=>update('unlink','解除 GitHub 绑定？','解除后请使用站内账号和密码登录，其他设备将退出。','解除绑定')):
     button('绑定 GitHub',()=>update('link','绑定 GitHub',simulated?'输入站内密码后，将绑定当前浏览器的模拟身份。不会访问 GitHub。':'验证站内密码后将前往 GitHub，请确认所选账号属于你。','继续授权'));
-  row(target,provider,!handle?'站长专用登录方式':github?'已绑定 · 编号 '+github:'未绑定，可使用站内密码登录',handle?githubAction:null);
+  const restricted=root.dataset.github==='owner';
+  row(target,provider,!handle?'站长专用登录方式':github?'已绑定 · 编号 '+github+(restricted?' · 登录已暂停':''):restricted?'暂停绑定，请使用站内密码登录':'未绑定，可使用站内密码登录',handle&&(github||!restricted)?githubAction:null);
   const others=sessions.filter(s=>!s.current);
   async function revoke(s){
     const result=await sheet(root,{title:s?'退出这台设备？':'退出其他设备？',

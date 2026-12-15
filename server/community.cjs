@@ -3,7 +3,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {check}=require('./store.cjs');
 const previewId='community-preview-v1',accountPreviewId='account-preview-v1',siteId='community-site-v1';
-function openCommunity(store,fresh){
+function openCommunity(store,fresh,preset){
+  const policy=require('./site-policy.cjs').openPolicy(store,preset);
   const {db,one,query,run,atomic,member,setMember}=store;
   if(fresh)db.exec(fs.readFileSync(path.join(__dirname,'community.sql'),'utf8'));
   const owner=member('1');
@@ -29,7 +30,7 @@ function openCommunity(store,fresh){
       const id=String(run('INSERT INTO accounts(handle,name,salt,digest) VALUES(?,?,?,?)',handle,name,salt,digest).lastInsertRowid);
       check(!member(id),'账号与现有成员冲突。',409);
       onCreated?.(id);
-      notify(id,'注册成功。你可以发表评论，或在个人主页申请成为作者。');
+      notify(id,'注册成功。你可以在个人主页完善资料。');
       return account(id);
     });
   }
@@ -75,7 +76,7 @@ function openCommunity(store,fresh){
       COUNT(*) FILTER (WHERE json_type(data,'$.preview')='null') AS drafts FROM articles
       WHERE json_extract(data,'$.owner')=? AND json_extract(data,'$.deleted')=0`,id);
   }
-  return {account,credentials,avatar,saveAvatar,notify,register,rename,pending,request,apply,decide,onMemberChange,stats,
+  return {policy,account,credentials,avatar,saveAvatar,notify,register,rename,pending,request,apply,decide,onMemberChange,stats,
     unread:id=>one('SELECT COUNT(*) AS n FROM notes WHERE recipient=? AND unread=1',id).n,
     pendingCount:()=>one("SELECT COUNT(*) AS n FROM applications WHERE state='pending'").n};
 }

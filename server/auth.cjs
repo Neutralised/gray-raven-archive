@@ -107,6 +107,10 @@ function auth(origin,provider,store){
       pending.delete(state);
       const remote=await provider.identify(code,attempt.verifier);
       const identity=store.extension?.identity;
+      const policy=store.extension?.accounts?.policy.current();
+      if(identity&&policy&&(policy.github==='owner'||policy.maintenance)){
+        check(!attempt.session&&identity.lookup(remote)==='1','当前仅允许站长通过 GitHub 登录。',403);
+      }
       if(attempt.session){
         const id=accountId(req);
         check(identity&&id&&sessions.get(cookies(req)[sid])===attempt.session,'登录状态已变化，请重新绑定',401);

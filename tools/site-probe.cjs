@@ -20,12 +20,23 @@ async function probe(command,options,recipient,log=console.log){
     await options.mailer.test(recipient);
     return log('网关已接受一封测试邮件，请在收件箱核实。');
   }
-  check(['health','login'].includes(command),'请选择 health、login 或 send-test。',400);
+  check(['health','login','dev'].includes(command),'请选择 health、login、dev 或 send-test。',400);
   const home=await local(options,'/');
+  if(home.status===503&&home.body.includes('data-community-maintenance')&&home.headers['retry-after']){
+    check(command==='health','站点正在维护，请关闭维护模式后再联调。');
+    return log('社区服务运行中，访客当前看到维护公告。');
+  }
   check(home.status===200&&home.body.includes('data-community data-accounts')&&
     !/data-simulated|data-mail-preview/.test(home.body)&&home.body.includes('data-verification')===!!options.mailer,
     '请确认运行的是正式社区入口，且邮箱配置一致。');
   if(command==='health')return log('社区首页可用。');
+  if(command==='dev'){
+    check(options.host==='127.0.0.1'&&options.origin.startsWith('https://')&&!options.trustProxy,
+      '初次隧道联调请使用回环监听、HTTPS 站点地址并关闭反代信任。');
+    check(home.body.includes('data-registration="closed"')&&home.body.includes('data-applications="false"')&&
+      home.headers['x-robots-tag']==='noindex, nofollow','请先关闭注册、写作申请与收录，再执行初次联调检查。');
+    log('本机联调入口已就绪，注册、写作申请与收录已关闭。尚未检查公网路由。');
+  }
   const {status,headers}=await local(options,'/auth/login');
   check(status===303&&URL.canParse(headers.location),'未取得登录跳转，请核对运行中的站点。');
   const url=new URL(headers.location),q=url.searchParams;

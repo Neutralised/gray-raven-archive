@@ -8,7 +8,7 @@ const pending=new Map();
 const identity='<input aria-label="账号" name="handle" aria-description="3 至 32 位英文字母、数字、下划线或短横线" placeholder="账号 · 3–32 位字母、数字、_、-" autocomplete="username" required maxlength="32" autofocus>'+
   '<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">';
 const password=(name,label,current=false)=>'<input type="password" aria-label="'+label+'" name="'+name+'" placeholder="'+label+(current||name==='repeat'?'':' · 至少 12 位')+'" required minlength="12" maxlength="128" autocomplete="'+(current?'current':'new')+'-password">';
-export async function verify(purpose,{api,root,sheet}){
+export async function verify(purpose,{api,root,sheet,inviteField}){
   const [title,confirm,description]=flows[purpose],demo=root.hasAttribute('data-mail-preview');
   const join=purpose==='join',reset=purpose==='reset';
   const inbox=demo?await api('preview-inbox',{}):null;
@@ -19,7 +19,7 @@ export async function verify(purpose,{api,root,sheet}){
   let delivery,usedKey;
   const key=email=>purpose+':'+email.trim().toLowerCase();
   return sheet(root,{title,confirm,cancel:reset?'返回登录':'取消',caption:description+(demo?' 本机模拟邮箱仅供测试，不会发送真实邮件。':''),
-    content:(join?identity:'')+fields+(join?password('password',demo?'测试密码':'密码'):reset?password('next','新密码')+password('repeat','再次输入新密码'):password('password','当前密码',true)),
+    content:(join?identity+inviteField():'')+fields+(join?password('password',demo?'测试密码':'密码'):reset?password('next','新密码')+password('repeat','再次输入新密码'):password('password','当前密码',true)),
     setup(form){
       form.closest('dialog').classList.add('gu-verify-sheet');
       const {email,code}=form.elements,send=form.querySelector('.gu-send'),open=form.querySelector('.gu-dispatch button');
@@ -44,10 +44,10 @@ export async function verify(purpose,{api,root,sheet}){
       form.closest('dialog').addEventListener('close',()=>clearTimeout(timer),{once:true});
       email.addEventListener('input',restore);restore();
       send.onclick=async()=>{
-        if(!email.reportValidity()||busy)return;
+        if(!email.reportValidity()||form.elements.invite?.reportValidity()===false||busy)return;
         const requestKey=key(email.value);busy=true;error.textContent='';tick();
         try{
-          const result=await api('mail-code',{email:email.value,purpose});
+          const result=await api('mail-code',{email:email.value,purpose,invite:form.elements.invite?.value});
           pending.set(requestKey,{challenge:result.challenge,retry:Date.now()+result.retryAfter*1000,expires:Date.now()+600000});
           if(form.isConnected&&requestKey===key(email.value)){restore();code.focus()}
         }catch(e){error.textContent=e.message}
