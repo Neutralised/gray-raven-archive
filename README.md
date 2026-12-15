@@ -1,5 +1,13 @@
 # 灰域档案 · Hexo 主题原型
 
+## v0.10.6 邮箱验证与密码找回审阅版
+
+运行 `node tools/preview-accounts.cjs --verify` 并打开[本机预览](http://127.0.0.1:8798/)。从「注册」获取验证码，点「查看模拟邮件」填入，使用专用测试密码注册。在[个人主页](http://127.0.0.1:8798/#me)检查「账号安全」，退出后通过「登录 → 忘记密码」设置新密码，再用原账号登录。
+
+模拟邮箱随浏览器分配，不会对外发信。每个浏览器配置文件对应一个地址，另开独立隐私窗口可体验另一个地址。数据保存在 `.gray/verification-preview/community.sqlite`。原账号和长讨论实例仍各自独立。
+
+[注册验证](docs/screenshots/v0106-mail.png) · [找回密码](docs/screenshots/v0106-reset.png) · [手机找回](docs/screenshots/v0106-mobile.png) · [启用条件与验证范围](docs/账号与访问控制.md#邮箱验证与密码找回)
+
 ## v0.10.5 长讨论与图片空间审阅版
 
 首次使用在线服务，在 `server` 目录运行 `npm ci`，再回到项目根目录运行 `node tools/preview-community.cjs --long`。静态 Hexo 主题无需安装这个子目录的依赖。

@@ -3,7 +3,7 @@ const current='<input type="password" aria-label="当前密码" name="password" 
 const next='<input type="password" aria-label="新密码" name="next" placeholder="新密码 · 至少 12 位" required minlength="12" maxlength="128" autocomplete="new-password">'+
   '<input type="password" aria-label="再次输入新密码" name="repeat" placeholder="再次输入新密码" required minlength="12" maxlength="128" autocomplete="new-password">';
 const date=new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-export function render(target,data,{root,simulated,api,button,node,sheet,refresh}){
+export function render(target,data,{root,simulated,api,button,node,sheet,refresh,verify}){
   const {handle,github,sessions}=data;
   const heading=node('h2','账号安全');heading.prepend(node('i','','ga-section-glyph'));
   const list=node('div','','gu-devices'),status=node('p','','gu-security-status');
@@ -26,6 +26,10 @@ export function render(target,data,{root,simulated,api,button,node,sheet,refresh
     if(feedback)feedback.textContent=action==='password'?'密码已更新，其他设备已退出。':'已解除绑定，其他设备已退出。';
   }
   if(handle)row(target,'站内账号',handle,button('修改密码',()=>update('password','修改密码','保存后仅保留本次登录，其他设备需要重新登录。','保存密码')));
+  if(handle&&data.email!==undefined){
+    row(target,'找回邮箱',data.email||'验证邮箱后，忘记密码时可以自行重置。',data.email?node('span','已验证','gu-current'):
+      button('绑定邮箱',async()=>{if(await verify('bind'))await refresh()}));
+  }
   const provider=simulated?'GitHub · 模拟授权':'GitHub';
   const githubAction=github?button('解除绑定',()=>update('unlink','解除 GitHub 绑定？','解除后请使用站内账号和密码登录，其他设备将退出。','解除绑定')):
     button('绑定 GitHub',()=>update('link','绑定 GitHub',simulated?'输入站内密码后，将绑定当前浏览器的模拟身份。不会访问 GitHub。':'验证站内密码后将前往 GitHub，请确认所选账号属于你。','继续授权'));

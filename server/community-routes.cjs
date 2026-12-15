@@ -11,8 +11,10 @@ const field=(value,max)=>{
 function nickname(value){
   const name=field(value,16);check(!assess(name),'请换一个适合公开展示的昵称。',422);return name;
 }
-function community(store,login,{prefix='/account/',flags='',sample,site,trustProxy=false}={}){
-  const {accounts,comments,identity}=store.extension;
+function community(store,login,{prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
+  const {accounts,comments,identity,recovery}=store.extension;
+  if(recovery)flags+=' data-verification';
+  if(previewMail)flags+=' data-mail-preview';
   const limit=limiter(),auth=passwords(accounts,identity,limit);
   function address(req){
     const ip=req.socket.remoteAddress;
@@ -36,6 +38,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
   }
   const assets=['community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
   if(identity)assets.push('community/security.js');
+  if(recovery)assets.push('community/verification.js');
   const menu='<div class="gu-account" data-account></div>';
   const head=`<link rel="stylesheet" href="${prefix}community/account.css"><link rel="stylesheet" href="/shared/sheet.css"><script type="module" src="${prefix}community/account.js"></script></head>`;
   const panels=read('community/panels.html').toString();
@@ -86,9 +89,21 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       if(post&&key==='sample'&&sample){
         const user=sample(input.id);login.issue(req,res,user.id);return json(session(user));
       }
+      if(post&&previewMail&&key==='preview-inbox')return json(previewMail(req,res,input.challenge));
+      if(post&&recovery&&key==='mail-code'){
+        limit('mail:'+address(req),8);
+        if(previewMail)check(input.email===previewMail(req,res).email,'请使用当前浏览器的模拟邮箱。',400);
+        return json(recovery.issue(input,a?.id));
+      }
+      if(post&&recovery&&key==='reset'){
+        limit('reset:'+address(req),12);
+        const id=await auth.reset(recovery.verify('reset',input),input.next);
+        login.revoke(id);return json({ok:true});
+      }
       if(post&&(key==='join'||key==='login')){
         const join=key==='join';
-        const user=await auth.sign(address(req),join,input,join?nickname(input.name):null);
+        const attach=join&&recovery?recovery.verify('join',input):undefined;
+        const user=await auth.sign(address(req),join,input,join?nickname(input.name):null,attach);
         login.issue(req,res,user.id);return json(session(user));
       }
       if(post&&key==='logout'){login.logout(req,res);return json(null)}
@@ -97,7 +112,12 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       if(identity){
         if(!post&&key==='security'){
           const info=identity.info(a.id);
-          return json({handle:info.local?info.handle:null,github:info.subject,sessions:login.list(req)});
+          return json({handle:info.local?info.handle:null,github:info.subject,email:info.local?recovery?.masked(a.id):undefined,sessions:login.list(req)});
+        }
+        if(post&&recovery&&key==='bind-email'){
+          const attach=recovery.verify('bind',input,a.id);
+          await auth.confirm(a.id,input,false,()=>login.accountId(req)===a.id);
+          attach();return json({ok:true});
         }
         if(post&&key==='sessions'){
           login.endOthers(req,input.ref);return json({ok:true});

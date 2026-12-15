@@ -57,7 +57,7 @@ const dest = process.env.PGR_SCREENSHOT_DIR || path.join(__dirname,'../docs/scre
         await page.keyboard.press('ArrowRight');
         assert(await links.nth(1).evaluate(el=>el===document.activeElement));
         await page.keyboard.press('End');
-        await page.waitForTimeout(560);
+        await page.waitForFunction(el=>Math.abs(el.scrollLeft+el.clientWidth-el.scrollWidth)<2,await viewport.elementHandle(),{timeout:3000});
         assert(await viewport.evaluate(el=>Math.abs(el.scrollLeft+el.clientWidth-el.scrollWidth)<2),'End');
         assert(await viewport.evaluate(v=>v.dispatchEvent(new WheelEvent('wheel',{deltaY:90,cancelable:true}))),'end should release page');
         assert(await viewport.evaluate(v=>v.dispatchEvent(new WheelEvent('wheel',{deltaY:-90,ctrlKey:true,cancelable:true}))),'zoom should pass through');

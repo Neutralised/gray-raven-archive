@@ -206,3 +206,28 @@
     & .gu-step {flex:1}
   }
 }
+#gray-archive-preview dialog.gu-verify-sheet {
+  & .gs-submit {margin-top:clamp(8px,3vh,32px)}
+  & .gs-form::before {margin-bottom:clamp(16px,3vh,32px)}
+  & .gu-verify {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+  & .gu-destination {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  & .gu-send {border:0;background:#dcebf7;color:#174f7d;padding-inline:18px;font:650 15px var(--ga-sans);min-height:44px;min-width:124px;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+  & .gu-send:is(:hover,:focus-visible):enabled {color:#124369;background:#cbe4f7;box-shadow:inset 0 -3px #2877af}
+  & .gu-send:disabled {color:#506378;background:#e7edf3;cursor:default}
+  & .gu-dispatch {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;font:500 14px/1.6 var(--ga-sans);color:#345978}
+  & .gu-dispatch:has(span:empty) {display:none}
+  & .gu-dispatch span {font-variant-numeric:tabular-nums}
+  & .gu-dispatch span::before {content:'';display:inline-block;width:6px;height:10px;background:#2874a5;margin-right:10px;transform:skew(-20deg)}
+  & .gu-dispatch button {min-height:36px;font-weight:650}
+  & .gs-fields input.gu-code:not(:placeholder-shown) {letter-spacing:.32em;font-family:var(--ga-mono)}
+  @media(max-width:620px){
+    & .gs-fields,& .gu-verify {gap:10px}
+    & .gs-submit button {padding-inline:12px}
+    & .gu-destination {grid-template-columns:minmax(0,1fr)}
+    & .gu-dispatch button {min-height:42px}
+    & .gs-fields input[readonly] {padding-inline:8px;font-size:14px}
+    & .gs-caption {margin-bottom:14px}
+    & .gu-dispatch {font-size:13px}
+    & .gs-panel {padding-block:60px 24px}
+  }
+}

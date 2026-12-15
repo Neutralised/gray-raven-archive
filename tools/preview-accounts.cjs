@@ -6,11 +6,29 @@ const {createSite}=require('../server/community-site.cjs');
 const {accountPreviewId}=require('../server/community.cjs');
 const {check}=require('../server/store.cjs');
 const {seed}=require('./preview-team.cjs');
-function preview(port,filename=':memory:'){
+// A synthetic address belongs to a single browser cookie. Only the loopback preview has an inbox.
+function mailbox(port){
+  const cookie='gray-mail-'+port+'=',letters=new Map();
+  return {mailer:{send({email,challenge,code}){
+    const now=Date.now();
+    for(const [id,m] of letters)if(m.expires<=now)letters.delete(id);
+    letters.set(challenge,{email,code,expires:now+600000});
+  }},previewMail(req,res,challenge){
+    let key=(req.headers.cookie||'').split(/;\s*/).find(v=>v.startsWith(cookie))?.slice(cookie.length);
+    if(!key||!/^[a-f0-9]{64}$/.test(key)){
+      key=randomBytes(32).toString('hex');
+      res.appendHeader('Set-Cookie',cookie+key+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000');
+    }
+    const email='demo-'+createHash('sha256').update(key).digest('hex').slice(0,12)+'@example.test';
+    const mail=letters.get(challenge);
+    return {email,code:mail?.email===email&&mail.expires>Date.now()?mail.code:undefined};
+  }};
+}
+function preview(port,filename=':memory:',verify=false){
   const origin='http://127.0.0.1:'+port,providerCookie='gray-sim-'+port+'=',codes=new Map();
   const random=()=>randomBytes(32).toString('hex');
   return createSite({origin,filename,ownerGitHub:'1',ownerName:'北辰',seed,
-    databaseId:accountPreviewId,flags:'data-simulated'}, {
+    databaseId:verify?'verification-preview-v1':accountPreviewId,flags:'data-simulated',...(verify?mailbox(port):{})}, {
     authorize(state,verifier,req,res){
       let key=(req.headers.cookie||'').split(/;\s*/).find(item=>item.startsWith(providerCookie))?.slice(providerCookie.length);
       if(!key||!/^[a-f0-9]{64}$/.test(key)){
@@ -28,9 +46,11 @@ function preview(port,filename=':memory:'){
   });
 }
 if(require.main===module){
-  const port=Number(process.argv[2]||8796);
-  const folder=path.resolve(__dirname,'../.gray/account-preview');fs.mkdirSync(folder,{recursive:true,mode:0o700});
-  const server=preview(port,path.join(folder,'community.sqlite'));
+  const verify=process.argv.includes('--verify');
+  const port=Number(process.argv.slice(2).find(arg=>arg!=='--verify')||(verify?8798:8796));
+  check(Number.isInteger(port)&&port>0&&port<=65535,'请输入有效端口',400);
+  const folder=path.resolve(__dirname,'../.gray',verify?'verification-preview':'account-preview');fs.mkdirSync(folder,{recursive:true,mode:0o700});
+  const server=preview(port,path.join(folder,'community.sqlite'),verify);
   server.listen(port,'127.0.0.1',()=>console.log('本机账号审阅 · 模拟 GitHub http://127.0.0.1:'+port+'/'));
   process.once('SIGINT',()=>server.close());process.once('SIGTERM',()=>server.close());
 }

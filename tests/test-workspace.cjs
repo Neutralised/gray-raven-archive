@@ -32,6 +32,9 @@ async function check(browser,width,reduced){
   const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   async function peers(selector,compareInk=true){
     await page.mouse.move(0,0);
+    await settle();
+    await q(selector).evaluateAll(buttons=>Promise.allSettled(buttons.flatMap(button=>button.getAnimations())
+      .filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished)));
     const styles=await q(selector).evaluateAll((buttons,ink)=>buttons.map(button=>{
       const style=getComputedStyle(button);
       const {x,right,height}=button.getBoundingClientRect();

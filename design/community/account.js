@@ -100,11 +100,21 @@ function header(next){
     if(!menu.hidden&&!root.hasAttribute('data-still'))menu.animate([{opacity:0,transform:'translateY(-7px)'},{opacity:1,transform:'none'}],{duration:185,easing:'ease-out'});
   };
 }
-async function sign(join,returnView){
+const verified=root.hasAttribute('data-verification');
+async function verify(purpose){
+  const mod=await import('./verification.js');
+  return mod.verify(purpose,{api,root,sheet});
+}
+async function sign(join,returnView,resetDone=false){
+  if(join&&verified){
+    if(await verify('join'))location.replace('/#me');
+    return;
+  }
   const min=accounts?12:8;
   let caption=root.hasAttribute('data-persistent')?'资料和发言保存在本机，重启后请重新登录。请使用专用测试密码。':'本机审阅，重启后数据清空。请使用临时账号和密码。';
   if(accounts)caption=simulated?'仅供本机体验。请使用测试密码，GitHub 授权由当前浏览器模拟。':
     join?'注册后可以发表评论，并在个人主页申请写作权限。':'使用站内账号或已绑定的 GitHub 账号登录。';
+  if(resetDone)caption='密码已重置，所有设备已退出。请使用站内账号和新密码登录。';
   const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption,
     content:`<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="username" required maxlength="32" autofocus>
     ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">':''}
@@ -120,8 +130,13 @@ async function sign(join,returnView){
           choices.append(button(label,async()=>finish(await api('sample',{id}))));
         }
       }
+      if(verified)choices.append(button('忘记密码',()=>finish({forgot:true})));
       if(signinError){form.querySelector('.gs-error').textContent=signinError;signinError=null}
     },confirm:join?'注册并登录':'登录',submit:values=>api(join?'join':'login',values)});
+  if(result?.forgot){
+    const done=await verify('reset');
+    return sign(false,returnView,!!done);
+  }
   if(!result){if(returnView)one('.ga-brand').click();return}
   if(join||location.hash==='#login'){location.replace('/#me');return}
   location.reload();
@@ -200,7 +215,7 @@ async function refresh(position,move=false){
         try{
           const [mod,security]=await Promise.all([import('./security.js'),api('security')]);
           if(ticket!==revision)return;
-          mod.render(target,security,{root,simulated,api,button,node,sheet,refresh});
+          mod.render(target,security,{root,simulated,api,button,node,sheet,refresh,verify});
         }catch(e){if(ticket===revision)target.replaceChildren(node('p',e.message,'gu-line'),button('重试',refresh))}
       }
     }

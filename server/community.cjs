@@ -22,12 +22,13 @@ function openCommunity(store,fresh){
     const {kind='system',no=null,text=null}=typeof message==='string'?{text:message}:message;
     run('INSERT INTO notes(recipient,at,kind,no,text) VALUES(?,?,?,?,?)',id,Date.now(),kind,no,text);
   }
-  function register(handle,name,salt,digest){
+  function register(handle,name,salt,digest,onCreated){
     return atomic(()=>{
       // Recheck after asynchronous scrypt while holding the database write lock.
       check(!credentials(handle),'该账号已注册',409);
       const id=String(run('INSERT INTO accounts(handle,name,salt,digest) VALUES(?,?,?,?)',handle,name,salt,digest).lastInsertRowid);
       check(!member(id),'账号与现有成员冲突。',409);
+      onCreated?.(id);
       notify(id,'注册成功。你可以发表评论，或在个人主页申请成为作者。');
       return account(id);
     });

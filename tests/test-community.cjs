@@ -146,7 +146,7 @@ async function check(){
     await mobile.goto(origin+'/posts/sample-wave/');await mobile.locator('.gu-comments').scrollIntoViewIfNeeded();await mobile.waitForSelector('.gu-comment');
     await mobile.fill('.gu-compose textarea','听到了两个频率');await hit(mobile,'.gu-compose button');
     await mobile.getByText('听到了两个频率').waitFor();await mobile.locator('.gu-comments').scrollIntoViewIfNeeded();await shot(mobile,'comments');
-    await mobile.locator('.gu-comment').last().getByText('删除').click();await submit(mobile);await mobile.getByText('听到了两个频率').waitFor({state:'detached'});
+    await mobile.locator('.gu-comment').last().getByText('删除').click();await submit(mobile);await mobile.locator('.gu-thread').getByText('听到了两个频率').waitFor({state:'detached'});
     assert.equal(await mobile.locator('.gu-comment .gu-avatar img').first().getAttribute('src'),url);
     await menu(mobile,'me');await mobile.waitForSelector('.gu-profile:visible');
     await hit(mobile,'[data-choose]');await hit(mobile,'[data-default]');await submit(mobile);

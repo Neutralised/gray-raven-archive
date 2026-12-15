@@ -66,14 +66,14 @@ function passwords(accounts,identity,limit){
     const live=accounts.credentials(saved.handle);
     check(live?.digest&&timingSafeEqual(live.digest,digest),'密码已更新，请重新登录',401);
   }
-  async function sign(address,join,{handle,password},name){
+  async function sign(address,join,{handle,password},name,onCreated){
     limit((join?'join:':'login:')+address,join?5:30);
     check(typeof handle==='string'&&/^[a-zA-Z0-9_-]{3,32}$/.test(handle.trim()),'账号请用 3 至 32 位字母、数字、下划线或短横线',400);
     handle=handle.trim().toLowerCase();valid(password);
     if(!join)limit('handle:'+handle,8);
     const saved=accounts.credentials(handle);
     const salt=saved?.salt||randomBytes(16),digest=await hash(password,salt);
-    if(join)return accounts.register(handle,name,salt,digest);
+    if(join)return accounts.register(handle,name,salt,digest,onCreated);
     matches(saved,digest);return accounts.account(saved.id);
   }
   async function confirm(id,input,changing,stillCurrent){
@@ -88,6 +88,13 @@ function passwords(accounts,identity,limit){
       identity.changePassword(id,saved.digest,salt,digest);
     }else check(stillCurrent(),'登录已失效，请重试',401);
   }
-  return {sign,confirm};
+  async function reset({saved,apply},next){
+    valid(next);
+    check(!timingSafeEqual(saved.digest,await hash(next,saved.salt)),'请设置与原密码不同的新密码。',400);
+    const salt=randomBytes(16);
+    apply(salt,await hash(next,salt));
+    return saved.id;
+  }
+  return {sign,confirm,reset};
 }
 module.exports={openIdentity,limiter,passwords};
