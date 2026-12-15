@@ -86,11 +86,7 @@ function mountSite(root,entries,renderList,element) {
     if(post.markdown!=null){yield post.markdown;return}
     const content=one('#ga-entry-'+id)?.content;
     if(!content){yield post.body.flat().join(' ');return}
-    const walker=document.createTreeWalker(content,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,node=>{
-      if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
-      return node.matches('.katex-mathml,script,style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
-    });
-    for(let node; (node=walker.nextNode());)yield node.data;
+    yield* grayArticleText(content);
   }
   function previewPost([id,post]){
     // Keep one extra character to decide whether to show an ellipsis, even for long Markdown strings.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灰域档案 · v0.8 交互预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#182e42;font:15px/1.65 "Microsoft YaHei UI",sans-serif;background:#e9f0f5;--rail:301px;--w:390px}
+main{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:100vh}
+aside{background:#f8fbfdf5;padding:42px 25px 30px;border-right:1px solid #acbfce;display:flex;flex-direction:column;gap:26px}
+h1{font-size:26px;margin:8px 0 0;letter-spacing:.04em}
+small, b{font:700 12px/1.5 Consolas,monospace;letter-spacing:.1em;color:#176098}
+small::before{content:'';display:inline-block;width:10px;height:10px;margin:0 12px 0 4px;border:2px solid #f8fbfd;outline:1px solid #427ead;background:#1b6ca9;transform:rotate(45deg)}
+nav{display:grid;gap:8px}
+button,a{color:#214764;font-family:inherit;font-size:14px;font-weight:650;line-height:1.5;cursor:pointer;text-decoration:none}
+nav a,button{background:#eff6fc;border:none;box-shadow:inset 0 0 0 1px #91adc4;min-height:44px}
+nav a{display:flex;align-items:center;gap:20px;padding:10px 14px;clip-path:polygon(0 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%)}
+nav a::after{content:'›';margin-left:auto;font:18px/1 monospace}
+button:hover,nav a:hover,button[aria-pressed=true],nav a[aria-current]{background:#daedfc;color:#105f99;box-shadow:inset 0 -3px #217bbb,inset 0 0 0 1px #8eaec5}
+:is(button,a):focus-visible{outline:2px solid #1766a7;outline-offset:-4px}
+.sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin-top:8px}
+h2{font-size:14px;margin:0}
+p{margin:6px 0 0;color:#415d72;font-size:14px}
+#hint{min-height:70px;margin-top:0}
+.note{margin-top:auto;padding-top:16px;border-top:1px solid #bacbd9;font-size:13px}
+.view{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh;min-width:0;padding:18px clamp(16px,3vw,56px) 24px;background:linear-gradient(132deg,#adc5d827 42%,transparent 42%),linear-gradient(50deg,transparent 38%,#adc4de33 38%,#f5faff6b 74%,transparent 74%)}
+.size{width:min(100%,var(--w));margin-inline:auto}
+.head{display:flex;align-items:center;gap:16px;justify-content:space-between;padding-bottom:12px;color:#375774;font:600 12px/1.6 Consolas,monospace}
+.head::before{content:'';flex:1;height:9px;background:repeating-linear-gradient(90deg,#7492ad 0 1px,transparent 1px 9px);order:1}
+.head a{order:2;white-space:nowrap;font:600 13px/1.6 "Microsoft YaHei UI",sans-serif;color:#155986}
+iframe{border:0;height:100%;background:#f7fbff;box-shadow:0 0 0 1px #829fb7,0 9px 28px #264b6d1a}
+@media(max-width:780px){main{display:block}aside{padding:12px 15px;display:grid;gap:10px}header{display:flex;align-items:center;justify-content:space-between}h1{font-size:18px;margin:0}nav{display:flex;gap:5px}nav a{flex:1;justify-content:center;padding:6px 0;font-size:13px}nav b,nav a::after,.sizes,h2,#hint{display:none}.note{font-size:12px;margin:0;padding:0;border:0}.view{height:calc(100dvh - 160px);padding:4px 0;min-height:450px}.size{width:100%}.head{padding:0 12px 6px}}
+</style>
+</head>
+<body>
+<main>
+<aside>
+<header><small>GRAY ARCHIVE / 0.8</small><h1>灰域档案</h1></header>
+<nav aria-label="预览入口">
+<a target="demo" aria-current="page" href="../design/site-preview.html#post/layers" data-hint="切换字号，再用吸顶目录右侧的箭头跳到相邻章节。字号偏好会保存在当前浏览器。"><b>01</b>长文阅读</a>
+<a target="demo" href="../design/author-preview.html" data-hint="收起文章设置，在正文和实时预览之间切换。返回编辑时会保留原来的选择和滚动位置。"><b>02</b>写作台</a>
+<a target="demo" href="../design/site-preview.html#timeline" data-hint="在卡片区滚动滚轮或横向轻扫。选中卡片后，用方向键浏览，Home 和 End 跳到两端。"><b>03</b>归档时间线</a>
+</nav>
+<section><h2>预览宽度</h2><div class="sizes" role="group" aria-label="预览宽度">
+<button aria-pressed="false">320</button><button aria-pressed="true">390</button><button aria-pressed="false">736</button><button aria-pressed="false">全宽</button>
+</div></section>
+<p id="hint"></p>
+<p class="note">这里加载实际预览页面。写作台会自动保存本地修改，试写时请新建文章。</p>
+</aside>
+<section class="view">
+<div class="size head"><span id="measure"></span><a id="external" target="_blank" rel="noopener" href="../design/site-preview.html#post/layers">独立打开 ↗</a></div>
+<iframe class="size" name="demo" title="灰域档案交互预览" src="../design/site-preview.html#post/layers"></iframe>
+</section>
+</main>
+<script>
+const demo=document.querySelector('iframe');
+const buttons=document.querySelectorAll('button');
+const links=document.querySelectorAll('nav a');
+const hint=document.getElementById('hint');
+hint.textContent=links[0].dataset.hint;
+for(const link of links)link.onclick=event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  for(const a of links)a.removeAttribute('aria-current');
+  link.setAttribute('aria-current','page');
+  hint.textContent=link.dataset.hint;
+  document.getElementById('external').href=link.href;
+  // The preview reads its starting route at page load. Force a fresh document on route changes.
+  const dest=new URL(link.href);dest.searchParams.set('review',Date.now());demo.src=dest.href;
+};
+for(const button of buttons)button.onclick=()=>{
+  for(const b of buttons)b.setAttribute('aria-pressed',String(button===b));
+  document.body.style.setProperty('--w',button.textContent==='全宽'?'100%':button.textContent+'px');
+};
+new ResizeObserver(()=>document.getElementById('measure').textContent=demo.clientWidth+' × '+demo.clientHeight+' px').observe(demo);
+</script>
+</body>
+</html>

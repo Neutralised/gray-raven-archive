@@ -1,3 +1,11 @@
+// Shared by reading time and search. Preserve the original accessible formula tree.
+function* grayArticleText(content){
+  const walker=document.createTreeWalker(content,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,node=>{
+    if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+    return node.matches('.katex-mathml,script,style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+  });
+  for(let node; (node=walker.nextNode());)yield node.data;
+}
 (() => {
   const root = document.getElementById('gray-archive-preview');
   if (!root?.hasAttribute('data-reader-preview')) return;
@@ -25,6 +33,40 @@
   const still = () => root.hasAttribute('data-still');
   let chapters = [], locations = [], current = null, scheduled = false, source, featured;
 
+  // On a phone the breadcrumb has room for type size, and the sticky bar for chapter steps.
+  const steps=[];
+  if(root.hasAttribute('data-site')){
+    const sizes=make('div','','ga-options gs-type');
+    sizes.setAttribute('role','group');
+    sizes.setAttribute('aria-label','正文字号');
+    const key='gray-archive.reader-size';
+    function setSize(size){
+      panel.style.setProperty('--mobile-text',size+'px');
+      for(const option of sizes.children)option.setAttribute('aria-pressed',String(option.dataset.size===size));
+    }
+    for(const [size,label] of [['15','小字'],['16','标准'],['18','大字']]){
+      const option=make('button',label);
+      option.type='button';option.dataset.size=size;
+      option.onclick=()=>{setSize(size);try{localStorage.setItem(key,size)}catch{ /* session only */ }};
+      sizes.append(option);
+    }
+    let saved;
+    try{saved=localStorage.getItem(key)}catch{ /* keep default */ }
+    setSize(['15','18'].includes(saved)?saved:'16');
+    $('.ga-breadcrumb').append(sizes);
+    const group=make('div','','gs-steps');
+    for(const by of [-1,1]){
+      const button=make('button');
+      button.type='button';button.dataset.chapter=by;
+      button.setAttribute('aria-label',by<0?'上一节':'下一节');
+      button.onclick=()=>{
+        const part=chapters[(current?.i??0)+by];
+        if(part)jump($('h2',part.section));
+      };
+      group.append(button);steps.push(button);
+    }
+    toggle.after(group);
+  }
   function expand(open) {
     toggle.setAttribute('aria-expanded', String(open));
     index.toggleAttribute('data-open', open);
@@ -39,6 +81,7 @@
     const at = end ? locations.at(-1) : locations.findLast(loc => relativeY(loc.heading) <= line) || locations[0];
     if (current !== at) {
       current = at;
+      if(steps.length){steps[0].disabled=at.i===0;steps[1].disabled=at.i===chapters.length-1}
       for (const loc of locations) {
         if (loc === at) loc.link.setAttribute('aria-current', 'location');
         else loc.link.removeAttribute('aria-current');
@@ -208,9 +251,8 @@
     featured = name === 'layers';
     if (origin !== 'reading') remember(origin,trigger,initial);
     // Count only the visible expression, excluding the accessibility tree and TeX source.
-    const copy = prose.cloneNode(true);
-    for (const node of copy.querySelectorAll('.katex-mathml')) node.remove();
-    const count = (copy.textContent.match(/[\p{Script=Han}]|[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*/gu) || []).length;
+    const text=[...grayArticleText(prose)].join('');
+    const count = (text.match(/[\p{Script=Han}]|[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*/gu) || []).length;
     const meta = $('[data-reading-meta]');
     meta.textContent = article.tag;
     meta.dataset.tag = article.tag;

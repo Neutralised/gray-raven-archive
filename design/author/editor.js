@@ -35,13 +35,26 @@
     el('visibility').textContent=!row?.preview?'本地草稿 · 尚未加入博客预览':row.preview===row.working&&!dirty?'博客预览已同步':'修改仅保存在草稿，预览仍展示上次版本';
     el('publish').textContent=row?.preview?'更新博客预览':'加入博客预览';
   }
+  const settings=el('toggle-fields');
+  const positions={edit:0,preview:0,inside:0};
+  function expandFields(open){
+    settings.setAttribute('aria-expanded',String(open));
+    settings.textContent=open?'收起设置':'展开设置';
+  }
+  settings.onclick=()=>expandFields(settings.getAttribute('aria-expanded')!=='true');
+  function revealField(field){
+    showPane('edit');expandFields(true);
+    field.focus();
+  }
   function persist(publish=false) {
     if(!active)return false;
     const working=collect();
     if(!el('priority').validity.valid || el('priority').value===''){
-      status('优先级应为 0 至 99 的整数',true);return false;
+      status('优先级应为 0 至 99 的整数',true);
+      if(publish)revealField(el('priority'));
+      return false;
     }
-    if(publish&&!working.title.trim()){status('请先填写文章标题',true);el('title').focus();return false}
+    if(publish&&!working.title.trim()){status('请先填写文章标题',true);revealField(el('title'));return false}
     const rows=new Map(library.rows),previous=rows.get(active)?.preview;
     const same=previous && Object.keys(working).every(field=>field==='tags'?JSON.stringify(previous.tags)===JSON.stringify(working.tags):field==='image'?working.image?.src===previous.image?.src:working[field]===previous[field]);
     const preview=publish||same?working:previous||null;
@@ -114,6 +127,8 @@
     priorStyle=style.value=data.style;
     el('visible').checked=data.visible;
     body.scrollTop=0;
+    positions.edit=positions.preview=positions.inside=0;
+    expandFields(true);
     refreshList();
     updateHeader();
     updateBody();
@@ -196,9 +211,18 @@
   });
   for (const tab of document.querySelectorAll('[data-pane-to]')) tab.onclick=()=>{
     if (tab.dataset.paneTo===root.dataset.pane) return;
+    // The sticky tabs do not reflect their document position. Restore each pane
+    // relative to the start of its content, even if the other pane is much shorter.
+    const columns=root.querySelector('.aw-columns');
+    const top=columns.getBoundingClientRect().top+scrollY-tab.parentNode.offsetHeight-8;
+    positions[root.dataset.pane]=Math.max(0,scrollY-top);
+    const atTop=scrollY<top;
+    if(root.dataset.pane==='edit')positions.inside=body.scrollTop;
     showPane(tab.dataset.paneTo);
+    const y=positions[root.dataset.pane];
+    if(!atTop||y>0)window.scrollTo(0,top+y);
+    if(root.dataset.pane==='edit')body.scrollTop=positions.inside;
     root.dispatchEvent(new CustomEvent('ga:pane',{detail:root.dataset.pane}));
-    if (el('gray-archive-preview').getBoundingClientRect().top<-120) tab.parentNode.scrollIntoView();
   };
   const snippets={heading:['## ','小标题',''],bold:['**','重点','**'],quote:['> ','引用',''],
     code:['```js\n','const n = 1;','\n```'],inline:['$','x^2','$'],math:['$$\n','E = mc^2','\n$$'],
@@ -245,7 +269,11 @@
     dialog.showModal();
   };
   el('close').onclick=()=>dialog.close();
-  dialog.onclose=()=>URL.revokeObjectURL(el('md-download').href);
+  dialog.onclose=()=>{
+    URL.revokeObjectURL(el('md-download').href);
+    for(const link of ['md-download','image-download'])el(link).removeAttribute('href');
+    el('source').textContent='';
+  };
   const manager=mountManager(library,{active:()=>active,open,flush,status});
   const requested=history.state?.article||params.get('edit')||library.active;
   const current=library.rows.get(requested);

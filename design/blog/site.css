@@ -94,3 +94,36 @@
   #gray-archive-preview[data-site] .gs-alternate .ga-figure {width:100%;margin:0;aspect-ratio:2.67;position:relative;top:auto;transform:none;}
   #gray-archive-preview[data-site] .gs-alternate .ga-figure img {clip-path:none;}
 }
+
+#gray-archive-preview[data-site] :is(.gs-type,.gs-steps) {display:none;}
+@container ga (max-width:870px) {
+  #gray-archive-preview[data-site] .ga-reader {--ga-text-size:var(--mobile-text,16px);}
+  #gray-archive-preview[data-site] .ga-file {display:none;}
+  #gray-archive-preview[data-site] .gs-type {display:flex; margin-right:1px;}
+  #gray-archive-preview[data-site] .gs-type button {min-width:44px; padding:0 9px;}
+  #gray-archive-preview[data-site] .ga-reader:not([data-brief]) .ga-index {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; background:#1e3649;
+  }
+  #gray-archive-preview[data-site] [data-contents-toggle] {min-width:0;white-space:nowrap;padding-inline:12px;gap:7px;}
+  #gray-archive-preview[data-site] [data-contents-toggle]::after {display:none;}
+  #gray-archive-preview[data-site] .ga-index::after {
+    content:'';position:absolute;inset:auto auto 0 0;height:3px;width:var(--ga-progress,0%);background:#74cbff;pointer-events:none;
+  }
+  #gray-archive-preview[data-site] .gs-steps {display:flex;align-items:center;}
+  #gray-archive-preview[data-site] .gs-steps button {
+    display:grid;place-items:center;position:relative;background:transparent;color:#e1effa;border:0;width:44px;height:48px;
+  }
+  #gray-archive-preview[data-site] .gs-steps button::before {
+    content:'';width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;rotate:-45deg;
+  }
+  #gray-archive-preview[data-site] [data-chapter='-1']::before {rotate:135deg;}
+  #gray-archive-preview[data-site] .gs-steps button::after {content:'';position:absolute;left:0;width:1px;height:18px;background:#526f84;}
+  #gray-archive-preview[data-site] .gs-steps button:disabled {color:#8299ab;}
+  #gray-archive-preview[data-site] .gs-steps button:enabled:is(:hover,:focus-visible) {background:#30536b;outline-offset:-3px;}
+  #gray-archive-preview[data-site] .ga-index[data-open] #ga-contents {max-height:min(66dvh,520px);}
+}
+@container ga (max-width:365px) {
+  #gray-archive-preview[data-site] [data-contents-toggle] svg {display:none;}
+  #gray-archive-preview[data-site] [data-current-label] {padding-left:7px;margin-left:0;}
+  #gray-archive-preview[data-site] .gs-type button {padding-inline:6px;}
+}

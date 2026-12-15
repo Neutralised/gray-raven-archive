@@ -109,3 +109,24 @@ body {margin:0; background:#eaf1f8;}
     & .aw-fields>label {grid-column:1/-1;}
   }
 }
+
+#gray-archive-preview[data-author] #toggle-fields {display:none;}
+@media(max-width:860px) {
+  #gray-archive-preview[data-author] {
+    & .aw-editor>.aw-strip:first-child span {display:none;}
+    & #toggle-fields {display:inline-flex;gap:10px;align-items:center;min-height:44px;}
+    & #toggle-fields::after {content:'';width:7px;height:7px;rotate:45deg;border:solid currentColor;border-width:0 1.5px 1.5px 0;}
+    & #toggle-fields[aria-expanded=true]::after {rotate:225deg;}
+    & .aw-strip:has([aria-expanded=false]) + .aw-fields {display:none;}
+    & .aw-tabs {z-index:5;box-shadow:0 0 0 1px #91adc4,0 4px 10px #182f451a;}
+    & .aw-body {scroll-margin-top:54px;}
+    & .aw-tools {position:sticky;top:42px;z-index:1;background:#f6faff;padding:3px 4px;}
+    & .aw-tools button {height:42px;}
+    & textarea {font-size:16px;height:clamp(245px,53dvh,580px);scroll-margin-top:94px;}
+    & .aw-fields :is(input[type=text],input[type=number],select) {font-size:16px;height:42px;scroll-margin-top:54px;}
+    & .aw-fields #title {font-size:17px;}
+    & .aw-fields .aw-picture {flex-wrap:wrap;gap:6px;}
+    & .aw-preview #rendered {font-size:16px;}
+    & #rendered :is(pre,.aw-table,.katex-display) {overscroll-behavior-x:contain;}
+  }
+}
