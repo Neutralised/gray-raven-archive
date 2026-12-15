@@ -4,6 +4,19 @@
   const one = selector => root.querySelector(selector);
   const nav = one('.ga-navigation');
   const author = root.hasAttribute('data-author');
+  // A hidden image overlays the existing sleeve only after a successful load.
+  function revealCover(img){
+    if(img.matches?.('img.ga-track-art')&&img.naturalWidth)img.classList.add('ga-art-ready');
+  }
+  root.addEventListener('load',event=>revealCover(event.target),true);
+  root.addEventListener('error',event=>{
+    const img=event.target;
+    if(img.matches?.('.ga-album-art>img')){
+      img.parentNode.className='ga-vinyl';
+      img.remove();
+    }
+  },true);
+  root.querySelectorAll('.ga-track-art').forEach(revealCover);
   const dialogs = [...root.querySelectorAll('.ga-search-dialog, #output, #operation, #access')];
   const toggle = one('[data-motion]');
   const media = matchMedia('(prefers-reduced-motion: reduce)');

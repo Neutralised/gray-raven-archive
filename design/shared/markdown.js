@@ -161,8 +161,11 @@ function createMarkdown(window) {
   md.renderer.rules.music_open=(tokens,i,options,env,renderer)=>{
     const {id,title,number,named,cover}=tokens[i].meta;
     const image=cover?renderer.renderInline([cover],options,env):'';
+    const url=!cover&&env.sleeve?.(id);
+    const auto=url?'<img class="ga-track-art" alt="" decoding="async" loading="lazy" '+
+      (env.editor?'data-src':'src')+'="'+escape(url)+'">':'';
     const art=image.startsWith('<img ')?'<div class="ga-album-art">'+image+'</div>':
-      '<div class="ga-vinyl" data-sleeve="'+(number%3)+'" aria-hidden="true"></div>';
+      '<div class="ga-vinyl" data-sleeve="'+(number%3)+'" aria-hidden="true">'+auto+'</div>';
     return '<div class="ga-track" data-track="'+id+'">'+art+
       '<div class="ga-track-info"><span class="ga-track-label">TRACK '+String(number).padStart(2,'0')+'<i></i>网易云音乐</span>'+
       (named?'':'<b>'+escape(title||'单曲 '+id)+'</b>');
@@ -257,11 +260,20 @@ function createMarkdown(window) {
     if(['art/diagram.webp','art/route-study.webp'].includes(src))return '<img class="ga-local-art" src="'+src+'" alt="'+escape(tokens[i].content)+'">';
     return '<span>〔图片 · '+escape(tokens[i].content)+'〕</span>';
   };
-  let generation=0;
-  return async (source,output,indicator)=>{
+  let generation=0,coverTimer;
+  function preview(output,html){
+    output.innerHTML=html;
+    clearTimeout(coverTimer);
+    if(editor&&window.GrayStudio)coverTimer=setTimeout(()=>{
+      if(document.querySelector('#protection[data-locked]'))return;
+      for(const img of output.querySelectorAll('.ga-track-art[data-src]'))img.src=img.dataset.src;
+    },600);
+  }
+  return async (source,output,indicator,allowAlbum=false)=>{
     const current=++generation;
     const env={editor};
-    output.innerHTML=md.render(source,env);
+    if(allowAlbum&&editor&&window.GrayStudio)env.sleeve=id=>'/studio/art/albums/'+id+'.jpg';
+    preview(output,md.render(source,env));
     indicator.textContent=env.invalid?'公式待补全':source?'已同步':'等待输入';
     if (!env.needsMath) return;
     indicator.textContent='正在排版公式';
@@ -269,7 +281,7 @@ function createMarkdown(window) {
       await loadMath();
       if (generation!==current) return;
       if (!window.katex?.renderToString) throw Error('KaTeX did not initialise');
-      output.innerHTML=md.render(source,env);
+      preview(output,md.render(source,env));
       indicator.textContent=env.invalid?'公式待补全':'已同步';
     } catch {
       if (generation===current) indicator.textContent='公式资源缺失，显示原文';

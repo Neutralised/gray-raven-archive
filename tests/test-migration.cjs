@@ -30,6 +30,9 @@ async function check(){
   const dir=rehearse(source),meta=JSON.parse(fs.readFileSync(path.join(dir,'report.json'),'utf8'));
   assert.deepEqual([meta.imported,meta.excluded,meta.unmatched],[1,1,1]);
   const digest=()=>hash(fs.readFileSync(path.join(dir,'snapshot.sqlite'))),prior=digest();
+  const sharp=require(require.resolve('sharp',{paths:[path.resolve(__dirname,'../server')]}));
+  const album=path.join(dir,'albums');fs.mkdirSync(album);
+  await sharp({create:{width:64,height:64,channels:3,background:'#4589be'}}).jpeg().toFile(path.join(album,'123.jpg'));
   const server=review(dir,port);server.listen(port,'127.0.0.1');await once(server,'listening');
   let browser;
   try{
@@ -47,6 +50,7 @@ async function check(){
       const response=await page.request.head(origin+old+suffix+'?from=test',{maxRedirects:0});
       assert.equal(response.status(),302);assert.equal(response.headers().location,url+'?from=test');
     }
+    await get('/art/albums/456.jpg',404);await get('/studio/art/albums/123.jpg',404);
     for(const width of [1440,390,320]){
       await page.setViewportSize({width,height:830});await page.goto(origin+'/migration/');
       assert.equal(await page.locator('.mr-review li').count(),1);
@@ -55,9 +59,16 @@ async function check(){
       await page.waitForFunction(()=>Math.abs(document.querySelector('[data-legacy-anchor="公式-2"]').getBoundingClientRect().top-40)<40);
       assert.equal(await page.locator('h2 .katex').count(),1);
       assert.equal(await page.locator('iframe').count(),0);
+      await page.locator('.ga-track-art.ga-art-ready').waitFor();
       assert.equal(await page.locator('a[href="https://music.163.com/song?id=123"]').count(),1);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
+    await page.route('**/art/albums/*.jpg',r=>r.fulfill({status:204}));
+    await page.reload();
+    await page.locator('.ga-track-art').evaluate(img=>img.decode().catch(()=>{}));
+    assert.equal(await page.locator('.ga-art-ready').count(),0);
+    assert(await page.locator('.ga-vinyl').isVisible());
+    await page.unroute('**/art/albums/*.jpg');
     await send('/review/sample',{id:'1'});
     const library=JSON.parse(await get('/api/library')),data=library.items[0].working;
     assert.equal(data.id,'notes');assert(!data.legacy);assert.equal(data.body.split(player).length,3);
@@ -66,6 +77,8 @@ async function check(){
     await page.setViewportSize({width:1320,height:860});
     await page.goto(origin+'/studio/?edit=notes');
     await page.waitForFunction(()=>document.querySelector('#body')?.value.includes('<iframe'));
+    await page.locator('#rendered .ga-track').scrollIntoViewIfNeeded();
+    await page.locator('#rendered .ga-track-art.ga-art-ready').waitFor();
     await page.locator('#body').evaluate(e=>{const i=e.value.indexOf('<iframe');e.setSelectionRange(i,i)});
     await page.locator('#upload').setInputFiles(path.resolve(__dirname,'../design/art/map.webp'));
     await page.locator('#rendered .ga-album-art img').evaluate(img=>img.decode());
@@ -78,6 +91,7 @@ async function check(){
     const change=(action,options={})=>send('/api/change',{action,targets:[{id:'notes',version:version++}],...options});
     await change('publish',{data:{...data,body:'## 新增\n\n'+saved.working.body}});
     assert.match(await get(url),/class="ga-album-art"/);
+    await get('/art/albums/123.jpg',404);
     await get(old,302);assert.match(await get(url),/data-legacy-anchor="公式-2"/);
     await change('withdraw');await get(old,404);await get(url,404);
     await change('publish');await get(old,302);

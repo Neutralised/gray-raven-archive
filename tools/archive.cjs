@@ -24,16 +24,17 @@ if(command!=='export'){
 }else{
   if(!fs.existsSync(filename))throw Error('找不到文章库');
   const store=openStore({filename,owner:env.GRAY_OWNER,title:env.GRAY_TITLE});
-  try{
+  async function exportSite(){
     // Write into a new directory every time, so withdrawn files cannot linger.
     fs.mkdirSync(folder);
     // An offline snapshot has no reader service. Omit password-protected online articles entirely.
     const posts=store.published().filter(post=>!post.protected);
-    const snapshot=require('../theme/render.cjs').buildPublic(posts,{title:env.GRAY_TITLE});
+    const snapshot=await require('../theme/render.cjs').buildStatic(posts,{title:env.GRAY_TITLE},path.join(data,'albums'));
     for(const [name,content] of snapshot){
       const file=path.join(folder,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,content,{flag:'wx'});
     }
     console.log(`已导出 ${posts.length} 篇公开文章`);
-  }finally{store.close()}
+  }
+  exportSite().finally(()=>store.close()).catch(error=>{console.error(error);process.exitCode=1});
 }

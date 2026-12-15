@@ -67,7 +67,7 @@ function personalize(html,user,ids){
     .replaceAll('<!-- shortcuts -->',links.replaceAll('author-preview.html','/studio/'));
 }
 function catalog(data){return 'const GrayPublic='+JSON.stringify(data).replaceAll('<','\\u003c')+';'}
-function buildPublic(posts,{root='/',title='灰域档案',redirects,description='这里收录已发布的文章。'}={},keys=process.env){
+function buildPublic(posts,{root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
   if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
   const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
   const base=shell.replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
@@ -108,7 +108,7 @@ function buildPublic(posts,{root='/',title='灰域档案',redirects,description=
     articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
     if(post.legacy)require('./legacy.cjs').publishLegacy(output,redirects,root,post.legacy,url);
-    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id});
+    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id,sleeve});
     const page=base.replace('data-public ',`data-public data-initial="${id}" `)
       .replace(/<title>.*?<\/title>/,()=>`<title>${escape(post.title)} · ${escape(title)}</title>`)
       .replace('data-panel="home"','data-panel="home" hidden').replace('aria-label="文章阅读" hidden','aria-label="文章阅读"')
@@ -121,4 +121,27 @@ function buildPublic(posts,{root='/',title='灰域档案',redirects,description=
   output.set('catalog.js',catalog({title,root,articles}));
   return output;
 }
-module.exports={buildPublic,personalize,read,catalog,render};
+// Static readers only see successfully cached local files. Encrypted posts and
+// manual artwork are excluded before performing any external lookup.
+async function buildStatic(posts,config,cacheFolder,get){
+  const ids=new Set(),covers=new Map();
+  for(const post of posts){
+    if(post.sealed||post.protected||!/music\.163\.com/i.test(post.body))continue;
+    for(const t of markdown.parse(post.body,{}))if(t.type==='music_open'&&!t.meta.cover)ids.add(t.meta.id);
+  }
+  if(!ids.size)return buildPublic(posts,config);
+  get??=require('./album-art.cjs').albumCache(cacheFolder);
+  const deadline=Date.now()+8000,queue=ids.values();
+  async function worker(){
+    for(const id of queue){
+      const bytes=await get(id,deadline);
+      if(bytes)covers.set(id,bytes);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(3,ids.size)},worker));
+  const file=id=>'art/albums/'+id+'.jpg';
+  const pages=buildPublic(posts,{...config,sleeve:id=>covers.has(id)?(config.root||'/')+file(id):null});
+  for(const [id,bytes] of covers)pages.set(file(id),bytes);
+  return pages;
+}
+module.exports={buildPublic,buildStatic,personalize,read,catalog,render};

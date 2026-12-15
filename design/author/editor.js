@@ -140,7 +140,8 @@
   }
   function updateBody() {
     el('count').textContent=body.value.replace(/\s/g,'').length+' 字符';
-    renderDraft(body.value,el('rendered'),el('preview-state'));
+    const row=online&&library.rows.get(active);
+    renderDraft(body.value,el('rendered'),el('preview-state'),!row?.protected&&!row?.liveProtected);
   }
   let paint;
   function change(event) {

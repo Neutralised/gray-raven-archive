@@ -108,7 +108,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     return {html:render(p.body,{root,assets,include:()=>{}}),lead:p.description,tag:p.tags[0]||p.category||'未分类',
       show_cover:p.visible,cover_type:p.style,cover:cover?root+'cover':null};
   }
-  let site,extension,redirects;
+  let site,extension,redirects,albums;
   function atomic(fn){
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -120,10 +120,11 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   function transaction(fn){
     const next=atomic(()=>{
       if(!fn())return;
-      const links=new Map();
-      return {pages:buildPublic(published(),{title,description,redirects:links}),links};
+      const links=new Map(),songs=new Set();
+      function sleeve(id){songs.add(id);return '/art/albums/'+id+'.jpg'}
+      return {pages:buildPublic(published(),{title,description,redirects:links,sleeve}),links,songs};
     });
-    if(next){site=next.pages;redirects=next.links}
+    if(next){site=next.pages;redirects=next.links;albums=next.songs}
   }
   transaction(()=>{
     db.exec(schema);
@@ -270,7 +271,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       return row&&canSee(user,row)&&row.working.image?.src===data.image?.src;
     },
     editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
-    redirect:route=>redirects.get(route),site:()=>site,close:()=>db.close(),
+    hasAlbum:id=>albums.has(id),redirect:route=>redirects.get(route),site:()=>site,close:()=>db.close(),
     history(user,id){
       const row=access(user,id);check(row.owner===user.id||user.role==='owner');
       return query('SELECT version,json_extract(data,\'$.title\') AS title FROM history WHERE id=? ORDER BY version DESC',id);

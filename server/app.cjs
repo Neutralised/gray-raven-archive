@@ -40,6 +40,7 @@ function createServer(options,provider=github(options),setup){
   const extension=setup?.(store,login);
   const desk=extension?.studio?extension.studio(studio()):studio();
   const scripts=new Map(privateFiles.map(file=>[file,read(file)]));
+  const album=options.album||require('../theme/album-art.cjs').albumCache(path.join(path.dirname(options.filename),'albums'));
   let snapshot;
   const previews=new Map();
   async function previewCover(id){
@@ -109,6 +110,16 @@ function createServer(options,provider=github(options),setup){
       }
       check(!post,'不支持的请求方法',405);
       const user=login.current(req);
+      const cover=/^\/(studio\/)?art\/albums\/(\d{1,18})\.jpg$/.exec(route);
+      if(cover){
+        const [,studio,id]=cover;
+        const allowed=()=>studio?!!login.current(req):store.hasAlbum(id);
+        check(allowed(),'未找到这张专辑封面',404);
+        const bytes=await album(id);
+        check(allowed(),'未找到这张专辑封面',404);
+        if(!bytes){res.writeHead(204);return res.end()}
+        return send('album.jpg',bytes);
+      }
       if(route==='/studio')return go('/studio/');
       if(route.startsWith('/studio/')){
         if(!user&&route==='/studio/')return go(extension?.loginPage||'/auth/login');
