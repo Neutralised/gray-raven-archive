@@ -21,10 +21,18 @@ markdown.renderer.rules.table_open=()=>'<div class="ga-table-wrap"><table>';
 function render(body,env){
   let section=false;
   const tokens=markdown.parse(body,env);
+  if(env.search){
+    env.search[env.id]=tokens.map(t=>{
+      if(t.type==='music_open')return t.meta.title||'';
+      if(t.type!=='inline')return t.content;
+      return t.children.map(c=>['text','code_inline','formula'].includes(c.type)?c.content:
+        ['softbreak','hardbreak'].includes(c.type)||c.tag==='br'?' ':'').join('');
+    }).filter(Boolean).join('\n');
+  }
   if(env.legacy)require('./legacy.cjs').attachHeadings(tokens,env.legacy);
   return markdown.renderer.render(tokens,markdown.options,env)
     .replace(/<pre><code(?: class="language-([\w+-]+)")?>/g,(_,lang)=>`<pre data-language="${lang||'TEXT'}" data-filename="代码示例"><code>`)
-    .replace(/^<h2(?=[ >])/gm,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2'})+(section?'</section>':'');
+    .replace(/<h2(?=[ >])/g,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2'})+(section?'</section>':'');
 }
 const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/covers.js',
   'blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
@@ -50,7 +58,7 @@ const shell=preview.replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/
     </section>
   </main>`)
   .replace('data-site aria-label','data-site data-public aria-label')
-  .replace('<head>',`<head>\n  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">`)
+  .replace('<head>',`<head>\n  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src https://music.163.com/outchain/player; base-uri 'none'; form-action 'none'">`)
   .replace('  <script defer src="blog/proposal.js">','  <script defer src="catalog.js"></script>\n  <script defer src="blog/proposal.js">')
   .replace('  <footer class="ga-wrap ga-footer"><span>', '  <footer class="ga-wrap ga-footer"><span><!-- account -->');
 function personalize(html,user,ids){
@@ -99,9 +107,8 @@ function buildPublic(posts,{root='/',title='灰域档案',redirects,description=
     }
     articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
-    search[id]=body.replace(/!\[[^\]]*\]\([^)]*\)/g,' ');
     if(post.legacy)require('./legacy.cjs').publishLegacy(output,redirects,root,post.legacy,url);
-    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy});
+    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id});
     const page=base.replace('data-public ',`data-public data-initial="${id}" `)
       .replace(/<title>.*?<\/title>/,()=>`<title>${escape(post.title)} · ${escape(title)}</title>`)
       .replace('data-panel="home"','data-panel="home" hidden').replace('aria-label="文章阅读" hidden','aria-label="文章阅读"')

@@ -2,7 +2,7 @@
 function* grayArticleText(content){
   const walker=document.createTreeWalker(content,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,node=>{
     if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
-    return node.matches('.katex-mathml,script,style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+    return node.matches('.katex-mathml,script,style,.ga-track-label,.ga-track-actions')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
   });
   for(let node; (node=walker.nextNode());)yield node.data;
 }
@@ -153,7 +153,7 @@ function* grayArticleText(content){
         anchor.setAttribute('href', '#' + heading.id);
         anchor.dataset.jump = '';
         const link = anchor.cloneNode(true);
-        if (heading.querySelector('.katex') && !heading.querySelector('a')) anchor.replaceChildren(...heading.childNodes);
+        if (!heading.querySelector('a')) anchor.replaceChildren(...heading.childNodes);
         if (!j) {
           anchor.prepend(make('span',pad(i+1)));
           link.prepend(make('span',pad(i+1)));
@@ -240,7 +240,39 @@ function* grayArticleText(content){
     const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于',author:'返回作者主页',messages:'返回消息通知','my-comments':'返回我的评论',moderation:'返回举报记录',me:'返回个人主页'}[origin];
     for (const label of all('[data-return-name]')) label.textContent = text;
   }
+  // Only the reader can request the third-party player. Keep one active frame,
+  // including when the page stays mounted behind a different view.
+  let activeTrack;
+  function closeTrack(){
+    if(!activeTrack)return;
+    const {button,frame}=activeTrack;
+    frame.remove();
+    button.setAttribute('aria-expanded','false');
+    button.textContent='展开播放器';
+    activeTrack=null;
+  }
+  prose.addEventListener('click',event=>{
+    const button=event.target.closest('[data-track-toggle]');
+    if(!button)return;
+    const card=button.closest('.ga-track'),id=card.dataset.track;
+    const closing=button===activeTrack?.button;
+    closeTrack();
+    if(closing||!/^\d{1,18}$/.test(id))return;
+    const frame=make('iframe');
+    frame.title='网易云音乐 · '+$('.ga-track-info :is(h3,b)',card).textContent;
+    frame.referrerPolicy='no-referrer';
+    frame.allow='encrypted-media';
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+    frame.src='https://music.163.com/outchain/player?type=2&id='+id+'&auto=0&height=66';
+    button.textContent='收起播放器';
+    button.setAttribute('aria-expanded','true');
+    card.append(frame);
+    activeTrack={button,frame};
+    frame.scrollIntoView({block:'nearest',behavior:still()?'instant':'smooth'});
+  });
+  window.addEventListener('pagehide',closeTrack);
   root.addEventListener('ga:relock',()=>{
+    closeTrack();
     contents();$('[data-current-label]').textContent='';
   });
   root.addEventListener('ga:return', () => {
@@ -251,6 +283,7 @@ function* grayArticleText(content){
     if (!initial && width !== root.clientWidth) trigger.scrollIntoView({block:'nearest',inline:'nearest'});
   });
   root.addEventListener('ga:article', ({detail}) => {
+    closeTrack();
     const {name,article,origin,trigger,initial,older,newer} = detail;
     featured = name === 'layers' || !!article.url;
     if (origin !== 'reading') remember(origin,trigger,initial);
@@ -288,6 +321,7 @@ function* grayArticleText(content){
   });
   root.addEventListener('ga:view', ({detail}) => {
     if (detail.view !== 'reading') {
+      closeTrack();
       expand(false);
       if (!stage && !root.hasAttribute('data-public')) {
         document.title = '灰域档案 · 设计与开发笔记';

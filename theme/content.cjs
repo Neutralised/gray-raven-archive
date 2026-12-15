@@ -32,6 +32,35 @@ function asset(file,source,ref){
   const stat=fs.statSync(target);
   if(stat.isFile()&&stat.size<=2*1024*1024)return imageData(fs.readFileSync(target));
 }
+// Only map image tokens from prose. A literal example in a fence or inline
+// code must never import an asset. Skip ambiguous matches within one paragraph.
+let imageParser;
+function importHtmlImages(body,resolve){
+  if(!/<img\s/i.test(body))return body;
+  imageParser??=require('../design/shared/markdown.js')({markdownit:require('../design/shared/vendor/markdown-it.min.js')});
+  const lines=body.split('\n');
+  for(const token of imageParser.parse(body,{})){
+    const cover=token.type==='music_open'&&token.meta.cover;
+    if(!cover&&(token.type!=='inline'||!token.map))continue;
+    const [start,end]=cover?token.meta.coverMap:token.map,refs=new Map();
+    for(const child of cover?[cover]:token.children){
+      if(child.type!=='image'||!child.meta?.original)continue;
+      const key=child.meta.original;
+      if(!refs.has(key))refs.set(key,{child,count:0});
+      refs.get(key).count++;
+    }
+    if(!refs.size)continue;
+    let block=lines.slice(start,end).join('\n');
+    for(const [source,{child,count}] of refs){
+      if(block.split(source).length!==count+1)continue;
+      const src=resolve(child.attrGet('src'));
+      if(src)block=block.replaceAll(source,()=>'<img src="'+src+'" alt="'+imageParser.utils.escapeHtml(child.content)+'">');
+    }
+    lines[start]=block;
+    lines.fill(null,start+1,end);
+  }
+  return lines.filter(line=>line!==null).join('\n');
+}
 function names(input){return (Array.isArray(input)?input.flat():[input]).filter(x=>typeof x==='string'||typeof x==='number').map(String)}
 function eligible(meta,sealed){
   return typeof meta.title==='string' && meta.title.trim() && !Object.hasOwn(meta,'password') && (sealed||(!meta.encrypt&&!Object.hasOwn(meta,'password_env'))) &&
@@ -63,13 +92,17 @@ function importHexo(folder,{allowed,allowSealed=false,now=new Date(),sourceDir='
       if(sealed&&!/^GRAY_POST_[A-Z0-9_]+$/.test(meta.password_env||''))throw Error('加密文章需指定 GRAY_POST_ 开头的 password_env');
       const image=asset(file,source,meta.cover);
       const assets={};
-      const body=meta._content.replace(/(!\[[^\]\n]*\]\()([^()\n]+)\)/g,(all,start,ref)=>{
+      function register(ref){
         const img=asset(file,source,ref);
-        if(!img)return all;
+        if(!img)return;
         const name=hash(img.src)+'.'+img.ext;
         assets[name]=img;
-        return start+'/media/'+name+')';
-      });
+        return '/media/'+name;
+      }
+      const body=importHtmlImages(meta._content.replace(/(!\[[^\]\n]*\]\()([^()\n]+)\)/g,(all,start,ref)=>{
+        const src=register(ref);
+        return src?start+src+')':all;
+      }),register);
       const protection=sealed?{sealed:{key:meta.password_env,hint:typeof meta.password_hint==='string'?meta.password_hint:''}}:{};
       const post={...protection,id,title:meta.title,date,description:typeof meta.description==='string'?meta.description:'',
         category:names(meta.categories).join(' / '),tags:names(meta.tags),body,assets,visible:meta.show_cover!==false,

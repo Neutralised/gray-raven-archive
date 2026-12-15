@@ -273,6 +273,7 @@
   };
   const snippets={heading:['## ','小标题',''],bold:['**','重点','**'],quote:['> ','引用',''],
     code:['```js\n','const n = 1;','\n```'],inline:['$','x^2','$'],math:['$$\n','E = mc^2','\n$$'],
+    music:['### 歌曲名 - 艺人\n\nAlbum: 专辑名\n\n<iframe src="https://music.163.com/outchain/player?type=2&id=','单曲编号','"></iframe>'],
     table:['| 项目 | 数值 |\n| --- | ---: |\n| ','示例',' | 1 |']};
   for(const tool of document.querySelectorAll('[data-insert]')) tool.onclick=()=>{
     const name=tool.dataset.insert;

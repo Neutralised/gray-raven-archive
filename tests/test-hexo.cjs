@@ -18,7 +18,7 @@ async function check(){
   write('package.json','{"name":"test-site","hexo":{"version":"8.1.1"}}');
   write('themes/gray-archive/_config.yml','# test');
   write('themes/gray-archive/scripts/gray.js',fs.readFileSync(path.join(root,'scripts/gray.js'),'utf8').replaceAll('../theme/',root.replaceAll('\\','/')+'/theme/'));
-  write('source/_posts/hello.md','---\ntitle: 真实文章\ndate: 2024-05-01\ncategories: 开发\ntags: [公式, 记录]\npriority: 3\ncover: first.webp\n---\n\n## 内容\n\n正文 $x^2$\n\n![资源](first.webp)');
+  write('source/_posts/hello.md','---\ntitle: 真实文章\ndate: 2024-05-01\ncategories: 开发\ntags: [公式, 记录]\npriority: 3\ncover: first.webp\n---\n\n## 内容\n\n正文 $x^2$\n\n![资源](first.webp)\n\n<figure><img alt="来自正文" src="first.webp"><figcaption>图注</figcaption></figure>\n\n~~~html\n<img src="first.webp">\n~~~');
   write('source/_posts/hello/first.webp',fs.readFileSync(path.join(root,'design/art/map.webp')));
   write('source/_posts/hidden.md','---\ntitle: secret-title\npassword: secret-code\n---\nexcluded');
   write('source/_posts/hidden/private.png','excluded');
@@ -73,6 +73,8 @@ async function check(){
   const plain=decrypt('protected');assert.match(plain,/SUPPRESSED_BODY/);assert.match(plain,/data-sealed-cover/);assert.match(plain,/data:image\/webp;base64,/);
   assert.throws(()=>decrypt('different-id'));
   const page=await read(routes.find(n=>n.startsWith('posts/')&&!n.includes('protected')));
+  assert.match(page,/<figure><img [^>]+src="\/blog\/media\/[^\"]+" alt="来自正文"><figcaption>图注<\/figcaption><\/figure>/);
+  assert.match(page,/&lt;img src=&quot;first.webp&quot;&gt;/);
   assert.match(page,/data-legacy-anchor="旧章节"/);
   const alias=await read('2024/05/01/hello/index.html');
   assert.match(alias,/href="\/blog\/posts\/post-[a-f0-9]+\/"/);assert.match(alias,/src="\/blog\/blog\/legacy.js"/);

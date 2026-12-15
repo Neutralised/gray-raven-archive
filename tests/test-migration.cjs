@@ -60,10 +60,24 @@ async function check(){
     }
     await send('/review/sample',{id:'1'});
     const library=JSON.parse(await get('/api/library')),data=library.items[0].working;
-    assert.equal(data.id,'notes');assert(!data.legacy);assert(data.body.includes(player));
-    let version=1;
+    assert.equal(data.id,'notes');assert(!data.legacy);assert.equal(data.body.split(player).length,3);
+    assert.match(await get('/migration/'),/1 张音乐卡片/);
+    // A cover uploaded immediately before an embed uses the regular media store.
+    await page.setViewportSize({width:1320,height:860});
+    await page.goto(origin+'/studio/?edit=notes');
+    await page.waitForFunction(()=>document.querySelector('#body')?.value.includes('<iframe'));
+    await page.locator('#body').evaluate(e=>{const i=e.value.indexOf('<iframe');e.setSelectionRange(i,i)});
+    await page.locator('#upload').setInputFiles(path.resolve(__dirname,'../design/art/map.webp'));
+    await page.locator('#rendered .ga-album-art img').evaluate(img=>img.decode());
+    assert.match(await page.locator('#body').inputValue(),/!\[专辑封面\]\(\/media\//);
+    await page.click('#save');
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('工作稿已保存'));
+    await page.goto(origin+'/migration/');
+    const saved=JSON.parse(await get('/api/library')).items[0];
+    let version=saved.version;
     const change=(action,options={})=>send('/api/change',{action,targets:[{id:'notes',version:version++}],...options});
-    await change('publish',{data:{...data,body:'## 新增\n\n'+data.body}});
+    await change('publish',{data:{...data,body:'## 新增\n\n'+saved.working.body}});
+    assert.match(await get(url),/class="ga-album-art"/);
     await get(old,302);assert.match(await get(url),/data-legacy-anchor="公式-2"/);
     await change('withdraw');await get(old,404);await get(url,404);
     await change('publish');await get(old,302);

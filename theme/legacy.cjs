@@ -24,22 +24,6 @@ function attachHeadings(tokens,legacy){
     if(id&&anchor.test(id))token.attrSet('data-legacy-anchor',id);
   }
 }
-// Recognise complete, standalone player paragraphs only. Leave code samples untouched.
-function convertPlayers(post,tokens){
-  const lines=post.body.split('\n');let count=0;
-  for(const t of tokens){
-    if(t.type!=='paragraph_open'||t.level!==0||t.map[1]!==t.map[0]+1)continue;
-    const index=t.map[0];
-    const match=/^\s*<iframe\s+[^<>]*?\bsrc=["']((?:https?:)?\/\/music\.163\.com\/outchain\/player\?[^"'<>]+)["'][^<>]*>\s*<\/iframe>\s*$/i.exec(lines[index]);
-    if(!match)continue;
-    const params=new URL(match[1].replaceAll('&amp;','&'),'https://music.163.com').searchParams;
-    const id=params.get('id');
-    if(params.get('type')!=='2'||!/^\d{1,18}$/.test(id||''))continue;
-    lines[index]='[在网易云音乐收听 ↗](https://music.163.com/song?id='+id+')';count++;
-  }
-  if(count)post.body=lines.join('\n');
-  return count;
-}
 function originalBuild(folder){
   const base=fs.realpathSync(folder);
   const md=require('../design/shared/markdown.js')({markdownit:require('../design/shared/vendor/markdown-it.min.js')});
@@ -64,7 +48,7 @@ function originalBuild(folder){
         if(anchor.test(id)&&!seen.has(id)){anchors[key]=id;seen.add(id)}
       });
     }
-    return {route,anchors,headings:old.length,players:convertPlayers(post,tokens)};
+    return {route,anchors,headings:old.length,players:tokens.filter(t=>t.type==='music_open').length};
   };
 }
 function publishLegacy(output,redirects,root,legacy,url){

@@ -12,14 +12,15 @@ module.exports=function report(store,summary){
   const toggle=shell.match(/<button class="ga-motion-toggle"[\s\S]*?<\/button>/)[0];
   let formulas=0,matched=0,expected=0;
   const rows=store.published().filter(p=>p.legacy).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>{
-    const {route,headings,players}=p.legacy;
+    const {route,headings}=p.legacy;
     const url=store.redirect(route),html=site.get(url.slice(1)+'index.html');
     const ids=[...html.matchAll(/data-legacy-anchor="([^"]+)"/g)].map(m=>m[1]);
+    const players=(html.match(/class="ga-track"/g)||[]).length;
     const count=(html.match(/class="katex"/g)||[]).length;
     matched+=ids.length;expected+=headings;formulas+=count;
     const old=encodeURI('/'+route),section=ids[Math.floor(ids.length/2)];
     const chapter=section?'<a href="'+old+'#'+encodeURIComponent(section)+'">章节定位</a>':'';
-    const details=[ids.length+'/'+headings+' 个旧锚点',count?count+' 处公式':'',players?players+' 个播放器已转为链接':''].filter(Boolean).join('　·　');
+    const details=[ids.length+'/'+headings+' 个旧锚点',count?count+' 处公式':'',players?players+' 张音乐卡片':''].filter(Boolean).join('　·　');
     return '<li><time>'+p.date.replaceAll('-','.')+'</time><div><h2><a href="'+url+'">'+escape(p.title)+'</a></h2><small>'+details+'</small></div>'+
       '<div class="mr-actions"><a href="'+old+'">旧址试读</a>'+chapter+'</div></li>';
   });

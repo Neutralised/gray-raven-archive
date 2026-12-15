@@ -166,7 +166,10 @@ window.GrayStudio=(()=>{
       const {name,storage:usage}=await api('upload',{image:{src}});
       storage(usage);
       if(editor.active()!==id)return;
-      const field=el('body');field.setRangeText(`\n![插图](/media/${name})\n`,field.selectionStart,field.selectionEnd,'end');
+      const field=el('body');
+      const cover=/^\s*<iframe\s+[^>]*music\.163\.com\/outchain\/player\?/i.test(field.value.slice(field.selectionEnd));
+      const text=cover?'\n\n![专辑封面](/media/'+name+')\n\n':'\n![插图](/media/'+name+')\n';
+      field.setRangeText(text,field.selectionStart,field.selectionEnd,'end');
       field.dispatchEvent(new Event('input'));field.focus();
     });
     window.addEventListener('beforeunload',event=>{if(busy||editor.dirty()){event.preventDefault();event.returnValue=true}});
