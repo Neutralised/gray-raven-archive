@@ -29,7 +29,8 @@ export function decorate(dialog){
     if(!dialog.open||dialog.hasAttribute('data-leaving'))return;
     dialog.setAttribute('data-leaving','');
     if(!root.hasAttribute('data-still')&&dialog.animate){
-      const fade=dialog.animate([{opacity:getComputedStyle(dialog).opacity},{opacity:0}],{duration:300,easing:'ease-in-out'});
+      const style=getComputedStyle(dialog),duration=Number(style.getPropertyValue('--gs-fade-ms'));
+      const fade=dialog.animate([{opacity:style.opacity},{opacity:0}],{duration,easing:'ease-in-out'});
       await fade.finished.catch(()=>{});
     }
     dialog.removeAttribute('data-leaving');close(value);change();

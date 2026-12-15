@@ -15,17 +15,9 @@
   & .gu-menu :is(a,button):is(:hover,:focus-visible){background:#dfedf9;box-shadow:inset 3px 0 #267abb;outline-offset:-2px}
   & .gu-menu b {margin-left:auto;background:#275d84;color:white;padding:1px 7px;font:600 13px/1.5 var(--ga-mono)}
   & .gu-menu [data-action=logout] {border-top:1px solid #c4d2df;margin-top:4px}
-  & .gu-avatar {display:block;position:relative;width:var(--size,35px);aspect-ratio:1;flex:none;background:linear-gradient(145deg,#e5f3fe 1%,var(--light) 61%,#fff);overflow:hidden;clip-path:polygon(0 0,100% 0,100% 83%,83% 100%,0 100%);--dark:#1c5581;--light:#88b6d6}
-  & .gu-avatar::before,& .gu-avatar::after {content:'';position:absolute;inset:0;background:linear-gradient(70deg,var(--dark) 55%,#fff6 55%,var(--dark));clip-path:polygon(0 98%,49% 12%,100% 100%,78% 100%,49% 48%,22% 100%)}
-  & .gu-avatar::after {transform:translate(22%,17%) scale(.72);opacity:.62}
-  & [data-art="1"] {--dark:#37516c;--light:#e0b55c}
-  & [data-art="2"] {--dark:#155667;--light:#71c6ca}
-  & [data-art="3"] {--dark:#6b4266;--light:#d79e8e}
-  & [data-art="4"] {--dark:#1d6359;--light:#a8c88e}
-  & [data-art="5"] {--dark:#484681;--light:#aaacdc}
-  & [data-art="1"]::before,& [data-art="4"]::before {inset:17%;clip-path:none;border-radius:50%;background:radial-gradient(circle at 70% 23%,#fff 0 22%,transparent 23%),linear-gradient(var(--dark),var(--light))}
-  & [data-art="2"]::before,& [data-art="5"]::before {clip-path:polygon(0 55%,23% 20%,41% 65%,67% 12%,100% 45%,100% 85%,70% 50%,45% 100%,22% 59%,0 94%)}
-  & :is([data-art="3"],[data-art="4"],[data-art="5"])::after {transform:rotate(180deg) translate(12%,12%)}
+  & .gu-avatar {display:grid;place-items:center;position:relative;align-self:start;width:var(--size,35px);height:var(--size,35px);flex:none;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 83%,83% 100%,0 100%);color:white;font:650 calc(var(--size,35px) * .51)/1 var(--ga-sans);user-select:none}
+  & .gu-trigger .gu-avatar,& .gu-line .gu-avatar {align-self:center}
+  & .gu-avatar img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#e7eff6}
   & .gu-profile {position:relative;isolation:isolate;border-top:3px solid #286797;background:linear-gradient(110deg,#fcfeff 15%,#f2f8fdf5 53%,#d3e3f3cc);box-shadow:0 15px 48px #28395110;clip-path:polygon(0 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%)}
   & .gu-profile::before {content:'';position:absolute;inset:0 0 0 42%;z-index:-1;background:linear-gradient(120deg,transparent 31%,#7eabd21f 31% 47%,transparent 47%),linear-gradient(60deg,transparent 50%,#ffffff80 50% 73%,transparent 73%),url("/art/map-bg.webp") right center/cover;opacity:.58;mask-image:linear-gradient(90deg,transparent,#000 60%)}
   & .gu-identity {display:flex;align-items:center;gap:clamp(16px,2.5vw,38px);padding:clamp(22px,4vw,60px)}
@@ -46,10 +38,6 @@
   & .gu-line>button {margin-left:auto}
   & .gu-choices {display:flex;align-items:center;flex-wrap:wrap;gap:9px;color:#4c657c;margin-top:7px}
   & .gu-choices span {margin-right:8px}
-  & .gu-picker {display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
-  & .gu-picker label {display:grid;justify-items:center;gap:7px;cursor:pointer;padding:12px 6px;color:#3d536a;--size:clamp(52px,5vw,76px);position:relative}
-  & .gu-picker input {opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
-  & .gu-picker label:is(:hover,:focus-within,:has(:checked)) {background:#e7f2fc;outline:2px solid #3276ae}
   & .gu-comments {border-top:1px solid #a4bbce;padding-top:30px;margin-top:42px;min-height:160px}
   & .gu-compose {display:grid;justify-items:end;gap:10px;margin-bottom:24px}
   & .gu-compose textarea {font:16px/1.6 var(--ga-sans);color:#1c344b;width:100%;background:#f3f8fb;border:1px solid #9bb5cb;padding:13px;resize:vertical}
@@ -76,7 +64,6 @@
     & .gu-line {flex-wrap:wrap;gap:14px;font-size:15px}
     & .gu-line>button {margin-left:0}
     & .gu-trigger>span {max-width:55px}
-    & .gu-picker {grid-template-columns:repeat(3,1fr)}
     & .gu-choices span {width:100%;font-size:14px}
     & .gu-choices button {flex:1;padding-inline:4px}
     & .gu-choices {gap:6px}
@@ -91,3 +78,28 @@
   }
 }
 @media(max-width:360px){#gray-archive-preview .gu-trigger>span {display:none}}
+
+/* The crop square uses the same cut corner as the displayed avatar. */
+#gray-archive-preview dialog.ga-sheet .gu-crop-form {
+  & .gu-crop {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:clamp(24px,3.4vw,56px);--size:clamp(190px,30svh,256px)}
+  & .gu-frame {position:relative;width:var(--size);height:var(--size);outline:1px solid #adbdcc;outline-offset:5px;background:#e7eff6}
+  & .gu-frame canvas {display:block;width:100%;height:100%;touch-action:none;cursor:grab;clip-path:polygon(0 0,100% 0,100% 83%,83% 100%,0 100%)}
+  & .gu-frame canvas:active {cursor:grabbing}
+  & .gu-frame:has(canvas:focus-visible){outline:2px solid #226da2}
+  & .gu-frame:has(canvas:active)::after {content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#fff9 1px,transparent 1px),linear-gradient(#fff9 1px,transparent 1px);background-size:33.333% 33.333%}
+  & .gu-crop-tools {display:grid;gap:12px;color:#38536c;line-height:1.6;font-size:14px}
+  & .gu-buttons {margin:0;flex-wrap:wrap}
+  & .gu-crop-tools label {display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;margin-top:6px;font-weight:650;color:#193955}
+  & output {font:600 15px var(--ga-mono)}
+  & input[type=range] {width:100%;margin:0;grid-column:1/-1;accent-color:#226698;height:32px;cursor:ew-resize}
+  & input:disabled {cursor:default}
+  & .gs-submit {margin-top:clamp(10px,3vh,36px)}
+  & .gs-submit button:disabled {opacity:.55;filter:none;cursor:default}
+  @media(max-width:610px){
+    & .gu-crop {grid-template-columns:minmax(0,1fr);gap:22px;--size:clamp(136px,23svh,196px)}
+    & .gu-frame {justify-self:center}
+    & .gu-crop-tools {gap:6px;font-size:13px}
+    & .gu-buttons button {flex:1}
+    & .gs-submit button {flex:1}
+  }
+}

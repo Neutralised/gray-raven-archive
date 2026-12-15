@@ -31,7 +31,7 @@
   & .gs-links {display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;margin-top:22px;color:#075891;font-weight:660;}
   & :is(.gs-links,.gs-query) button {border:0;padding:0;background:transparent;color:#075891;font-weight:660;}
   & :is(.gs-links,.gs-query,.gs-search-bottom) :is(button,a):hover {text-decoration:underline;text-underline-offset:4px;}
-  & .ga-search-dialog {width:min(650px,calc(100% - 28px));max-height:90svh;}
+  & .ga-search-dialog:not(.ga-sheet) {width:min(650px,calc(100% - 28px));max-height:90svh;}
   & .gs-query, & .gs-search-bottom {font-size:13px;font-weight:620;margin:16px 0 0;color:#364f65;}
   & .gs-search-bottom {flex-wrap:wrap;gap:4px 12px;}
   & .gs-search-bottom .gs-shortcuts {margin-left:auto;}

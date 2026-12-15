@@ -2,12 +2,13 @@
 html:has(dialog.ga-sheet[open]) {overflow:hidden}
 /* Match the legacy per-dialog ID selectors only for their outer frame. */
 #gray-archive-preview[data-author] dialog.ga-sheet:is(#operation,#access) {
-  width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;box-shadow:none;background:var(--gs-veil);
+  width:100vw;height:100%;max-width:none;max-height:none;margin:0;border:0;box-shadow:none;background:var(--gs-veil);
   &::backdrop {background:transparent;backdrop-filter:none}
 }
 #gray-archive-preview dialog.ga-sheet {
+  --gs-fade-ms:200;
   --paper-width:clamp(600px,49vw,880px);
-  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  position:fixed;inset:0;width:100vw;height:100%;max-width:none;max-height:none;
   margin:0;padding:0;border:0;box-shadow:none;overflow:hidden;color:#151e28;isolation:isolate;
   background:var(--gs-veil);
   --gs-veil:radial-gradient(ellipse 68% 70% at center,#fff 0 49%,#fffffffa 60%,#ffffffce 74%,#ffffff73 89%,#fff0 100%);
@@ -23,12 +24,14 @@ html:has(dialog.ga-sheet[open]) {overflow:hidden}
   & .gs-plane.near {width:min(20vw,45vh);height:76%;background:linear-gradient(140deg,#69738242,#626f7f1c)}
   & .gs-plane.se.near {background:linear-gradient(140deg,#72798340,#707d8c19)}
   & .gs-form::before,& .ga-dialog-head::before,& .aw-strip::before {content:'';display:block;width:73%;height:5px;background:linear-gradient(#84919b,#84919b) left center/5px 5px no-repeat,linear-gradient(90deg,#c6ced5,#e5eaed) center/100% 1px no-repeat;margin-bottom:clamp(20px,4vh,44px)}
-  & .ga-dialog-head,& .aw-strip {display:block;background:transparent;border:0;padding:0;position:static}
-  & :is(.gs-form,.ga-dialog-head,.aw-strip) h2 {font:700 clamp(29px,2.8vw,50px)/1.25 var(--ga-sans);letter-spacing:.025em;color:#10171e;text-shadow:.04em .31em .025em #79838c29;margin:0 0 .75em}
+  & .ga-dialog-head,& .aw-strip {display:block;height:auto;min-height:0;background:transparent;border:0;padding:0;position:static;margin-bottom:0}
+  & .aw-strip h2::before {content:none}
+  & .ga-search-results {height:clamp(140px,42svh,450px);overscroll-behavior:contain}
+  & :is(.gs-form,.ga-dialog-head,.aw-strip) h2 {display:block;overflow-wrap:anywhere;font:700 clamp(29px,2.8vw,50px)/1.25 var(--ga-sans);letter-spacing:.025em;color:#10171e;text-shadow:.04em .31em .025em #79838c29;margin:0 0 .75em}
   & .gs-caption {margin:0 0 21px;color:#516475;font-size:clamp(14px,1.1vw,19px);line-height:1.7;overflow-wrap:anywhere}
   & .gs-caption:empty {display:none}
   & .gs-fields {display:grid;gap:15px;min-width:0}
-  & .gs-fields :is(input:not([type=radio]),textarea), & .ga-search-field {box-sizing:border-box;display:block;width:100%;min-width:0;background:#eef0f2;color:#182733;border:0;border-bottom:2px solid #dfe4e9;padding:12px 16px;font:500 clamp(16px,1.26vw,22px)/1.5 var(--ga-sans);border-radius:0;resize:vertical}
+  & .gs-fields :is(input:not([type=radio],[type=file],[type=range]),textarea), & .ga-search-field {box-sizing:border-box;display:block;width:100%;min-width:0;background:#eef0f2;color:#182733;border:0;border-bottom:2px solid #dfe4e9;padding:12px 16px;font:500 clamp(16px,1.26vw,22px)/1.5 var(--ga-sans);border-radius:0;resize:vertical}
   & .gs-fields input:focus,& .gs-fields textarea:focus,& .ga-search-field:focus-within {outline:0;border-color:#3978a5;background:#edf3f8}
   & .ga-search-field {display:flex;padding:4px 15px}
   & .gs-error {min-height:2em;padding-top:8px;color:#993523}
@@ -45,9 +48,9 @@ html:has(dialog.ga-sheet[open]) {overflow:hidden}
 @keyframes gs-fade {from{opacity:0}to{opacity:1}}
 @keyframes gs-slide {from{transform:translateX(var(--shift))}to{transform:none}}
 #gray-archive-preview:not([data-still]) dialog.ga-sheet[open]{
-  animation:gs-fade .3s ease-out backwards;
-  & .gs-plane {animation:gs-slide .55s cubic-bezier(.18,.78,.23,1) .3s backwards}
-  & .gs-plane.near {animation-delay:.43s}
+  animation:gs-fade calc(var(--gs-fade-ms) * 1ms) ease-out backwards;
+  & .gs-plane {animation:gs-slide .45s cubic-bezier(.18,.78,.23,1) calc(var(--gs-fade-ms) * 1ms) backwards}
+  & .gs-plane.near {animation-delay:calc((var(--gs-fade-ms) + 130) * 1ms)}
   &[data-leaving] .gs-plane {animation-play-state:paused}
 }
 @media(max-width:760px){

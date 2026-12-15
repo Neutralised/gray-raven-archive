@@ -32,7 +32,7 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
       },'gu-text'));
       body.append(head);
       if(entry.reply)body.append(node('small','回复 '+(authors.get(entry.reply)||'已删除的评论')));
-      body.append(node('p',entry.text));row.append(avatar(entry.avatar),body);list.append(row);
+      body.append(node('p',entry.text));row.append(avatar(entry),body);list.append(row);
     }
   }
   await load();

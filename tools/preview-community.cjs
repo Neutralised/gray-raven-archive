@@ -3,6 +3,7 @@ const {randomBytes,scrypt,timingSafeEqual}=require('node:crypto');
 const derive=require('node:util').promisify(scrypt);
 const {createServer}=require('../server/app.cjs');
 const {check}=require('../server/store.cjs');
+const {hash,raster}=require('../theme/content.cjs');
 const {buildPublic,read,catalog}=require('../theme/render.cjs');
 const {seed}=require('./preview-team.cjs');
 const locked={...seed[1],id:'ridge',title:'山脊以北的观测记录',date:'2026-12-15',priority:20,
@@ -11,14 +12,24 @@ const field=(value,max)=>{
   check(typeof value==='string'&&value.trim()&&value.length<=max,`请填写 1 至 ${max} 个字符`,400);
   return value.trim();
 };
+// Only the square canvas export crosses the wire. Keep image bytes out of profile and comment JSON.
+function croppedAvatar(id,src){
+  if(src===null)return null;
+  const prefix='data:image/png;base64,';
+  check(typeof src==='string'&&src.startsWith(prefix)&&src.length<=400000,'请上传裁剪后的 PNG 头像',400);
+  const data=Buffer.from(src.slice(prefix.length),'base64');
+  check(data.length>=45&&raster(data)==='png'&&data.readUInt32BE(16)===256&&data.readUInt32BE(20)===256,
+    '头像尺寸应为 256 × 256 像素',400);
+  return {data,url:'/review/avatars/'+id+'/'+hash(data)+'.png'};
+}
 function community(store,login){
   const owner=store.member('1');
   const accounts=new Map(),comments=[];
-  function add(id,name,avatar,handle,credentials){
-    const account={id,name,avatar,handle,credentials,notes:[],request:''};
+  function add(id,name,handle,credentials){
+    const account={id,name,avatar:null,handle,credentials,notes:[],request:''};
     accounts.set(id,account);return account;
   }
-  add('1','北辰',0,'owner');add('2','听风',1,'author');add('3','林川',2,'editor');add('4','栖川',3,'reader');
+  add('1','北辰','owner');add('2','听风','author');add('3','林川','editor');add('4','栖川','reader');
   for(const id of ['2','3'])store.changeMember(owner,{id,role:id==='2'?'author':'editor',name:accounts.get(id).name});
   const notify=(a,text)=>a.notes.unshift({text,unread:true});
   notify(accounts.get('4'),'欢迎来到灰域档案。你可以参与讨论，也可以在个人主页申请写作权限。');
@@ -26,7 +37,7 @@ function community(store,login){
   const comment=(post,id,text,reply)=>comments.push({post,id,text,reply,no:++serial,at:Date.now()});
   comment('sample-wave','4','如果两个音的频率不是整数倍，图上会出现什么变化？');
   comment('sample-wave','1','仍然能看到两条谱线。把两个频率调得很近，还可以听到拍音。',1);
-  const profile=a=>({id:a.id,name:a.name,avatar:a.avatar});
+  const profile=a=>({id:a.id,name:a.name,avatar:a.avatar?.url||null});
   const role=a=>store.member(a.id)?.role||'reader';
   const pending=()=>[...accounts.values()].filter(a=>a.request&&role(a)==='reader');
   const session=a=>a?{...profile(a),role:role(a),unread:a.notes.filter(n=>n.unread).length+(a.id==='1'?pending().length:0)}:null;
@@ -39,7 +50,7 @@ function community(store,login){
       comments:comments.filter(c=>c.id===a.id).length};
   }
   const available=post=>typeof post==='string'&&store.site().has('posts/'+post+'/index.html');
-  const assets=['community/account.js','community/account.css','community/comments.js'];
+  const assets=['community/account.js','community/account.css','community/comments.js','community/crop.js'];
   const menu='<div class="gu-account" data-account></div>';
   const head=`<link rel="stylesheet" href="/review/community/account.css"><link rel="stylesheet" href="/shared/sheet.css"><script type="module" src="/review/community/account.js"></script></head>`;
   // Precompute the immutable example once, including its random salt and IV.
@@ -73,6 +84,11 @@ function community(store,login){
       if(route.startsWith('/auth/'))return go('/#login');
       const key=route.slice(8);
       if(!post&&assets.includes(key))return send(key,read(key));
+      if(!post&&key.startsWith('avatars/')){
+        const image=accounts.get(key.split('/')[1])?.avatar;
+        check(image&&image.url===route,'头像已更新',404);
+        return send('avatar.png',image.data);
+      }
       const a=accounts.get(login.accountId(req));
       if(!post&&key==='session')return json(session(a));
       if(!post&&key==='comments'){
@@ -92,7 +108,7 @@ function community(store,login){
           const salt=user?.credentials?.salt||randomBytes(16),hash=await derive(input.password,salt,32);
           if(key==='join'){
             check(!find(),'该账号已注册',409);
-            user=add(String(1000+accounts.size),field(input.name,16),0,handle,{salt,hash});
+            user=add(String(1000+accounts.size),field(input.name,16),handle,{salt,hash});
             notify(user,'注册成功。你可以发表评论，或在个人主页申请成为作者。');
           }else check(user?.credentials&&timingSafeEqual(user.credentials.hash,hash),'账号或密码不正确',401);
         }
@@ -102,9 +118,10 @@ function community(store,login){
       check(a,'请先登录',401);
       if(!post&&key==='me')return json(details(a));
       check(post,'没有此操作',404);
-      if(key==='profile'){
-        if(input.name!=null)a.name=field(input.name,16);
-        if(input.avatar!=null){check([0,1,2,3,4,5].includes(input.avatar));a.avatar=input.avatar}
+      if(key==='avatar'){
+        a.avatar=croppedAvatar(a.id,input.image);
+      }else if(key==='profile'){
+        a.name=field(input.name,16);
         const member=store.member(a.id);
         if(member&&a.id!=='1')store.changeMember(owner,{...member,name:a.name});
       }else if(key==='apply'){
@@ -138,5 +155,8 @@ function community(store,login){
 function demo(port=8792){
   return createServer({origin:`http://127.0.0.1:${port}`,filename:':memory:',owner:'1',ownerName:'北辰',team:true,seed},{},community);
 }
-if(require.main===module)demo().listen(8792,'127.0.0.1',()=>console.log('本机审阅 http://127.0.0.1:8792/'));
+if(require.main===module){
+  const port=Number(process.argv[2]||8792);
+  demo(port).listen(port,'127.0.0.1',()=>console.log('本机审阅 http://127.0.0.1:'+port+'/'));
+}
 module.exports={demo};

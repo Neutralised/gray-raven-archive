@@ -1,10 +1,10 @@
 # 灰域档案 · Hexo 主题原型
 
-## v0.10 独立审阅 · 账号、评论与加密文章
+## v0.10.1 独立审阅 · 账号、评论与加密文章
 
-运行 `node tools/preview-community.cjs`，打开 [审阅首页](http://127.0.0.1:8792/) 或 [解锁预览](http://127.0.0.1:8792/posts/ridge/)，演示口令为 `ridge-0617`。从右上角登录或注册，点击头像展开按身份显示的菜单。仅限本机，重启清空，请使用临时密码。正式服务仍沿用 v0.9 的账号策略。
+运行 `node tools/preview-community.cjs`，打开 [审阅首页](http://127.0.0.1:8792/) 或 [解锁预览](http://127.0.0.1:8792/posts/ridge/)，演示口令为 `ridge-0617`。从右上角登录或注册，点击头像展开按身份显示的菜单。个人主页支持上传裁剪头像或恢复昵称首字头像。仅限本机，重启清空，请使用临时密码。正式服务仍沿用 v0.9 的账号策略。
 
-[体验方法、静态加密配置与后续计划](docs/账号评论与文章加密.md) · [头像菜单](docs/screenshots/v010-menu.png) · [手机主页](docs/screenshots/v010-profile-mobile.png) · [全屏弹窗](docs/screenshots/v010-unlock.png)
+[体验方法、静态加密配置与后续计划](docs/账号评论与文章加密.md) · [头像菜单](docs/screenshots/v010-menu.png) · [手机主页](docs/screenshots/v010-profile-mobile.png) · [头像裁剪](docs/screenshots/v010-crop.png) · [成员管理](docs/screenshots/v010-members.png) · [搜索](docs/screenshots/v010-search.png) · [全屏弹窗](docs/screenshots/v010-unlock.png)
 
 
 ## v0.9 审阅版 · 先私人写作，再邀请协作

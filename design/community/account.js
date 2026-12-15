@@ -3,12 +3,22 @@ const root=document.getElementById('gray-archive-preview');
 const one=s=>root.querySelector(s),account=one('[data-account]');
 const studio=root.hasAttribute('data-author');
 const roles={owner:'站长',editor:'编辑',author:'作者',reader:'读者'};
-const names=['山岚','极昼','潮汐','薄暮','苔原','流光'];
-let user,revision=0;
+const colors=['#265b83','#21645f','#674c77','#3f5884','#85503d','#405f70'];
+const graphemes=Intl.Segmenter&&new Intl.Segmenter('zh',{granularity:'grapheme'});
+let user,revision=0,cropping=false;
 const node=(tag,text,cls)=>{
   const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;
 };
-const avatar=id=>{const el=node('i','','gu-avatar');el.dataset.art=id;el.setAttribute('aria-hidden','true');return el};
+function avatar({id,name,avatar:src}){
+  const el=node('i','','gu-avatar');el.setAttribute('aria-hidden','true');
+  const text=name.trim();
+  el.textContent=graphemes?.segment(text).containing(0)?.segment||Array.from(text)[0]||'?';
+  el.style.backgroundColor=colors[(Number(id)-1)%colors.length];
+  if(typeof src==='string'&&src){
+    const img=new Image();img.alt='';img.onerror=()=>img.remove();img.src=src;el.append(img);
+  }
+  return el;
+}
 async function api(path,input){
   const r=await fetch('/review/'+path,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify(input)}:{});
   const result=await r.json();if(!r.ok)throw Error(result.error||'请稍后重试');return result;
@@ -48,7 +58,7 @@ function header(next){
   }
   const trigger=node('button','','gu-trigger');
   trigger.setAttribute('aria-controls','gu-menu');trigger.setAttribute('aria-expanded','false');
-  trigger.setAttribute('aria-label',user.name+'，账号菜单');trigger.append(avatar(user.avatar),node('span',user.name),node('i','','gu-chevron'));
+  trigger.setAttribute('aria-label',user.name+'，账号菜单');trigger.append(avatar(user),node('span',user.name),node('i','','gu-chevron'));
   if(user.unread)trigger.classList.add('gu-unread');
   const menu=node('div','','gu-menu');menu.id='gu-menu';menu.hidden=true;
   const label=node('div','','gu-menu-title');label.append(node('strong',user.name),node('span',roles[user.role]));menu.append(label);
@@ -103,7 +113,7 @@ async function sign(join){
 function showProfile(data){
   const {user:u,request}=data;
   one('.gu-profile').hidden=one('.gu-rights').hidden=false;
-  one('[data-avatar]').replaceChildren(avatar(u.avatar));
+  one('[data-avatar]').replaceChildren(avatar(u));
   one('[data-name]').textContent=u.name;one('[data-role]').textContent=roles[u.role];
   for(const key of ['published','drafts','comments'])one('.gu-stats [data-'+key+']').textContent=data[key];
   one('[data-permission]').textContent=u.role==='reader'?(request?'已提交申请，等待站长审核':'尚未开通写作权限'):'已开通写作权限';
@@ -115,11 +125,16 @@ function showProfile(data){
   one('[data-rename]').onclick=edit({title:'请输入昵称',caption:'1 至 16 个字符，评论中会显示这个名字。',
     content:'<input name="name" aria-label="昵称" placeholder="请输入新昵称" maxlength="16" required autofocus>',
     setup:f=>{f.elements.name.value=u.name;f.elements.name.select()},submit:v=>api('profile',v)});
-  one('[data-choose]').onclick=one('[data-avatar]').onclick=edit({title:'更换头像',content:'<div class="gu-picker"></div>',
-    setup(form){names.forEach((name,id)=>{
-      const label=node('label',''),radio=document.createElement('input');radio.type='radio';radio.name='avatar';radio.value=id;radio.checked=id===u.avatar;
-      label.append(radio,avatar(id),name);form.querySelector('.gu-picker').append(label);
-    })},submit:v=>api('profile',{avatar:Number(v.avatar)})});
+  one('[data-choose]').onclick=one('[data-avatar]').onclick=safe(async()=>{
+    if(cropping)return;
+    cropping=true;
+    try{
+      const {cropAvatar}=await import('./crop.js');
+      if(one('[data-panel=me]').hidden||user!==u)return;
+      const result=await cropAvatar(root,u,{sheet,api,avatar});
+      if(result){header(result.user);showProfile(result)}
+    }finally{cropping=false}
+  });
 }
 function inbox(data){
   const list=one('.gu-inbox');list.replaceChildren();
@@ -130,7 +145,7 @@ function inbox(data){
       const next=await sheet(root,{title:approve?'批准写作申请？':'拒绝写作申请？',caption:r.name+'　·　'+r.text,confirm:approve?'批准':'拒绝',submit:()=>api('decide',{id:r.id,approve})});
       if(next){header(next.user);inbox(next)}
     }));
-    line.append(avatar(r.avatar),text,actions);list.append(line);
+    line.append(avatar(r),text,actions);list.append(line);
   }
   for(const entry of data.notes)list.append(node('div',entry.text,'gu-line'));
   if(!list.childElementCount)list.append(node('p','暂时没有新消息。','gu-line'));
