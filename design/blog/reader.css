@@ -88,8 +88,10 @@
 #gray-archive-preview .ga-reader .ga-chapter::before {top:40px;left:calc(0px - var(--ga-gutter) * .52);height:1.9em;}
 #gray-archive-preview .ga-reader .ga-chapter[data-current]::before {opacity:1;transform:scaleY(1);}
 #gray-archive-preview .ga-reader .ga-chapter h2 {font:780 24px/1.45 var(--ga-sans); color:#142733; margin:0 0 15px; letter-spacing:-.02em;}
-#gray-archive-preview .ga-reader .ga-chapter h2 a {gap:10px;}
-#gray-archive-preview .ga-reader .ga-chapter h2 a span {font-size:15px; margin-top:3px; letter-spacing:.03em;}
+#gray-archive-preview .ga-reader .ga-chapter h2 a {gap:10px;max-width:100%;}
+#gray-archive-preview .ga-reader .ga-chapter :is(h2,h3,h4) a:has(.katex) {display:block;overflow-x:auto;overflow-y:hidden;padding-block:4px;}
+#gray-archive-preview .ga-reader .ga-chapter h2 a:has(.katex) > span:first-child {margin-right:10px;}
+#gray-archive-preview .ga-reader .ga-chapter h2 a > span:first-child:not(.katex) {flex:none;white-space:nowrap;font-size:15px; margin-top:3px; letter-spacing:.03em;}
 #gray-archive-preview .ga-reader .ga-chapter h3 {margin:27px 0 12px; font:730 19px/1.55 var(--ga-sans);color:#243e51;}
 #gray-archive-preview .ga-reader .ga-chapter h4 {margin:24px 0 10px; font:690 16px/1.6 var(--ga-sans);color:#254b64;}
 #gray-archive-preview .ga-reader :is(h3,h4) a:is(:hover,:focus-visible) {color:var(--ga-blue);text-decoration:underline;text-underline-offset:5px;}
@@ -207,7 +209,7 @@ html:has(#gray-archive-preview .ga-lightbox[open]), #ga-reader-stage:has(.ga-lig
   #gray-archive-preview .ga-reader .ga-chapter::before {top:30px;}
   #gray-archive-preview .ga-reader .ga-chapter h2 {font-size:20px;margin-bottom:12px;}
   #gray-archive-preview .ga-reader .ga-chapter h2 a {gap:6px;}
-  #gray-archive-preview .ga-reader .ga-chapter h2 span {font-size:13px;}
+  #gray-archive-preview .ga-reader .ga-chapter h2 a > span:first-child:not(.katex) {font-size:13px;}
   #gray-archive-preview .ga-reader .ga-chapter h3 {font-size:18px;}
   #gray-archive-preview .ga-listing pre {font-size:13px;padding:14px 12px;}
   #gray-archive-preview .ga-listing summary {gap:8px;padding-left:11px;padding-right:72px;}

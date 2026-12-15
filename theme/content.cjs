@@ -38,7 +38,7 @@ function eligible(meta,sealed){
     !meta.hidden && !meta.private && !meta.draft && (meta.published==null||meta.published===true) &&
     (!meta.visibility||meta.visibility==='public') && (!meta.status||meta.status==='published') && (!meta.layout||meta.layout==='post');
 }
-function importHexo(folder,{allowed,allowSealed=false,now=new Date(),sourceDir='source'}={}){
+function importHexo(folder,{allowed,allowSealed=false,now=new Date(),sourceDir='source',legacy}={}){
   const project=fs.realpathSync(folder);
   const fromHost=createRequire(path.join(project,'package.json'));
   const {parse}=createRequire(fromHost.resolve('hexo'))('hexo-front-matter');
@@ -71,9 +71,14 @@ function importHexo(folder,{allowed,allowSealed=false,now=new Date(),sourceDir='
         return start+'/media/'+name+')';
       });
       const protection=sealed?{sealed:{key:meta.password_env,hint:typeof meta.password_hint==='string'?meta.password_hint:''}}:{};
-      posts.push({...protection,id,title:meta.title,date,description:typeof meta.description==='string'?meta.description:'',
+      const post={...protection,id,title:meta.title,date,description:typeof meta.description==='string'?meta.description:'',
         category:names(meta.categories).join(' / '),tags:names(meta.tags),body,assets,visible:meta.show_cover!==false,
-        priority:Math.max(0,Math.min(99,parseInt(meta.priority,10)||0)),style:image?'custom':meta.cover_type||'auto',image:image||null});
+        priority:Math.max(0,Math.min(99,parseInt(meta.priority,10)||0)),style:image?'custom':meta.cover_type||'auto',image:image||null};
+      if(legacy&&!sealed){
+        const match=legacy(post,key,meta);
+        if(match)post.legacy=match;
+      }
+      posts.push(post);
     }
   }
   walk(base);

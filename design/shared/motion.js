@@ -177,6 +177,7 @@
     });
     return;
   }
+  if(!nav)return; // Standalone review pages only need the shared backdrop.
   const dialog=one('.ga-search-dialog');
   const buttons = [...nav.querySelectorAll('a')];
   const marker=document.createElement('span');

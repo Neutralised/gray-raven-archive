@@ -14,7 +14,7 @@ async function check(){
   const temp=path.join(root,'.gray');fs.mkdirSync(temp,{recursive:true});
   const fixture=fs.mkdtempSync(path.join(temp,'hexo-'));
   function write(file,body){const dest=path.join(fixture,file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body)}
-  write('_config.yml','title: 实际站名\ntheme: gray-archive\nurl: https://example.org/blog/\nroot: /blog/\npost_asset_folder: true\n');
+  write('_config.yml','title: 实际站名\ngray_legacy_dir: old-public\ntheme: gray-archive\nurl: https://example.org/blog/\nroot: /blog/\npost_asset_folder: true\n');
   write('package.json','{"name":"test-site","hexo":{"version":"8.1.1"}}');
   write('themes/gray-archive/_config.yml','# test');
   write('themes/gray-archive/scripts/gray.js',fs.readFileSync(path.join(root,'scripts/gray.js'),'utf8').replaceAll('../theme/',root.replaceAll('\\','/')+'/theme/'));
@@ -31,6 +31,8 @@ async function check(){
   write('source/_posts/protected.md','---\ntitle: 保密样本\nid: protected\ndate: 2024-05-01\nencrypt: gray-v1\npassword_env: GRAY_POST_TEST_FIXTURE\npassword_hint: 公开提示\ndescription: SUPPRESSED_DESCRIPTION\ntags: [SUPPRESSED_TAG]\ncover: secret.webp\n---\n## SUPPRESSED_HEADING\n\nSUPPRESSED_BODY $x^2$ ![SUPPRESSED_ALT](secret.webp)');
   write('source/_posts/protected/secret.webp',fs.readFileSync(path.join(root,'design/art/diagram.webp')));
   write('source/_posts/broken.md','---\ntitle: SUPPRESSED_BROKEN\npassword_env: GRAY_POST_TEST_FIXTURE\n---\nSUPPRESSED_CLOSED');
+  write('old-public/2024/05/01/hello/index.html','<title>真实文章 · 旧站</title><h2 id="旧章节">内容</h2>');
+  write('old-public/2024/05/01/protected/index.html','<title>保密样本</title><h2 id="SUPPRESSED_HEADING">已隐藏</h2>');
   const hexo=new Hexo(fixture,{silent:true});
   await hexo.init();
   hexo.extend.renderer.register('md','html',data=>data.text,true);
@@ -71,6 +73,11 @@ async function check(){
   const plain=decrypt('protected');assert.match(plain,/SUPPRESSED_BODY/);assert.match(plain,/data-sealed-cover/);assert.match(plain,/data:image\/webp;base64,/);
   assert.throws(()=>decrypt('different-id'));
   const page=await read(routes.find(n=>n.startsWith('posts/')&&!n.includes('protected')));
+  assert.match(page,/data-legacy-anchor="旧章节"/);
+  const alias=await read('2024/05/01/hello/index.html');
+  assert.match(alias,/href="\/blog\/posts\/post-[a-f0-9]+\/"/);assert.match(alias,/src="\/blog\/blog\/legacy.js"/);
+  assert.match(await read('blog/legacy.js'),/location\.search\+location\.hash/);
+  assert(!routes.includes('2024/05/01/protected/index.html'));
   assert.match(page,/class="katex"/);assert.match(page,/src="\/blog\/media\//);assert(!page.includes('author-preview'));
   await hexo.exit();
   console.log('Hexo generated',routes.length,'allowlisted routes in an isolated project');

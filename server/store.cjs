@@ -90,7 +90,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     return all().filter(r=>!r.deleted&&r.preview).map(r=>{
       const {id,title,date,priority}=r.preview;
       if(protectedIds.has(id))return {id,title,date,priority,protected:true};
-      return withAssets({...r.preview,byline:r.byline,profile:profile(r.owner)});
+      return withAssets({...r.preview,legacy:r.legacy,byline:r.byline,profile:profile(r.owner)});
     });
   }
   function protectedPost(id,stamp,file){
@@ -108,7 +108,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     return {html:render(p.body,{root,assets,include:()=>{}}),lead:p.description,tag:p.tags[0]||p.category||'未分类',
       show_cover:p.visible,cover_type:p.style,cover:cover?root+'cover':null};
   }
-  let site,extension;
+  let site,extension,redirects;
   function atomic(fn){
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -118,7 +118,12 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   }
   // Commit public snapshots and private state together. No partial batch is observable.
   function transaction(fn){
-    site=atomic(()=>fn()?buildPublic(published(),{title,description}):site);
+    const next=atomic(()=>{
+      if(!fn())return;
+      const links=new Map();
+      return {pages:buildPublic(published(),{title,description,redirects:links}),links};
+    });
+    if(next){site=next.pages;redirects=next.links}
   }
   transaction(()=>{
     db.exec(schema);
@@ -128,10 +133,10 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     if(!prior){
       if(addon)run("INSERT INTO settings VALUES('addon',?)",addon.id);
       run("INSERT INTO settings VALUES('owner',?)",owner);
-      for(const {assets,readingCredential,...working} of seed){
+      for(const {assets,readingCredential,legacy,...working} of seed){
         if(readingCredential)savePolicy(working.id,{draft:readingCredential,live:readingCredential,stamp:randomUUID()});
         for(const [name,img] of Object.entries(assets||{}))insertMedia(name,owner,img);
-        save({owner,byline:ownerName,working,preview:working,version:1,review:false,deleted:false});
+        save({owner,byline:ownerName,legacy,working,preview:working,version:1,review:false,deleted:false});
       }
     }else check(!seed.length||addon,'只能将文章导入全新的数据库',409);
     if(addon)extension=addon.open({db,one,query,run,atomic,quota,member,setMember,discussionIndex,site:()=>site},!prior);
@@ -265,7 +270,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       return row&&canSee(user,row)&&row.working.image?.src===data.image?.src;
     },
     editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
-    site:()=>site,close:()=>db.close(),
+    redirect:route=>redirects.get(route),site:()=>site,close:()=>db.close(),
     history(user,id){
       const row=access(user,id);check(row.owner===user.id||user.role==='owner');
       return query('SELECT version,json_extract(data,\'$.title\') AS title FROM history WHERE id=? ORDER BY version DESC',id);

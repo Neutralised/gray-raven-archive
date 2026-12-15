@@ -142,17 +142,18 @@ function* grayArticleText(content){
     list.replaceChildren();
     expand(false);
     for (const [i, section] of all('.ga-chapter', prose).entries()) {
-      const name = $('h2', section).textContent;
+      const name = [...grayArticleText($('h2', section))].join('');
       const item = make('div', '', 'ga-index-item');
       chapters.push({section, item, name});
       list.append(item);
       for (const [j, heading] of all('h2,h3,h4', section).entries()) {
         if (!heading.id) heading.id = 'ga-part-' + i + '-' + j;
-        const label = heading.textContent;
+        const label = [...grayArticleText(heading)].join('');
         const anchor = make('a', label);
         anchor.setAttribute('href', '#' + heading.id);
         anchor.dataset.jump = '';
         const link = anchor.cloneNode(true);
+        if (heading.querySelector('.katex') && !heading.querySelector('a')) anchor.replaceChildren(...heading.childNodes);
         if (!j) {
           anchor.prepend(make('span',pad(i+1)));
           link.prepend(make('span',pad(i+1)));
@@ -251,7 +252,7 @@ function* grayArticleText(content){
   });
   root.addEventListener('ga:article', ({detail}) => {
     const {name,article,origin,trigger,initial,older,newer} = detail;
-    featured = name === 'layers';
+    featured = name === 'layers' || !!article.url;
     if (origin !== 'reading') remember(origin,trigger,initial);
     // Count only the visible expression, excluding the accessibility tree and TeX source.
     const text=[...grayArticleText(prose)].join('');
@@ -272,8 +273,12 @@ function* grayArticleText(content){
     contents();
     const startAt = location.hash.slice(1) || stage?.dataset.start;
     if (initial && startAt && featured) {
-      const target = document.getElementById(startAt);
-      if (target && prose.contains(target)) requestAnimationFrame(() => jump(target,false));
+      let id = startAt;
+      try { id = decodeURIComponent(startAt); } catch { /* Keep malformed fragments literal. */ }
+      const target = all('[data-legacy-anchor]',prose).find(h=>h.dataset.legacyAnchor===id) || document.getElementById(id);
+      if (target && prose.contains(target)) requestAnimationFrame(() => {
+        if (prose.contains(target)) jump(target,false);
+      });
     }
     if (!stage && !initial && !detail.comment && location.hash) {
       try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch { /* Restricted preview. */ }

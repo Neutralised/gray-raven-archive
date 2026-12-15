@@ -10,14 +10,16 @@ const {seed}=require('./preview-team.cjs');
 const {discussion}=require('./review-comments.cjs');
 const locked={...seed[1],id:'ridge',title:'山脊以北的观测记录',date:'2026-12-15',priority:20,
   sealed:{key:'GRAY_POST_RIDGE',hint:'本次阅读有效'},body:'## 雾散以前\n\n五点四十分，云海还在山谷里。第一缕光打在对面的山脊上，照亮了沿途最后一块路标。\n\n## 图上的距离\n\n地图的比例尺是 $1:25000$。用细线沿小径量出 $8\\,\\mathrm{cm}$，换算到实地正好是两公里。'};
-function openPreview(store,fresh){
+function openPreview(store,fresh,{examples=true,ownerName='北辰'}={}){
   const accounts=openCommunity(store,fresh),owner=store.member('1');
   const comments=discussion(store,accounts,owner.id);
   if(fresh){
-    for(const [id,name,handle] of [['1','北辰','owner'],['2','听风','author'],['3','林川','editor'],['4','栖川','reader']]){
+    for(const [id,name,handle] of [['1',ownerName,'owner'],['2','听风','author'],['3','林川','editor'],['4','栖川','reader']]){
       store.run('INSERT INTO accounts(id,name,handle) VALUES(?,?,?)',id,name,handle);
       if(id==='2'||id==='3')store.setMember(owner,{id,role:handle,name});
     }
+  }
+  if(fresh&&examples){
     accounts.notify('4','欢迎来到灰域档案。你可以参与讨论，也可以在个人主页申请写作权限。');
     comments.seed('4',{post:'sample-wave',text:'如果两个音的频率不是整数倍，图上会出现什么变化？'});
     comments.seed('1',{post:'sample-wave',text:'仍然能看到两条谱线。把两个频率调得很近，还可以听到拍音。',reply:1});

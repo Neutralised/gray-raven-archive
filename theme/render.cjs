@@ -21,9 +21,10 @@ markdown.renderer.rules.table_open=()=>'<div class="ga-table-wrap"><table>';
 function render(body,env){
   let section=false;
   const tokens=markdown.parse(body,env);
+  if(env.legacy)require('./legacy.cjs').attachHeadings(tokens,env.legacy);
   return markdown.renderer.render(tokens,markdown.options,env)
     .replace(/<pre><code(?: class="language-([\w+-]+)")?>/g,(_,lang)=>`<pre data-language="${lang||'TEXT'}" data-filename="代码示例"><code>`)
-    .replace(/^<h2>/gm,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2>'})+(section?'</section>':'');
+    .replace(/^<h2(?=[ >])/gm,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2'})+(section?'</section>':'');
 }
 const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/covers.js',
   'blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
@@ -58,7 +59,7 @@ function personalize(html,user,ids){
     .replaceAll('<!-- shortcuts -->',links.replaceAll('author-preview.html','/studio/'));
 }
 function catalog(data){return 'const GrayPublic='+JSON.stringify(data).replaceAll('<','\\u003c')+';'}
-function buildPublic(posts,{root='/',title='灰域档案',description='这里收录已发布的文章。'}={},keys=process.env){
+function buildPublic(posts,{root='/',title='灰域档案',redirects,description='这里收录已发布的文章。'}={},keys=process.env){
   if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
   const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
   const base=shell.replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
@@ -99,7 +100,8 @@ function buildPublic(posts,{root='/',title='灰域档案',description='这里收
     articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
     search[id]=body.replace(/!\[[^\]]*\]\([^)]*\)/g,' ');
-    const text=render(body,{root,assets:post.assets||{},include});
+    if(post.legacy)require('./legacy.cjs').publishLegacy(output,redirects,root,post.legacy,url);
+    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy});
     const page=base.replace('data-public ',`data-public data-initial="${id}" `)
       .replace(/<title>.*?<\/title>/,()=>`<title>${escape(post.title)} · ${escape(title)}</title>`)
       .replace('data-panel="home"','data-panel="home" hidden').replace('aria-label="文章阅读" hidden','aria-label="文章阅读"')

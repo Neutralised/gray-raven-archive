@@ -120,6 +120,12 @@ function createServer(options,provider=github(options),setup){
         if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
       }
       if(['/shared/sheet.js','/shared/sheet.css'].includes(route))return send(route,read(route.slice(1)));
+      if(/^\/\d{4}\//.test(route)){
+        let decoded;
+        try{decoded=decodeURIComponent(route)}catch{check(false,'地址格式错误',400)}
+        const target=store.redirect(require('../theme/legacy.cjs').legacyPath(decoded));
+        if(target){res.writeHead(302,{Location:target+url.search});return res.end()}
+      }
       const file=route.slice(1)+(route.endsWith('/')?'index.html':'');
       const content=(extension?.site?.()||store.site()).get(file);
       if(content!=null){

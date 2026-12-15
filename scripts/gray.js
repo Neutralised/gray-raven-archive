@@ -5,7 +5,9 @@ const {buildPublic}=require('../theme/render.cjs');
 let site;
 hexo.extend.generator.register('gray-archive',async function(locals){
   const allowed=new Set(locals.posts.toArray().map(post=>post.source.replaceAll('\\','/')));
-  const {posts,skipped}=importHexo(this.base_dir,{allowed,allowSealed:true,sourceDir:this.config.source_dir});
+  const archive=this.config.gray_legacy_dir;
+  const legacy=archive?require('../theme/legacy.cjs').originalBuild(require('node:path').resolve(this.base_dir,archive)):undefined;
+  const {posts,skipped}=importHexo(this.base_dir,{allowed,allowSealed:true,sourceDir:this.config.source_dir,legacy});
   this.log.info('Gray Archive: %d public, %d excluded',posts.length,skipped.length);
   for(const post of posts)if(post.sealed)post.blurred=await require('../theme/locked-cover.cjs').lockedCover(post);
   site=buildPublic(posts,this.config);

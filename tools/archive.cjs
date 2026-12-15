@@ -8,7 +8,13 @@ const data=path.resolve(env.GRAY_DATA||'.gray');
 const filename=path.join(data,'archive.sqlite');
 if(!['check','import','export'].includes(command)||!folder)throw Error('用法 node tools/archive.cjs check|import|export 目录');
 if(command!=='export'){
-  const {posts,skipped}=importHexo(folder);
+  const legacy=process.argv.includes('--legacy')?require('../theme/legacy.cjs').originalBuild(path.join(folder,'public')):undefined;
+  const {posts,skipped}=importHexo(folder,{legacy});
+  if(legacy){
+    const missing=posts.filter(p=>!p.legacy).length;
+    console.log('匹配到 '+(posts.length-missing)+' 条旧链接，未匹配 '+missing+' 条。');
+    if(missing&&command==='import')throw Error('请先核对未匹配的旧链接，未创建数据库');
+  }
   console.log(`可导入 ${posts.length} 篇，排除 ${skipped.length} 篇。`);
   if(command==='import'){
     if(fs.existsSync(filename))throw Error('仅允许导入空目录，现有文章不会被覆盖');
