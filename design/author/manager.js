@@ -11,6 +11,13 @@ function mountManager(library,editor){
   function button(label,fn,action){
     const btn=make('button',label,'aw-link');btn.type='button';btn.onclick=fn;btn.dataset.action=action;return btn;
   }
+  const online=window.GrayStudio;
+  if(online){
+    Object.assign(actions,{publish:'发布文章',submit:'提交审核',return:'撤回或退回',withdraw:'撤下文章'});
+    Object.assign(fields,{publish:'公开选中的完整工作稿，所有访客都能看到它。',submit:'提交当前工作稿给编辑和站长审核。',
+      return:'结束审核，保留工作稿和原有公开版本。',withdraw:'从站点撤下，保留工作稿。',trash:'从站点撤下并放入回收站。',
+      restore:'恢复工作稿以及删除前的公开状态。',purge:'永久删除文章和历史版本，此操作无法撤销。'});
+  }
   function show(managing,initial=false){
     const changed=root.hasAttribute('data-manage')!==managing;
     panel.hidden=!managing;
@@ -23,18 +30,35 @@ function mountManager(library,editor){
     el('manage-toggle').disabled=managing&&!editor.active();
     document.title=(managing?'文章管理':'写作台')+' · 灰域档案';
     if(managing)render();
-    else if(!initial)editor.status('本地编辑 · 修改后自动保存');
+    else if(!initial)editor.status(online?'工作稿自动保存':'本地编辑 · 修改后自动保存');
     if(changed||initial){
       if(!initial)window.scrollTo(0,0);
       root.dispatchEvent(new CustomEvent('ga:workspace',{detail:{managing,initial}}));
     }
   }
   function matches(row,tab){
+    if(tab==='review')return !!row.review;
     if(tab==='trash')return !!row.deleted;
     return !row.deleted && (tab==='all'||!!row.preview===(tab==='live'));
   }
+  function choices(ids){
+    const items=ids.map(id=>library.rows.get(id));
+    if(filter==='trash')return ['restore','purge'];
+    if(!online)return ['priority','category','tags','publish','withdraw','trash'];
+    const own=items.every(row=>row.mine),review=items.every(row=>row.review);
+    const options=[];
+    if(library.admin)options.push('priority');
+    if(library.admin||own)options.push('category','tags');
+    if(!library.author)options.push('publish');
+    if(library.author&&!review)options.push('submit');
+    if(library.team&&review)options.push('return');
+    if(library.admin)options.push('withdraw');
+    if(library.admin||own&&items.every(row=>!row.preview))options.push('trash');
+    return options;
+  }
   function selection(){
     const count=selected.size;
+    el('batch-actions').replaceChildren(...choices([...selected]).map(key=>button(actions[key],()=>ask(key,[...selected]),key)));
     selectAll.disabled=!list.querySelector('input');
     selectAll.checked=count>0 && count===list.children.length;
     selectAll.indeterminate=count>0&&!selectAll.checked;
@@ -56,7 +80,7 @@ function mountManager(library,editor){
     if(categories.has(previous))group.value=previous;
     const words=GrayLibrary.keyOf(el('query').value).split(/\s+/);
     const rows=filtered.filter(({working:w})=>{
-      const text=GrayLibrary.keyOf([w.title,w.category,...w.tags].join(' '));
+      const text=GrayLibrary.keyOf([w.title,w.category,...w.tags,library.rows.get(w.id).byline||''].join(' '));
       return (!group.value||(w.category||'未分类')===group.value)&&words.every(word=>text.includes(word));
     });
     rows.sort(({working:a},{working:b})=>{
@@ -64,7 +88,7 @@ function mountManager(library,editor){
       return (el('order').value==='priority'&&b.priority-a.priority)||b.date.localeCompare(a.date);
     });
     list.replaceChildren();
-    for(const {working:w,preview,deleted} of rows){
+    for(const {working:w,preview,deleted,review,byline,mine} of rows){
       const title=w.title.trim()||'未命名草稿';
       const row=make('div','','am-grid am-row');row.dataset.id=w.id;
       const check=make('input','');check.type='checkbox';check.value=w.id;check.setAttribute('aria-label','选择 '+title);
@@ -73,22 +97,26 @@ function mountManager(library,editor){
       const thumb=new Image(100,46);thumb.alt='';thumb.loading='lazy';thumb.src=GrayCovers.source(GrayLibrary.cover(w),{compact:true});
       const copy=make('div','');
       const edit=()=>{editor.open(w);show(false)};
-      copy.append(deleted?make('strong',title):button(title,edit,'open'),make('small',w.tags.join('   /   ')||'未添加标签'));
+      copy.append(deleted?make('strong',title):button(title,edit,'open'),make('small',(byline?byline+' · ':'')+(w.tags.join('   /   ')||'未添加标签')));
       info.append(thumb,copy);
       const badge=make('span',deleted?'已删除':!preview?'草稿':preview===w?'已展示':'有修改','am-status');
-      badge.dataset.state=deleted?'trash':!preview?'draft':preview===w?'live':'pending';
-      const priority=deleted?make('span',w.priority):button(w.priority?String(w.priority).padStart(2,'0'):'普通',()=>ask('priority',[w.id]),'priority');
+      if(online){if(review)badge.textContent='待审核';else if(!deleted&&preview===w)badge.textContent='已发布'}
+      badge.dataset.state=review?'review':deleted?'trash':!preview?'draft':preview===w?'live':'pending';
+      const priority=deleted||online&&!library.admin?make('span',w.priority):button(w.priority?String(w.priority).padStart(2,'0'):'普通',()=>ask('priority',[w.id]),'priority');
       priority.classList.add('am-rank');if(w.priority)priority.classList.add('raised');
       const actions=make('div','','am-actions');
       if(deleted)actions.append(button('恢复',()=>ask('restore',[w.id]),'restore'),button('彻底删除',()=>ask('purge',[w.id]),'purge'));
-      else actions.append(button('编辑',edit,'edit'),button('删除',()=>ask('trash',[w.id]),'trash'));
+      else {
+        actions.append(button(review&&!mine?'审阅':'编辑',edit,'edit'));
+        if(choices([w.id]).includes('trash'))actions.append(button('删除',()=>ask('trash',[w.id]),'trash'));
+        else if(review)actions.append(button(mine?'撤回':'退回',()=>ask('return',[w.id]),'return'));
+      }
       row.append(check,info,make('span',w.category||'未分类','am-category'),badge,priority,make('time',w.date.replaceAll('-','.')),actions);
       list.append(row);
     }
     if(!rows.length)list.append(make('p',filtered.length?'没有符合条件的文章，请调整搜索词或分类。':filter==='trash'?'回收站为空。':'这里还没有文章。','am-empty'));
     el('total').textContent='共 '+rows.length+' 篇';
-    const choices=filter==='trash'?['restore','purge']:['priority','category','tags','publish','withdraw','trash'];
-    el('batch-actions').replaceChildren(...choices.map(key=>button(actions[key],()=>ask(key,[...selected]),key)));
+
     selection();
   }
   function ask(action,ids){
@@ -108,12 +136,21 @@ function mountManager(library,editor){
     if(!value.hidden)value.focus();else el('cancel').focus();
   }
   attachSuggestions(value,library,()=>['category','tags'].includes(operation)?operation:null,choice=>{value.value=choice});
-  function apply(){
+  async function apply(){
     const v=value.value.trim();
     const rows=new Map(library.rows);
     if(operation==='priority'&&!/^\d{1,2}$/.test(v))throw Error('请输入 0 至 99 的整数');
     if(operation==='category'&&!v)throw Error('请输入分类');
     if(operation==='tags'&&!GrayLibrary.tags(v).length)throw Error('请至少输入一个标签');
+    if(online){
+      el('apply').disabled=true;
+      try{await online.change(operation,targets,operation==='priority'?Number(v):operation==='tags'?GrayLibrary.tags(v):v)}
+      finally{el('apply').disabled=false}
+      const current=library.rows.get(editor.active());
+      const next=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
+      dialog.close();editor.open(next?.working);show(true);
+      editor.status('已完成'+actions[operation]+' · '+targets.length+' 篇');return;
+    }
     for(const id of targets){
       const row={...rows.get(id)};
       if(operation==='purge'){
@@ -142,7 +179,7 @@ function mountManager(library,editor){
     show(true);
     editor.status(`已完成${actions[operation]} · ${targets.length} 篇`);
   }
-  el('apply').onclick=()=>{try{apply()}catch(e){el('validation').textContent=e.name==='QuotaExceededError'?'存储空间已满，操作未保存。':e.message}};
+  el('apply').onclick=async()=>{try{await apply()}catch(e){el('validation').textContent=e.name==='QuotaExceededError'?'存储空间已满，操作未保存。':e.message}};
   value.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&!e.defaultPrevented)el('apply').click()});
   el('cancel').onclick=el('cancel-x').onclick=()=>dialog.close();
   for(const tab of tabs)tab.onclick=()=>{
@@ -153,8 +190,8 @@ function mountManager(library,editor){
   selectAll.onchange=()=>{selected=new Set(selectAll.checked?[...list.querySelectorAll('input')].map(c=>c.value):[]);selection()};
   el('unselect').onclick=()=>{selected.clear();selection()};
   el('query').oninput=group.onchange=el('order').onchange=render;
-  el('manage-toggle').onclick=()=>{if(editor.flush())show(panel.hidden)};
-  el('delete').onclick=()=>{if(editor.flush())ask('trash',[editor.active()])};
+  el('manage-toggle').onclick=async()=>{if(online?await editor.flush():editor.flush())show(panel.hidden)};
+  el('delete').onclick=async()=>{if(online?await editor.flush():editor.flush())ask('trash',[editor.active()])};
   el('create').onclick=()=>{show(false);el('new').click()};
   return {show};
 }

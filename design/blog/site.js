@@ -70,19 +70,20 @@ function mountSite(root,entries,renderList,element) {
   }
   function about(){
     one('[data-about-art]').src=GrayCovers.source({cover_type:'terrain',cover_id:'gray-archive'},{compact:true});
-    renderList(one('[data-start-list]'),entries.filter(([name])=>['layers','writing','hexo'].includes(name)));
+    renderList(one('[data-start-list]'),root.hasAttribute('data-public')?entries.slice(0,3):entries.filter(([name])=>['layers','writing','hexo'].includes(name)));
   }
   one('[data-find]').onclick=()=>one('[data-open-search]').click();
   const navTitles={home:'首页',categories:'文章分类',archive:'文章归档',tags:'文章标签',about:'关于这个博客',covers:'封面图鉴',missing:'没有找到这一页'};
   root.addEventListener('ga:view',event=>{
     const name=navTitles[event.detail.view];
-    if(name) document.title=name+' · 灰域档案';
+    if(name) document.title=name+' · '+(root.hasAttribute('data-public')?GrayPublic.title:'灰域档案');
   });
   const excerptLength=65;
-  let recent,searchable;
+  let recent,searchable,fullText,loading,request=0;
   // Walk the original template, preserving the reader's math markup and skipping its duplicate source.
   function* articleText(id,post){
     yield post.lead+' ';
+    if(post.url){yield fullText?.[id]||'';return}
     if(post.markdown!=null){yield post.markdown;return}
     const content=one('#ga-entry-'+id)?.content;
     if(!content){yield post.body.flat().join(' ');return}
@@ -122,7 +123,20 @@ function mountSite(root,entries,renderList,element) {
       start=index+length;
     }
   }
-  function search(query) {
+  async function search(query) {
+    const ticket=++request;
+    if(query && root.hasAttribute('data-public') && !fullText){
+      one('[data-hits]').textContent='正在载入全文索引…';
+      try {
+        loading??=fetch(GrayPublic.root+'search.json').then(r=>{if(!r.ok)throw Error();return r.json()});
+        fullText=await loading;
+      } catch {
+        loading=null;
+        if(ticket===request)one('[data-hits]').textContent='索引暂时不可用，请重新输入';
+        return;
+      }
+      if(ticket!==request)return;
+    }
     const words=query.split(/\s+/).filter(Boolean);
     // With an empty query only the first five excerpts are visible.
     const matches=words.length ? (searchable??=entries.map(indexPost)).filter(row=>words.every(word=>row.text.includes(word)))
@@ -175,12 +189,12 @@ function mountSite(root,entries,renderList,element) {
 function setupBlog(root,entries,featured){
   const one=s=>root.querySelector(s);
   const edit=document.createElement('a');edit.dataset.write='';edit.dataset.editPost='';edit.textContent='编辑本文 ↗';
-  one('.ga-reader .ga-kicker').append(edit);
+  if(one('.ga-workspace'))one('.ga-reader .ga-kicker').append(edit);
   one('.ga-latest').hidden=entries.length<2;
   if(!featured){
     one('.ga-feature').hidden=true;
     for(const selector of ['[data-panel=home]','[data-panel=archive]','[data-panel=categories]']){
-      const empty=document.createElement('p');empty.className='am-no-posts';empty.textContent='还没有展示文章。可从写作台选择文章加入博客预览。';
+      const empty=document.createElement('p');empty.className='am-no-posts';empty.textContent=root.hasAttribute('data-public')?'还没有公开文章。':'还没有展示文章。可从写作台选择文章加入博客预览。';
       one(selector).append(empty);
     }
     one('[data-category-title]').textContent='暂无分类';
@@ -188,7 +202,7 @@ function setupBlog(root,entries,featured){
   }
   const [id,post]=featured;
   const title=one('#ga-feature-title'),link=one('.ga-primary'),tag=one('.ga-feature-kicker a'),time=one('.ga-feature-actions time');
-  link.dataset.article=id;link.href='#post/'+id;
+  link.dataset.article=id;link.href=post.url||'#post/'+id;
   if(post.title!==title.textContent)title.textContent=post.title;
   const description=one('.ga-feature-copy p');
   if(post.lead!==description.textContent)description.textContent=post.lead;

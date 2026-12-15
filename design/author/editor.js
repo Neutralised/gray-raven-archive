@@ -1,10 +1,11 @@
-(() => {
+(async () => {
+  const online=window.GrayStudio;
   const el=id=>document.getElementById(id);
   const root=el('gray-archive-preview');
   const body=el('body'), style=el('style'), drafts=el('drafts');
   const textFields=['title','description','category','body','priority'];
-  const original=featuredMarkdown(el('ga-entry-layers').content);
-  const library=GrayLibrary.load(original);
+  const original=online?'':featuredMarkdown(el('ga-entry-layers').content);
+  const library=online?await online.load():GrayLibrary.load(original);
   const labels=tagEditor(library,()=>{updateHeader();schedule()});
   attachSuggestions(el('category'),library,()=>'category',value=>{
     el('category').value=value;updateHeader();schedule();
@@ -32,6 +33,7 @@
     if(active&&!library.rows.has(active))drafts.add(new Option(el('title').value.trim()||'未命名草稿',active));
     drafts.value=active;
     const row=library.rows.get(active);
+    if(online){online.refresh(row,dirty);return}
     el('visibility').textContent=!row?.preview?'本地草稿 · 尚未加入博客预览':row.preview===row.working&&!dirty?'博客预览已同步':'修改仅保存在草稿，预览仍展示上次版本';
     el('publish').textContent=row?.preview?'更新博客预览':'加入博客预览';
   }
@@ -46,6 +48,7 @@
     showPane('edit');expandFields(true);
     field.focus();
   }
+  let edits=0,pending=Promise.resolve();
   function persist(publish=false) {
     if(!active)return false;
     const working=collect();
@@ -55,6 +58,25 @@
       return false;
     }
     if(publish&&!working.title.trim()){status('请先填写文章标题',true);revealField(el('title'));return false}
+    if(online){
+      const stamp=edits,action=publish?(library.author?'submit':'publish'):'save';
+      status(publish?'正在提交…':'正在保存…');
+      pending=pending.then(async()=>{
+        try {
+          await online.change(action,[working.id],null,working);
+          if(active===working.id&&edits===stamp){
+            dirty=false;
+            if(!library.rows.has(active)){
+              afterReview(active,'已发布至本站');return true;
+            }
+            refreshList();
+            status(publish?(library.author?'已提交审核':'已发布至本站'):'工作稿已保存');
+          }
+          return true;
+        }catch(e){dirty=true;status(e.message,true);return false}
+      });
+      return pending;
+    }
     const rows=new Map(library.rows),previous=rows.get(active)?.preview;
     const same=previous && Object.keys(working).every(field=>field==='tags'?JSON.stringify(previous.tags)===JSON.stringify(working.tags):field==='image'?working.image?.src===previous.image?.src:working[field]===previous[field]);
     const preview=publish||same?working:previous||null;
@@ -69,11 +91,21 @@
       return false;
     }
   }
-  function flush(){labels.flush();return !dirty || save()}
+  function flush(){
+    labels.flush();
+    if(!online)return !dirty||save();
+    return (async()=>{
+      clearTimeout(timer);
+      await pending;
+      if(dirty&&!await save())return false;
+      return !dirty;
+    })();
+  }
   function schedule() {
-    dirty=true;
-    if(library.rows.get(active)?.preview)el('visibility').textContent='正在修改，预览仍展示上次版本';
-    status('正在编辑 · 仅本地');
+    dirty=true;edits++;
+    if(online)online.refresh(library.rows.get(active),dirty);
+    else if(library.rows.get(active)?.preview)el('visibility').textContent='正在修改，预览仍展示上次版本';
+    status(online?'正在编辑 · 稍后自动保存':'正在编辑 · 仅本地');
     clearTimeout(timer);
     timer=setTimeout(persist,700);
   }
@@ -176,17 +208,18 @@
       if (request===revision) status('图片无法读取，已保留原封面',true);
     }
   };
-  el('new').onclick=()=>{
-    if (!flush()) return;
+  el('new').onclick=async()=>{
+    if (!(online?await flush():flush())) return;
     const id='post-'+crypto.randomUUID().slice(0,12);
     const next=GrayLibrary.clean({id});
     open(next);schedule();el('title').focus();
   };
-  drafts.onchange=()=>{
+  drafts.onchange=async()=>{
     const id=drafts.value;
-    if(!flush()){drafts.value=active;return}
+    if(!(online?await flush():flush())){drafts.value=active;return}
+    if(!library.rows.has(id)){refreshList();return}
     open(library.rows.get(id).working);
-    save();
+    if(!online)save();else status('已打开工作稿');
   };
   el('save').onclick=()=>{labels.flush();save()};
   el('publish').onclick=()=>{labels.flush();clearTimeout(timer);persist(true)};
@@ -196,6 +229,11 @@
   if (canReturn) back.lastChild.textContent=' 返回原页';
   for (const link of [back,root.querySelector('.ga-brand')]) link.addEventListener('click',event=>{
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if(online){
+      event.preventDefault();
+      flush().then(ok=>{if(ok){if(link===back&&canReturn)history.back();else location.assign(link.href)}});
+      return;
+    }
     if (!flush()) {
       event.preventDefault();
       status('草稿未保存，请先导出后再离开',true);
@@ -205,7 +243,7 @@
       history.back();
     }
   });
-  window.addEventListener('pagehide',flush);
+  if(!online)window.addEventListener('pagehide',flush);
   document.addEventListener('keydown',event=>{
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();labels.flush();if(active)save()}
   });
@@ -274,12 +312,21 @@
     for(const link of ['md-download','image-download'])el(link).removeAttribute('href');
     el('source').textContent='';
   };
-  const manager=mountManager(library,{active:()=>active,open,flush,status});
+  function afterReview(id,message){
+    const item=library.rows.get(id);
+    open((item||[...library.rows.values()].find(row=>!row.deleted))?.working);
+    if(!item)manager.show(true);
+    status(message);
+  }
+  const editor={active:()=>active,open,flush,status,afterReview,dirty:()=>dirty};
+  online?.setup(editor);
+  const manager=mountManager(library,editor);
   const requested=history.state?.article||params.get('edit')||library.active;
   const current=library.rows.get(requested);
   const start=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
   open(start?.working);
-  if(library.unavailable)status('无法读取文章库，请先导出备份',true);
+  if(online)status(params.has('edit')&&!current?'没有此文章的编辑权限':start?'已连接 · 工作稿自动保存':'新建文章，开始写作');
+  else if(library.unavailable)status('无法读取文章库，请先导出备份',true);
   else status(library.raw?'已恢复本机文章库':'示例文章 · 仅本地');
   manager.show(!start||(history.state?.managing??(location.hash==='#manage')),true);
 })();

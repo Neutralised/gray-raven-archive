@@ -225,7 +225,7 @@ function* grayArticleText(content){
     for (const [entry, next] of [[older,false],[newer,true]]) {
       if (!entry) continue;
       const link = make('a', '', next ? 'ga-next' : 'ga-prev');
-      link.href = root.hasAttribute('data-site') ? '#post/'+entry[0] : '#ga-reading-title';
+      link.href = entry[1].url || (root.hasAttribute('data-site') ? '#post/'+entry[0] : '#ga-reading-title');
       link.dataset.article = entry[0];
       const label = make('span', next ? '下一篇' : '上一篇');
       label.append(make('i','','ga-arrow'));
@@ -236,7 +236,7 @@ function* grayArticleText(content){
   function remember(origin,trigger,initial) {
     const rail = trigger.closest('.ga-window');
     source = {top:scroller.scrollTop, rail, left:rail?.scrollLeft, trigger, width:root.clientWidth, initial};
-    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于'}[origin];
+    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于',author:'返回作者主页'}[origin];
     for (const label of all('[data-return-name]')) label.textContent = text;
   }
   root.addEventListener('ga:return', () => {
@@ -275,13 +275,13 @@ function* grayArticleText(content){
     if (!stage && !initial && location.hash) {
       try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch { /* Restricted preview. */ }
     }
-    if (!stage) document.title = article.title + ' · 灰域档案';
+    if (!stage) document.title = article.title + ' · ' + (article.url?GrayPublic.title:'灰域档案');
     if (!initial && origin === 'reading' && !still()) paper.animate([{opacity:.65,translate:'0 8px'},{opacity:1,translate:'0 0'}],{duration:220,easing:'ease-out'});
   });
   root.addEventListener('ga:view', ({detail}) => {
     if (detail.view !== 'reading') {
       expand(false);
-      if (!stage) {
+      if (!stage && !root.hasAttribute('data-public')) {
         document.title = '灰域档案 · 设计与开发笔记';
         if (location.hash) {
           try { history.replaceState(history.state,'',location.href.split('#')[0]); } catch { /* Restricted preview. */ }

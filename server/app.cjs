@@ -1,0 +1,104 @@
+const http=require('node:http');
+const path=require('node:path');
+const fs=require('node:fs');
+const {check,openStore}=require('./store.cjs');
+const {auth,github}=require('./auth.cjs');
+const {personalize,read}=require('../theme/render.cjs');
+const types={'.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
+  '.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'};
+const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
+  'author/online.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
+function studio(){
+  return require('../tools/build-author.cjs').build()
+    .replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
+    .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
+    .replaceAll('site-preview.html','/').replace('  <script defer src="shared/catalog.js"></script>','  <link rel="stylesheet" href="author/online.css">')
+    .replace('<script defer src="author/editor.js">','<script defer src="author/online.js"></script>\n  <script defer src="author/editor.js">')
+    .replace('<main class="ga-wrap aw-main">',()=>'<main class="ga-wrap aw-main">'+read('author/online.html').toString())
+    .replace('<button id="publish"','<button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
+    .replace('placeholder="搜索标题、分类或标签"','placeholder="搜索标题、分类、标签或作者"')
+    .replace('示例草稿 · 仅本地','正在载入文章…').replace('更新博客预览','发布文章').replace('已展示 <b>','已发布 <b>')
+    .replace('<button data-filter="trash">','<button data-filter="review" hidden>待审核 <b></b></button><button data-filter="trash">')
+    .replace('<small>MARKDOWN</small>','<button id="insert-image">图片</button><input type="file" id="upload" accept="image/jpeg,image/png,image/webp" hidden>')
+    .replace(/<footer class="aw-foot">.*?<\/footer>/,'<footer class="aw-foot">工作稿自动保存到服务器。发布或通过审核后，访客才能看到新版本。</footer>');
+}
+async function body(req,origin){
+  check(req.headers.origin===origin&&req.headers['content-type']?.split(';')[0]==='application/json'&&req.headers['x-gray-studio']==='1');
+  let size=0;const bytes=[];
+  for await(const chunk of req){size+=chunk.length;check(size<=7000000,'请求过大',413);bytes.push(chunk)}
+  let input;
+  try{input=JSON.parse(Buffer.concat(bytes).toString())}catch{check(false,'无法读取请求',400)}
+  check(input&&typeof input==='object'&&!Array.isArray(input),'请求格式无效',400);
+  return input;
+}
+function createServer(options,provider=github(options),setup){
+  const {origin}=options;
+  const store=openStore(options),login=auth(origin,provider,store);
+  setup?.(store);
+  const desk=studio(),scripts=new Map(privateFiles.map(file=>[file,read(file)]));
+  const server=http.createServer(async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');
+    res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    function send(file,data,status=200){
+      res.writeHead(status,{'Content-Type':types[path.extname(file)]||'text/plain; charset=utf-8'});res.end(data);
+    }
+    const json=(obj,status)=>send('data.json',JSON.stringify(obj),status);
+    const go=location=>{res.writeHead(303,{Location:location});res.end()};
+    try {
+      check(req.headers.host===new URL(origin).host,'不支持的站点地址',400);
+      const url=new URL(req.url,origin),route=url.pathname;
+      check(url.origin===origin);
+      const post=req.method==='POST';
+      check(post||req.method==='GET'||req.method==='HEAD','不支持的请求方法',405);
+      if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
+      if(!post&&route==='/auth/login')return go(login.start(res));
+      if(!post&&route==='/auth/callback'){await login.finish(req,res,url.searchParams);return go('/studio/')}
+      if(route.startsWith('/api/')){
+        const input=post?await body(req,origin):null;
+        const user=login.current(req);check(user,'请重新登录后再试',401);
+        if(!post&&route==='/api/library')return json(store.list(user));
+        if(!post&&route==='/api/history')return json(store.history(user,url.searchParams.get('id')));
+        if(post&&route==='/api/logout'){login.logout(req,res);return json({ok:true})}
+        if(post&&route==='/api/change'){return json(store.change(user,input))}
+        if(post&&route==='/api/members'){
+          store.changeMember(user,input);login.revoke(input.id);return json(store.list(user));
+        }
+        if(post&&route==='/api/upload')return json({name:store.upload(user,input.image)});
+        return json({error:'没有此操作'},404);
+      }
+      check(!post,'不支持的请求方法',405);
+      const user=login.current(req);
+      if(route==='/studio')return go('/studio/');
+      if(route.startsWith('/studio/')){
+        if(!user&&route==='/studio/')return go('/auth/login');
+        check(user,'请先登录',401);
+        const file=route.slice(8);
+        if(!file)return send('index.html',desk);
+        if(scripts.has(file))return send(file,scripts.get(file));
+        if(/^media\/[a-f0-9]{64}\.(png|webp|jpg)$/.test(file))return send(file,store.image(user,file.slice(6)));
+        if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
+      }
+      const file=route.slice(1)+(route.endsWith('/')?'index.html':'');
+      const content=store.site().get(file);
+      if(content!=null)return send(file,file.endsWith('.html')?personalize(content,user,user&&store.editable(user)):content);
+      send('error.txt','找不到该页面',404);
+    }catch(error){
+      const message=error.status?error.message:'操作未完成，已保留原有版本，请重试';
+      if(req.url.startsWith('/api/'))json({error:message},error.status||500);
+      else send('error.txt',message,error.status||500);
+    }
+  });
+  server.on('close',store.close);
+  return server;
+}
+if(require.main===module){
+  const env=process.env;
+  const origin=env.GRAY_ORIGIN,port=Number(env.PORT||8787);
+  if(!origin||!env.GRAY_OWNER||!env.GITHUB_CLIENT_ID||!env.GITHUB_CLIENT_SECRET)throw Error('请先配置站点和 OAuth，见 docs/部署与协作.md');
+  const folder=path.resolve(env.GRAY_DATA||'.gray');fs.mkdirSync(folder,{recursive:true,mode:0o700});
+  createServer({origin,owner:env.GRAY_OWNER,ownerName:env.GRAY_NAME,title:env.GRAY_TITLE,team:env.GRAY_TEAM==='1',
+    filename:path.join(folder,'archive.sqlite'),clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET})
+    .listen(port,'127.0.0.1',()=>console.log('灰域档案 '+origin));
+}
+module.exports={createServer};

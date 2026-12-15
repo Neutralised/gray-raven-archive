@@ -1,0 +1,52 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const {buildPublic}=require('../theme/render.cjs');
+const {importHexo}=require('../theme/content.cjs');
+const root=path.resolve(__dirname,'..');
+const host=path.resolve(process.env.GRAY_HEXO||path.join(root,'../blog'));
+async function check(){
+  const hexoModule=require.resolve('hexo',{paths:[host,root]});
+  const Hexo=require(hexoModule);
+  // Use the installed Hexo in the disposable project without a second npm install.
+  process.env.NODE_PATH=[path.dirname(path.dirname(require.resolve('hexo/package.json',{paths:[host,root]}))),process.env.NODE_PATH].filter(Boolean).join(path.delimiter);
+  require('node:module').Module._initPaths();
+  const temp=path.join(root,'.gray');fs.mkdirSync(temp,{recursive:true});
+  const fixture=fs.mkdtempSync(path.join(temp,'hexo-'));
+  function write(file,body){const dest=path.join(fixture,file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body)}
+  write('_config.yml','title: 实际站名\ntheme: gray-archive\nurl: https://example.org/blog/\nroot: /blog/\npost_asset_folder: true\n');
+  write('package.json','{"name":"test-site","hexo":{"version":"8.1.1"}}');
+  write('themes/gray-archive/_config.yml','# test');
+  write('themes/gray-archive/scripts/gray.js',fs.readFileSync(path.join(root,'scripts/gray.js'),'utf8').replaceAll('../theme/',root.replaceAll('\\','/')+'/theme/'));
+  write('source/_posts/hello.md','---\ntitle: 真实文章\ndate: 2024-05-01\ncategories: 开发\ntags: [公式, 记录]\npriority: 3\ncover: first.webp\n---\n\n## 内容\n\n正文 $x^2$\n\n![资源](first.webp)');
+  write('source/_posts/hello/first.webp',fs.readFileSync(path.join(root,'design/art/map.webp')));
+  write('source/_posts/hidden.md','---\ntitle: secret-title\npassword: secret-code\n---\nexcluded');
+  write('source/_posts/hidden/private.png','excluded');
+  write('source/_drafts/unlisted.md','---\ntitle: excluded\n---\nexcluded');
+  write('source/_posts/no-header.md','excluded');
+  write('source/_posts/disabled.md','---\ntitle: excluded\npublished: false\n---\nexcluded');
+  write('source/_posts/later.md','---\ntitle: excluded\ndate: 2099-01-01\n---\nexcluded');
+  write('source/private.txt','excluded');
+  const hexo=new Hexo(fixture,{silent:true});
+  await hexo.init();
+  hexo.extend.renderer.register('md','html',data=>data.text,true);
+  await hexo.load();
+  const routes=hexo.route.list();
+  assert(routes.includes('catalog.js'));assert.equal(routes.filter(r=>r.startsWith('posts/')).length,1);
+  assert.equal(routes.filter(r=>r.startsWith('media/')).length,1);
+  assert(!routes.some(r=>/private|studio|author/.test(r)));
+  const read=async n=>{const bytes=[];for await(const chunk of hexo.route.get(n))bytes.push(Buffer.from(chunk));return Buffer.concat(bytes).toString()};
+  const catalog=await read('catalog.js');assert.match(catalog,/真实文章/);assert.match(catalog,/实际站名/);
+  const index=await read('search.json');
+  assert(!/excluded|secret-/.test(catalog+index));assert(!catalog.includes('正文'));assert(index.includes('正文'));
+  const page=await read(routes.find(n=>n.startsWith('posts/')));
+  assert.match(page,/class="katex"/);assert.match(page,/src="\/blog\/media\//);assert(!page.includes('author-preview'));
+  await hexo.exit();
+  console.log('Hexo generated',routes.length,'allowlisted routes in an isolated project');
+  if(process.env.GRAY_HEXO){
+    const {posts,skipped}=importHexo(host);const site=buildPublic(posts);
+    console.log('Read-only compatibility build:',posts.length,'eligible,',skipped.length,'excluded,',site.size,'routes');
+    console.log('Home / catalog / search bytes:',...['index.html','catalog.js','search.json'].map(n=>Buffer.byteLength(site.get(n))));
+  }
+}
+check();

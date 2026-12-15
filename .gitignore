@@ -7,3 +7,9 @@ Thumbs.db
 
 # Original game reference screenshots are kept locally only.
 /ref/
+
+# Private state, secrets and local builds
+/.gray/
+/.env
+/.env.*
+*.sqlite*

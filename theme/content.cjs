@@ -1,0 +1,79 @@
+const {createHash}=require('node:crypto');
+const fs=require('node:fs');
+const path=require('node:path');
+const {createRequire}=require('node:module');
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const validId=id=>typeof id==='string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(id);
+function day(value){
+  if(value instanceof Date)return [value.getFullYear(),String(value.getMonth()+1).padStart(2,'0'),String(value.getDate()).padStart(2,'0')].join('-');
+  return String(value||'').slice(0,10);
+}
+function raster(data){
+  if(!data.length||data.length>2*1024*1024)return;
+  if(data.subarray(0,8).toString('hex')==='89504e470d0a1a0a' && data.toString('ascii',12,16)==='IHDR')return 'png';
+  if(data.subarray(0,3).toString('hex')==='ffd8ff')return 'jpg';
+  if(data.toString('ascii',0,4)==='RIFF' && data.toString('ascii',8,12)==='WEBP')return 'webp';
+}
+function imageData(bytes){
+  const ext=raster(bytes);
+  if(ext)return {ext,src:`data:image/${ext==='jpg'?'jpeg':ext};base64,${bytes.toString('base64')}`};
+}
+// Only read the current post's own assets or files explicitly under source/images.
+function asset(file,source,ref){
+  if(typeof ref!=='string'||!ref||/[:\\?#\0]/.test(ref))return;
+  const stem=file.slice(0,-path.extname(file).length);
+  const global=ref.startsWith('/images/');
+  const base=global?path.join(source,'images'):stem;
+  let relative=global?ref.slice(8):ref.replace(/^\.\//,'');
+  if(relative.startsWith(path.basename(stem)+'/'))relative=relative.slice(path.basename(stem).length+1);
+  if(!/\.(?:png|jpe?g|webp)$/i.test(relative)||relative.split('/').some(s=>!s||s==='.'||s==='..'))return;
+  const target=path.resolve(base,relative);
+  if(!target.startsWith(base+path.sep)||!fs.existsSync(target)||fs.realpathSync(target)!==target)return;
+  const stat=fs.statSync(target);
+  if(stat.isFile()&&stat.size<=2*1024*1024)return imageData(fs.readFileSync(target));
+}
+function names(input){return (Array.isArray(input)?input.flat():[input]).filter(x=>typeof x==='string'||typeof x==='number').map(String)}
+function eligible(meta){
+  return typeof meta.title==='string' && meta.title.trim() && !Object.hasOwn(meta,'password') && !meta.encrypt &&
+    !meta.hidden && !meta.private && !meta.draft && (meta.published==null||meta.published===true) &&
+    (!meta.visibility||meta.visibility==='public') && (!meta.status||meta.status==='published') && (!meta.layout||meta.layout==='post');
+}
+function importHexo(folder,{allowed,now=new Date(),sourceDir='source'}={}){
+  const project=fs.realpathSync(folder);
+  const fromHost=createRequire(path.join(project,'package.json'));
+  const {parse}=createRequire(fromHost.resolve('hexo'))('hexo-front-matter');
+  const source=path.resolve(project,sourceDir),base=path.join(source,'_posts');
+  if(!base.startsWith(project+path.sep)||fs.realpathSync(base)!==base)throw Error('文章目录必须位于项目内，且不能是链接');
+  const posts=[],skipped=[],ids=new Set();
+  function walk(dir){
+    for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+      if(entry.name.startsWith('.')||entry.name.startsWith('_')||entry.isSymbolicLink())continue;
+      const file=path.join(dir,entry.name);
+      if(entry.isDirectory()){walk(file);continue}
+      if(!entry.isFile()||!(/\.md(?:own|x|arkdown)?$|\.markdown$/i.test(entry.name)))continue;
+      const key=path.relative(source,file).split(path.sep).join('/');
+      const meta=parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'').replaceAll('\r\n','\n'));
+      const date=day(meta.date||fs.statSync(file).mtime);
+      if(!eligible(meta)||(allowed&&!allowed.has(key))||!/^\d{4}-\d\d-\d\d$/.test(date)||date>day(now)||
+          (meta.date instanceof Date&&meta.date>now)){skipped.push(key);continue}
+      const id=validId(meta.id)?meta.id:validId(meta.cover_id)?meta.cover_id:'post-'+hash(key).slice(0,20);
+      if(ids.has(id))throw Error('文章标识重复 '+id);
+      ids.add(id);
+      const image=asset(file,source,meta.cover);
+      const assets={};
+      const body=meta._content.replace(/(!\[[^\]\n]*\]\()([^()\n]+)\)/g,(all,start,ref)=>{
+        const img=asset(file,source,ref);
+        if(!img)return all;
+        const name=hash(img.src)+'.'+img.ext;
+        assets[name]=img;
+        return start+'/media/'+name+')';
+      });
+      posts.push({id,title:meta.title,date,description:typeof meta.description==='string'?meta.description:'',
+        category:names(meta.categories).join(' / '),tags:names(meta.tags),body,assets,visible:meta.show_cover!==false,
+        priority:Math.max(0,Math.min(99,parseInt(meta.priority,10)||0)),style:image?'custom':meta.cover_type||'auto',image:image||null});
+    }
+  }
+  walk(base);
+  return {posts,skipped};
+}
+module.exports={importHexo,hash,raster,imageData,validId};

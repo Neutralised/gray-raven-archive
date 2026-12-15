@@ -2,7 +2,8 @@
   const root = document.getElementById('gray-archive-preview');
   if (!root) return;
   const integrated=root.hasAttribute('data-site');
-  const library=integrated ? GrayLibrary.readBlog() : null;
+  const published=root.hasAttribute('data-public')?GrayPublic:null;
+  const library=published || (integrated ? GrayLibrary.readBlog() : null);
   const articles=integrated ? library.articles : sampleArticles();
   const panels = [...root.querySelectorAll('[data-panel]')];
   const nav = [...root.querySelectorAll('.ga-navigation a')];
@@ -10,7 +11,7 @@
   const searchInput = dialog.querySelector('input');
   const searchResults = dialog.querySelector('[data-search-results]');
   const searchTrigger = root.querySelector('[data-open-search]');
-  const footerHome = root.querySelector('.ga-footer a');
+  const footerHome = root.querySelector('.ga-footer a[data-view]');
   footerHome.firstChild.textContent = '回到顶部 ';
   const tagPicker = root.querySelector('.ga-tag-picker');
   const tagList = root.querySelector('[data-tag-list]');
@@ -20,7 +21,7 @@
   let priorPanel = 'home';
   let activeTag = '界面设计';
   let readingEntry = null;
-  let currentPost;
+  let currentPost,profile;
   let sourceTop=0;
   let site;
   const workspace = root.querySelector('.ga-workspace');
@@ -35,7 +36,7 @@
     container.replaceChildren();
     for (const [name, article] of entries) {
       const link = element('a', '', 'ga-archive-row');
-      link.href = root.hasAttribute('data-site') ? '#post/'+name : '#ga-reading-title';
+      link.href = article.url || (integrated ? '#post/'+name : '#ga-reading-title');
       link.dataset.article = name;
       const time = element('time', dateText(article.date));
       time.dateTime = article.date;
@@ -62,6 +63,10 @@
       else link.removeAttribute('aria-current');
     }
     prepare(view);
+    if(published && view!=='reading'){
+      if(!initial)history.pushState(null,'',published.root+(view==='home'?'':view==='author'?'#author/'+profile:'#'+view));
+      document.title=published.title;
+    }
     if (previous !== view) root.dispatchEvent(new CustomEvent('ga:view', {detail:{previous,view}}));
     if (!initial) {
       const stage = root.closest('#ga-reader-stage');
@@ -75,20 +80,43 @@
     if (!Object.hasOwn(articles,name)) return;
     const version=++readVersion;
     let rendered;
-    if(article.markdown!=null){
+    if(article.url){
+      const pane=root.querySelector('[data-reading-prose]');
+      if(initial && root.dataset.initial===name)rendered=pane;
+      else try {
+        const response=await fetch(article.url);
+        if(!response.ok)throw Error('Page unavailable');
+        rendered=new DOMParser().parseFromString(await response.text(),'text/html').querySelector('[data-reading-prose]');
+        if(!rendered)throw Error('Article unavailable');
+      } catch {
+        if(version===readVersion)location.assign(article.url);
+        return;
+      }
+      if(version!==readVersion)return;
+      if(!initial)history.pushState(null,'',article.url);
+    }else if(article.markdown!=null){
       rendered=await site.renderMarkdown(article.markdown);
       if(version!==readVersion)return;
     }
     currentPost = name;
-    if(integrated)root.querySelector('[data-edit-post]').href='author-preview.html?edit='+encodeURIComponent(name);
+    const edit=root.querySelector('[data-edit-post]');
+    if(edit&&published)edit.hidden=root.dataset.editable!=='*'&&!root.dataset.editable?.split(',').includes(name);
+    if(edit)edit.href=(published?'/studio/':'author-preview.html')+'?edit='+encodeURIComponent(name);
+    const byline=root.querySelector('[data-byline]');
+    if(byline){
+      byline.textContent=article.byline||'';byline.hidden=!article.byline;
+      byline.href=published.root+'#author/'+article.profile;
+      byline.onclick=event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();showAuthor(article.profile)}};
+    }
     if (activePanel !== 'reading') sourceTop=window.scrollY;
     readingTitle.textContent = article.title;
     root.querySelector('[data-reading-meta]').textContent = `${article.tag} ／ ${dateText(article.date)}`;
     root.querySelector('[data-reading-lead]').textContent = article.lead;
     const prose = root.querySelector('[data-reading-prose]');
-    prose.replaceChildren();
+    if(rendered!==prose)prose.replaceChildren();
     const rich = root.querySelector('#ga-entry-' + name);
-    if (rendered) prose.append(rendered);
+    if(article.url){if(rendered!==prose)prose.append(...rendered.childNodes)}
+    else if (rendered) prose.append(rendered);
     else if (rich) prose.append(rich.content.cloneNode(true));
     else for (const [title, text] of article.body) {
       const section = element('section', '', 'ga-chapter');
@@ -105,6 +133,14 @@
     }
     show('reading', initial);
     if (!initial) returnLink.focus({ preventScroll: true });
+  }
+  function showAuthor(id,initial=false){
+    const posts=entries.filter(([,post])=>post.profile&&post.profile===id);
+    if(!posts.length)return show('missing',initial);
+    profile=id;
+    root.querySelector('[data-author-name]').textContent=posts[0][1].byline;
+    renderList(root.querySelector('[data-author-posts]'),posts);
+    show('author',initial);
   }
   function filterSearch() {
     const query = searchInput.value.trim().toLocaleLowerCase();
@@ -219,7 +255,7 @@
       item.append(svg);
     }
     const link = element('a','','ga-card');
-    link.href=root.hasAttribute('data-site') ? '#post/'+name : '#ga-reading-title';
+    link.href=post.url || (integrated ? '#post/'+name : '#ga-reading-title');
     link.dataset.article=name;
     link.setAttribute('aria-label',dateText(post.date) + '，' + post.title + '，' + post.tag);
     const node = element('div','','ga-node');
@@ -452,7 +488,7 @@
     const action=e.target.closest('[data-write]');
     if (!action || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
     const bookmark={panel:activePanel, prior:priorPanel, post:currentPost, sourceTop,
-      tag:activeTag, mode:archiveRoute.hidden?'list':'timeline', y:window.scrollY,
+      profile,tag:activeTag, mode:archiveRoute.hidden?'list':'timeline', y:window.scrollY,
       home:ready.has('home')?homeRail.scrollLeft:saved?.home,
       rail:ready.has('timeline')?archiveRail.scrollLeft:saved?.rail, category:site?.category()??saved?.category,
       gallery:galleryView?.selection(),
@@ -466,7 +502,11 @@
     e.preventDefault();
     location.assign(destination.href);
   });
-  if(integrated)window.addEventListener('pageshow',event=>{
+  if(published){
+    window.addEventListener('popstate',()=>location.reload());
+    window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+  }
+  if(integrated&&!published)window.addEventListener('pageshow',event=>{
     if(event.persisted && GrayLibrary.readBlog().revision!==library.revision)location.reload();
   });
   if (saved && panels.some(p=>p.dataset.panel===saved.panel)) {
@@ -476,7 +516,7 @@
     galleryView?.restore?.({privateContent:{cover:saved.gallery}});
     const missing=saved.panel==='reading'&&!Object.hasOwn(articles,saved.post);
     const from=missing?'archive':saved.panel==='reading'?saved.prior:saved.panel;
-    show(from,true);
+    if(from==='author')showAuthor(saved.profile,true);else show(from,true);
     let restored;
     if (!missing && saved.panel==='reading') {
       const panel=panels.find(p=>p.dataset.panel===from);
@@ -495,18 +535,19 @@
         const note=saved.fromContents && root.querySelector('#ga-contents '+selector);
         const edit=saved.edit && root.querySelector('[data-edit-post]');
         const target=note||edit;
-        (target && target.getClientRects().length ? target : workspace.querySelector(selector)).focus({preventScroll:true});
+        (target && target.getClientRects().length ? target : workspace.querySelector(selector))?.focus({preventScroll:true});
       }
       window.scrollTo(0,saved.y);
     };
     window.addEventListener('pageshow',e=>{ if(!e.persisted) Promise.resolve(restored).then(()=>requestAnimationFrame(finish)) },{once:true});
     history.replaceState({...history.state,bookmark:null},'');
   } else if (site) {
-    const target=location.hash.slice(1)||'home';
-    if(target==='timeline') {setMode('timeline');show('archive',true)}
+    const target=root.dataset.initial?'post/'+root.dataset.initial:location.hash.slice(1)||'home';
+    if(published&&target.startsWith('author/'))showAuthor(target.slice(7),true);
+    else if(target==='timeline') {setMode('timeline');show('archive',true)}
     else if(target==='search') {show('home',true);openSearch()}
     else if(target.startsWith('post/') && Object.hasOwn(articles,target.slice(5))) read(target.slice(5),root.querySelector('.ga-primary'),true);
-    else if(target.startsWith('ga-') && articles.layers && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);
+    else if(target.startsWith('ga-') && !published && articles.layers && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);
     else show(target!=='reading' && panels.some(p=>p.dataset.panel===target)?target:'missing',true);
   } else if (galleryView && location.hash === '#timeline') {
     setMode('timeline');

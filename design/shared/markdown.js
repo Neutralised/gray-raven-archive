@@ -1,6 +1,6 @@
 // Loaded by the author or a locally edited article. Parse math inside Markdown's token
 // stream so that code fences, escaped dollars and inline code stay literal.
-const renderDraft = (() => {
+function createMarkdown(window) {
   const md = window.markdownit({html:false, linkify:false, typographer:false, maxNesting:32});
   const escape = md.utils.escapeHtml;
   let mathReady;
@@ -73,10 +73,12 @@ const renderDraft = (() => {
   };
   md.renderer.rules.table_open=()=>'<div class="aw-table"><table>';
   md.renderer.rules.table_close=()=>'</table></div>';
+  if(typeof document==='undefined')return md;
   md.renderer.rules.link_open=()=>'<span class="aw-reference">';
   md.renderer.rules.link_close=()=>'</span>';
   md.renderer.rules.image=(tokens,i)=>{
     const src=tokens[i].attrGet('src');
+    if(window.GrayStudio && /^\/media\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(src))return '<img class="ga-local-art" src="/studio'+src+'" alt="'+escape(tokens[i].content)+'">';
     if(['art/diagram.webp','art/route-study.webp'].includes(src))return '<img class="ga-local-art" src="'+src+'" alt="'+escape(tokens[i].content)+'">';
     return '<span>〔图片 · '+escape(tokens[i].content)+'〕</span>';
   };
@@ -98,4 +100,6 @@ const renderDraft = (() => {
       if (generation===current) indicator.textContent='公式资源缺失，显示原文';
     }
   };
-})();
+}
+const renderDraft=typeof window!=='undefined'?createMarkdown(window):null;
+if(typeof module!=='undefined')module.exports=createMarkdown;

@@ -1,0 +1,23 @@
+      <div class="gs-account">
+        <div><small id="scope">GRAY ARCHIVE</small><strong id="identity">正在连接…</strong></div>
+        <div class="gs-actions">
+          <button class="aw-btn" id="versions">版本历史</button>
+          <button class="aw-btn" id="members" hidden>成员管理</button>
+          <button class="aw-btn" id="logout">退出登录</button>
+        </div>
+      </div>
+      <dialog id="access" aria-labelledby="access-title">
+        <div class="aw-strip"><h2 id="access-title">成员管理</h2><button class="aw-link" id="close-access">关闭 ×</button></div>
+        <section class="gs-access-body">
+          <div id="invite" hidden>
+            <p>按 GitHub 数字 ID 授权。作者可投稿，编辑还可审稿和发布。修改角色或移除成员会立即结束其会话。</p>
+            <div class="gs-invite">
+              <label>GitHub 数字 ID<input id="member-id" inputmode="numeric" maxlength="16" autocomplete="off"></label>
+              <label>公开署名<input id="member-name" maxlength="40" autocomplete="off"></label>
+              <label>角色<select id="member-role"><option value="author">作者</option><option value="editor">编辑</option></select></label>
+              <button id="grant" class="aw-btn">确认授权</button>
+            </div>
+          </div>
+          <div id="access-list"></div><p id="access-feedback" role="status"></p>
+        </section>
+      </dialog>

@@ -1,0 +1,17 @@
+// Install the repository as themes/gray-archive. Restrict the generated routes
+// to approved HTML, assets and indexes, including when other plugins are present.
+const {importHexo}=require('../theme/content.cjs');
+const {buildPublic}=require('../theme/render.cjs');
+let site;
+hexo.extend.generator.register('gray-archive',function(locals){
+  const allowed=new Set(locals.posts.toArray().map(post=>post.source.replaceAll('\\','/')));
+  const {posts,skipped}=importHexo(this.base_dir,{allowed,sourceDir:this.config.source_dir});
+  this.log.info('Gray Archive: %d public, %d excluded',posts.length,skipped.length);
+  site=buildPublic(posts,this.config);
+  return [...site].map(([path,data])=>({path,data}));
+});
+hexo.extend.filter.register('after_generate',function(){
+  if(!site)throw Error('Gray Archive failed to generate');
+  for(const file of this.route.list())if(!site.has(file))this.route.remove(file);
+  for(const [file,data] of site)this.route.set(file,data);
+},1000);

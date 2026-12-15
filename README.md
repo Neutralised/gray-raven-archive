@@ -1,5 +1,15 @@
 # 灰域档案 · Hexo 主题原型
 
+## v0.9 审阅版 · 先私人写作，再邀请协作
+
+[部署与协作指南](docs/部署与协作.md) · [访客首页](docs/screenshots/v09-guest.png) · [成员管理](docs/screenshots/v09-members.png) · [审核队列](docs/screenshots/v09-review.png) · [手机投稿](docs/screenshots/v09-author.png)
+
+运行 `node tools/preview-team.cjs`，打开 [A2 私人博客](http://127.0.0.1:8790/) 或 [B 邀请协作](http://127.0.0.1:8791/)。从页脚「成员登录」进入。演示使用独立的虚构身份和临时数据，重启即清空。正式服务使用 `node --env-file=.env server/app.cjs`，默认只有指定站长可登录。请勿将演示服务暴露在公网。
+
+`scripts/gray.js` 是 Hexo 主题入口，`theme/` 负责读取和构建公开文章，`server/` 负责身份、授权与持久化。`tests/test-hexo.cjs` 需要可解析的 Hexo 安装，设置 `GRAY_HEXO` 指向现有工程时也会进行只读兼容检查。使用 Node.js 22.22.3、Hexo 8.1.1、Playwright 和 Edge 验收。
+
+## v0.8 浏览器本地原型
+
 [v0.8 交互审阅](docs/review-v08.html) · [博客首页](design/site-preview.html) · [文章管理](design/author-preview.html#manage) · [写作台](design/author-preview.html) · [设计记录](design/设计记录.md) · [界面设计准则](design/设计准则.md) · [性能优化计划](docs/性能优化计划.md)
 
 在同一个浏览器中打开整站预览，在右上角直接选择「文章管理」或「写作台」。长文目录和搜索框底部也有这两个入口，正文还可选择「编辑本文」。管理与编辑之间切换后，点击「返回原页」即可回到离开时的位置。预览支持直接打开本地 HTML，跨页面共享本地数据已在 Edge 测试。若浏览器隔离本地文件存储，可在仓库根目录运行 `python -m http.server 8080 --bind 127.0.0.1 --directory design`，访问 `http://127.0.0.1:8080/site-preview.html`。不同来源的浏览器存储彼此独立。

@@ -1,0 +1,91 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const {hash,validId}=require('./content.cjs');
+const markdown=require('../design/shared/markdown.js')({
+  markdownit:require('../design/shared/vendor/markdown-it.min.js'),katex:require('../design/shared/vendor/katex.min.js')
+});
+const escape=markdown.utils.escapeHtml;
+const design=path.resolve(__dirname,'../design');
+const read=file=>fs.readFileSync(path.join(design,file));
+const media=/^\/media\/([a-f0-9]{64}\.(?:png|jpg|webp))$/;
+markdown.renderer.rules.image=(tokens,i,options,env)=>{
+  const token=tokens[i],src=token.attrGet('src'),alt=escape(token.content);
+  const match=media.exec(src);
+  if(!match||!Object.hasOwn(env.assets,match[1]))return `<span>〔图片 · ${alt}〕</span>`;
+  env.include(match[1],env.assets[match[1]]);
+  return `<img loading="lazy" class="ga-local-art" src="${env.root}media/${match[1]}" alt="${alt}">`;
+};
+markdown.renderer.rules.table_open=()=>'<div class="ga-table-wrap"><table>';
+function render(body,env){
+  let section=false;
+  const tokens=markdown.parse(body,env);
+  return markdown.renderer.render(tokens,markdown.options,env)
+    .replace(/<pre><code(?: class="language-([\w+-]+)")?>/g,(_,lang)=>`<pre data-language="${lang||'TEXT'}" data-filename="代码示例"><code>`)
+    .replace(/^<h2>/gm,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2>'})+(section?'</section>':'');
+}
+const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/covers.js',
+  'blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
+  'shared/vendor/katex.min.css','shared/vendor/katex.LICENSE',...['katex/fonts','shared/vendor/fonts'].flatMap(dir=>fs.readdirSync(path.join(design,dir)).filter(n=>n.endsWith('.woff2')).map(n=>dir+'/'+n))];
+const assets=new Map(files.map(file=>[file,read(file)]));
+const preview=require('../tools/build-site.cjs').build();
+const workspace=preview.match(/<div class="ga-workspace"[\s\S]*?<\/div>/)[0];
+const links=preview.match(/<div class="gs-shortcuts">[\s\S]*?<\/div>/)[0];
+const shell=preview.replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
+  .replace(workspace,'<!-- workspace -->').replaceAll(links,'<!-- shortcuts -->')
+  .replace(/<script defer src="shared\/(?:library|catalog)\.js"><\/script>/g,'')
+  .replace('katex/katex.min.css','shared/vendor/katex.min.css')
+  .replace(/<div class="ga-tag-picker"[\s\S]*?<\/div>/,'<div class="ga-tag-picker" aria-label="按标签筛选"></div>')
+  .replace(/<figure class="ga-figure"[\s\S]*?<\/figure>/,'<figure class="ga-figure"><img width="960" height="360" alt="" fetchpriority="high"></figure>')
+  .replace(/<h2 id="ga-feature-title">[\s\S]*?<\/p>/,'<h2 id="ga-feature-title"></h2><p></p>')
+  .replace('data-tag="界面设计">界面设计','data-tag="">').replace('href="#post/layers" data-article="layers"','href="#home"')
+  .replace(' datetime="2026-12-12">2026.12.12','>')
+  .replace(/<p>这里记录一个博客[\s\S]*?<\/p>/,'<p data-description></p>')
+  .replace('<div class="ga-metadata">','<div class="ga-metadata"><a data-byline hidden></a>')
+  .replace('</main>',`    <section class="ga-wrap ga-inside" data-panel="author" hidden>
+      <header class="ga-page-heading"><h1 data-author-name></h1><span class="ga-scale" aria-hidden="true"></span></header>
+      <div class="ga-archive-list" data-author-posts></div>
+    </section>
+  </main>`)
+  .replace('data-site aria-label','data-site data-public aria-label')
+  .replace('<head>',`<head>\n  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">`)
+  .replace('  <script defer src="blog/proposal.js">','  <script defer src="catalog.js"></script>\n  <script defer src="blog/proposal.js">')
+  .replace('  <footer class="ga-wrap ga-footer"><span>', '  <footer class="ga-wrap ga-footer"><span><!-- account -->');
+function personalize(html,user,ids){
+  if(!user)return html.replace('<!-- account -->','<a href="/studio/">成员登录</a>　');
+  return html.replace('data-public ',`data-public data-editable="${ids}" `).replace('<!-- workspace -->',workspace.replaceAll('author-preview.html','/studio/'))
+    .replaceAll('<!-- shortcuts -->',links.replaceAll('author-preview.html','/studio/'));
+}
+function buildPublic(posts,{root='/',title='灰域档案',description='这里收录已发布的文章。'}={}){
+  if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
+  const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
+  const base=shell.replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
+    .replaceAll('灰域档案 · 设计与开发笔记','灰域档案').replaceAll('灰域档案',()=>escape(title))
+    .replace('<p data-description></p>',()=>'<p>'+escape(description)+'</p>');
+  function include(name,img){output.set('media/'+name,Buffer.from(img.src.split(',')[1],'base64'))}
+  for(const post of posts){
+    const {id,date,priority,category,style,visible,body}=post;
+    if(!validId(id)||Object.hasOwn(articles,id))throw Error('文章 ID 无效或重复');
+    const tags=post.tags.length?post.tags:['未标记'];
+    let cover=null;
+    if(style==='custom'&&post.image){
+      const name=hash(post.image.src)+'.'+post.image.ext;
+      include(name,post.image);cover=root+'media/'+name;
+    }
+    const url=root+'posts/'+id+'/';
+    articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
+      slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
+    search[id]=body.replace(/!\[[^\]]*\]\([^)]*\)/g,' ');
+    const text=render(body,{root,assets:post.assets||{},include});
+    const page=base.replace('data-public ',`data-public data-initial="${id}" `)
+      .replace(/<title>.*?<\/title>/,()=>`<title>${escape(post.title)} · ${escape(title)}</title>`)
+      .replace('data-panel="home"','data-panel="home" hidden').replace('aria-label="文章阅读" hidden','aria-label="文章阅读"')
+      .replace('id="ga-reading-title"></h1>',()=>`id="ga-reading-title">${escape(post.title)}</h1>`)
+      .replace('data-reading-prose></div>',()=>`data-reading-prose>${text}</div>`);
+    output.set('posts/'+id+'/index.html',page);
+  }
+  output.set('index.html',base);
+  output.set('search.json',JSON.stringify(search));
+  output.set('catalog.js','const GrayPublic='+JSON.stringify({title,root,articles}).replaceAll('<','\\u003c')+';');
+  return output;
+}
+module.exports={buildPublic,personalize,read};

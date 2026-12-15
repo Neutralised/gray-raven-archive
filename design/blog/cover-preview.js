@@ -104,7 +104,7 @@ function mountCoverGallery(root, entries, featured) {
     main.alt=post.title+' · '+label;
     title.textContent=post.title;
     title.dataset.article=open.dataset.article=name;
-    if(root.hasAttribute('data-site')) title.href=open.href='#post/'+name;
+    if(root.hasAttribute('data-site')) title.href=open.href=post.url||'#post/'+name;
     find('[data-cover-type]').textContent=label;
     find('[data-cover-tag]').textContent=post.tag;
     const date=find('[data-cover-date]');

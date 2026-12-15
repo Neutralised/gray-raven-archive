@@ -127,3 +127,5 @@
   #gray-archive-preview[data-site] [data-current-label] {padding-left:7px;margin-left:0;}
   #gray-archive-preview[data-site] .gs-type button {padding-inline:6px;}
 }
+#gray-archive-preview[data-public] .ga-local-art { max-width:100%; height:auto; }
+#gray-archive-preview[data-public] .ga-footer a { white-space:nowrap; }

@@ -1,0 +1,192 @@
+const {randomUUID}=require('node:crypto');
+const {DatabaseSync}=require('node:sqlite');
+const {imageData,hash,validId}=require('../theme/content.cjs');
+const {buildPublic}=require('../theme/render.cjs');
+function check(ok,message='无权执行该操作',status=403){
+  if(!ok)throw Object.assign(new Error(message),{status});
+}
+const validUser=id=>typeof id==='string' && /^[1-9]\d{0,15}$/.test(id);
+function text(s,n){check(typeof s==='string'&&s.length<=n,'字段格式或长度不正确',400);return s}
+function tags(values){
+  check(Array.isArray(values)&&values.length<=100,'标签格式或数量不正确',400);
+  return [...new Set(values.map(v=>text(v,100).trim()).filter(Boolean))];
+}
+function picture(image){
+  if(!image)return null;
+  const match=/^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(text(image.src,2800000));
+  const data=match&&imageData(Buffer.from(match[1],'base64'));
+  check(data&&data.src===image.src,'仅支持 2 MiB 以内的 PNG、JPEG 或 WebP 图片',400);
+  return data;
+}
+function draft(input,prior,user){
+  const {id,priority,style,visible}=input;
+  check(validId(id)&&Number.isInteger(priority)&&priority>=0&&priority<=99,'标识或优先级无效',400);
+  check(user.role==='owner'||priority===(prior?.priority||0));
+  check(['terrain','signal','blueprint','auto','custom'].includes(style)&&typeof visible==='boolean','封面设置无效',400);
+  const image=style==='custom'?picture(input.image):null;
+  check(style!=='custom'||image,'请先选择封面',400);
+  return {id,title:text(input.title,300),description:text(input.description,2000),tags:tags(input.tags),
+    body:text(input.body,1000000),category:text(input.category,150),date:prior?.date||new Date().toISOString().slice(0,10),
+    priority,visible,style,image};
+}
+const canReview=(user,row)=>user.role==='editor' && row.review && !row.deleted;
+const canSee=(user,row)=>user.role==='owner'||user.id===row.owner||canReview(user,row);
+const mediaNames=body=>[...new Set(Array.from(body.matchAll(/\/media\/([a-f0-9]{64}\.(?:png|jpg|webp))/g),m=>m[1]))];
+function openStore({filename,owner,team=false,title,description,ownerName='站长',seed=[]}){
+  check(validUser(owner),'需设置站长 GitHub 数字 ID',400);
+  const db=new DatabaseSync(filename);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY, role TEXT, name TEXT);
+    CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS history(id TEXT, version INTEGER, data TEXT, PRIMARY KEY(id,version));
+    CREATE TABLE IF NOT EXISTS media(name TEXT, creator TEXT, src TEXT, PRIMARY KEY(name,creator));
+    CREATE TABLE IF NOT EXISTS events(time TEXT, actor TEXT, action TEXT, target TEXT);
+    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);`);
+  const run=(sql,...params)=>db.prepare(sql).run(...params);
+  const query=(sql,...params)=>db.prepare(sql).all(...params);
+  const one=(sql,...params)=>db.prepare(sql).get(...params);
+  const get=id=>JSON.parse(one('SELECT data FROM articles WHERE id=?',id)?.data||'null');
+  const all=()=>query('SELECT data FROM articles').map(row=>JSON.parse(row.data));
+  const save=row=>run('INSERT OR REPLACE INTO articles VALUES(?,?)',row.working.id,JSON.stringify(row));
+  const log=(user,action,target)=>run('INSERT INTO events VALUES(?,?,?,?)',new Date().toISOString(),user.id,action,target);
+  const member=id=>id===owner?{id,role:'owner',name:ownerName}:team?one('SELECT * FROM members WHERE id=?',id):undefined;
+  const insertMedia=(name,creator,img)=>run('INSERT OR IGNORE INTO media VALUES(?,?,?)',name,creator,img.src);
+  const media=name=>one('SELECT src FROM media WHERE name=? LIMIT 1',name);
+  function withAssets(post){
+    const assets=Object.create(null);
+    for(const name of mediaNames(post.body)){
+      const data=media(name);if(data)assets[name]=data;
+    }
+    return {...post,assets};
+  }
+  function profile(id){
+    const key='profile/'+id;
+    const prior=one('SELECT value FROM settings WHERE key=?',key);
+    if(prior)return prior.value;
+    const slug=randomUUID();run('INSERT INTO settings VALUES(?,?)',key,slug);return slug;
+  }
+  function published(){
+    return all().filter(r=>!r.deleted&&r.preview).map(r=>withAssets({...r.preview,byline:r.byline,profile:profile(r.owner)}));
+  }
+  let site;
+  // Commit public snapshots and private state together. No partial batch is observable.
+  function transaction(fn){
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const changed=fn();
+      const next=changed?buildPublic(published(),{title,description}):site;
+      db.exec('COMMIT');site=next;
+    }catch(error){db.exec('ROLLBACK');throw error}
+  }
+  transaction(()=>{
+    const prior=one("SELECT value FROM settings WHERE key='owner'");
+    check(!prior||prior.value===owner,'此数据库属于另一位站长',409);
+    if(!prior){
+      run("INSERT INTO settings VALUES('owner',?)",owner);
+      for(const {assets,...working} of seed){
+        for(const [name,img] of Object.entries(assets||{}))insertMedia(name,owner,img);
+        save({owner,byline:ownerName,working,preview:working,version:1,review:false,deleted:false});
+      }
+    }else check(!seed.length,'只能将文章导入全新的数据库',409);
+    return true;
+  });
+  function access(user,id){const row=get(id);check(row&&canSee(user,row));return row}
+  function visible(user,rows){
+    return rows.filter(row=>row&&canSee(user,row)).map(({owner,...row})=>({...row,mine:owner===user.id}));
+  }
+  function list(user){
+    const admin=team&&user.role==='owner';
+    return {user,team,items:visible(user,all()),
+      members:admin?query('SELECT * FROM members ORDER BY id'):[],
+      events:user.role==='owner'?query('SELECT * FROM events ORDER BY rowid DESC LIMIT 25'):[]};
+  }
+  function changeMember(user,{id,role,name}){
+    check(team&&user.role==='owner'&&validUser(id)&&id!==owner);
+    check(['editor','author','revoke'].includes(role),'角色无效',400);
+    transaction(()=>{
+      if(role==='revoke')run('DELETE FROM members WHERE id=?',id);
+      else {
+        const alias=text(name,40).trim();check(alias,'请填写公开署名',400);
+        run('INSERT OR REPLACE INTO members VALUES(?,?,?)',id,role,alias);
+      }
+      log(user,role,id);
+    });
+  }
+  function change(user,{action,targets,value,data}){
+    const admin=user.role==='owner';
+    check(Array.isArray(targets)&&targets.length>0&&targets.length<=100,'每次请选择 1 至 100 篇文章',400);
+    check(new Set(targets.map(t=>t.id)).size===targets.length,'不能重复操作同一篇文章',400);
+    transaction(()=>{
+      let rebuild=false;
+      for(const {id,version} of targets){
+        check(validId(id),'无效的文章 ID',400);
+        const old=get(id);
+        check(old?canSee(user,old):['save','submit','publish'].includes(action));
+        check(version===(old?.version||0),'版本已变化，请先导出当前修改，再刷新页面',409);
+        const row=old?{...old}:{owner:user.id,byline:user.name,deleted:false,review:false,preview:null};
+        const own=row.owner===user.id;
+        check(!row.deleted||['restore','purge'].includes(action));
+        if(data!=null){
+          check(targets.length===1&&['save','submit','publish'].includes(action)&&data.id===id);
+          row.working=draft(data,row.working,user);
+          for(const file of mediaNames(row.working.body))check(one('SELECT 1 FROM media WHERE name=? AND creator=?',file,user.id)||
+            (old&&mediaNames(old.working.body).includes(file)),'正文图片缺失或无权使用',400);
+          if(own&&JSON.stringify(old?.working)!==JSON.stringify(row.working))row.review=false;
+        }
+        check(row.working,'缺少工作稿',400);
+        const w=row.working;
+        if(['publish','submit'].includes(action))check(w.title.trim(),'请先填写文章标题',400);
+        switch(action){
+          case 'save':check(data);break;
+          case 'submit':check(team&&own&&!admin);row.review=true;break;
+          case 'return':check(row.review&&(own||admin||canReview(user,row)));row.review=false;break;
+          case 'publish':
+            check(admin||canReview(user,row)||(own&&user.role==='editor'));
+            row.preview=w;row.review=false;rebuild=true;break;
+          case 'withdraw':check(admin);row.preview=null;row.review=false;rebuild=true;break;
+          case 'trash':check(admin||(own&&!row.preview));row.review=false;row.deleted=true;rebuild||=!!row.preview;break;
+          case 'restore':check(row.deleted&&(admin||(own&&!row.preview)));row.deleted=false;rebuild||=!!row.preview;break;
+          case 'purge':
+            check(row.deleted&&(admin||(own&&!row.preview)));
+            run('DELETE FROM articles WHERE id=?',id);run('DELETE FROM history WHERE id=?',id);log(user,action,id);continue;
+          case 'rollback':{
+            check(old&&(admin||own));
+            const entry=one('SELECT data FROM history WHERE id=? AND version=?',id,value);
+            check(entry,'没有此历史版本',404);
+            row.working={...JSON.parse(entry.data),priority:w.priority};row.review=false;break;
+          }
+          case 'priority': case 'category': case 'tags':{
+            check(admin||own);
+            if(action==='priority')check(admin&&Number.isInteger(value)&&value>=0&&value<=99);
+            if(action==='category')check(text(value,150).trim(),'请填写分类',400);
+            const patch=p=>({...p,[action]:action==='tags'?tags([...p.tags,...tags(value)]):value});
+            row.working=patch(w);row.review=false;
+            if(row.preview&&admin){row.preview=patch(row.preview);rebuild=true}
+            break;
+          }
+          default:check(false,'不支持的操作',400);
+        }
+        if(old&&JSON.stringify(old.working)!==JSON.stringify(row.working)){
+          run('INSERT INTO history VALUES(?,?,?)',id,version,JSON.stringify(old.working));
+          run('DELETE FROM history WHERE id=? AND version NOT IN (SELECT version FROM history WHERE id=? ORDER BY version DESC LIMIT 20)',id,id);
+        }
+        row.version=version+1;save(row);log(user,action,id);
+      }
+      return rebuild;
+    });
+    return {items:visible(user,targets.map(t=>get(t.id)))};
+  }
+  return {member,list,change,changeMember,published,
+    editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
+    site:()=>site,close:()=>db.close(),
+    history(user,id){
+      const row=access(user,id);check(row.owner===user.id||user.role==='owner');
+      return query('SELECT version,json_extract(data,\'$.title\') AS title FROM history WHERE id=? ORDER BY version DESC',id);
+    },
+    upload(user,image){const img=picture(image);check(img,'请选择图片',400);const name=hash(img.src)+'.'+img.ext;insertMedia(name,user.id,img);return name},
+    image(user,name){
+      check(one('SELECT 1 FROM media WHERE name=? AND creator=?',name,user.id)||all().some(row=>canSee(user,row)&&mediaNames(row.working.body).includes(name)));
+      return Buffer.from(media(name).src.split(',')[1],'base64');
+    }};
+}
+module.exports={openStore,check};
