@@ -236,7 +236,7 @@ function* grayArticleText(content){
   function remember(origin,trigger,initial) {
     const rail = trigger.closest('.ga-window');
     source = {top:scroller.scrollTop, rail, left:rail?.scrollLeft, trigger, width:root.clientWidth, initial};
-    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于',author:'返回作者主页'}[origin];
+    const text = rail ? '返回时间线' : {covers:'返回封面图鉴',home:'返回首页',archive:'返回归档',tags:'返回标签',categories:'返回分类',about:'返回关于',author:'返回作者主页',messages:'返回消息通知','my-comments':'返回我的评论',moderation:'返回举报记录',me:'返回个人主页'}[origin];
     for (const label of all('[data-return-name]')) label.textContent = text;
   }
   root.addEventListener('ga:relock',()=>{
@@ -275,7 +275,7 @@ function* grayArticleText(content){
       const target = document.getElementById(startAt);
       if (target && prose.contains(target)) requestAnimationFrame(() => jump(target,false));
     }
-    if (!stage && !initial && location.hash) {
+    if (!stage && !initial && !detail.comment && location.hash) {
       try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch { /* Restricted preview. */ }
     }
     if (!stage) document.title = article.title + ' · ' + (article.url?GrayPublic.title:'灰域档案');

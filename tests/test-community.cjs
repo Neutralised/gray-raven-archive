@@ -36,7 +36,7 @@ async function check(){
   try{
     const p=await visit(1440,'no-preference');
     assert.equal(await p.locator('[data-write]').count(),0);
-    assert(!await p.evaluate(()=>performance.getEntriesByType('resource').some(r=>/comments|\/sealed\//.test(r.name))));
+    assert(!await p.evaluate(()=>performance.getEntriesByType('resource').some(r=>/comments|activity\.js|\/sealed\//.test(r.name))));
     await hit(p,'.ga-primary');await p.waitForSelector('[name=key]');
     assert.equal(await p.locator('[open] .gs-plane').count(),4);
     const delays=await p.locator('[open] .gs-plane').evaluateAll(els=>els.map(e=>getComputedStyle(e).animationDelay));
@@ -115,7 +115,7 @@ async function check(){
     await mobile.fill('dialog textarea','想分享前端开发笔记');await submit(mobile);await mobile.getByText('撤回申请',{exact:true}).waitFor();
     const owner=await visit();await sample(owner,'站长');await hit(owner,'.gu-trigger');await shot(owner,'menu');
     await hit(owner,'[data-action=messages]');await owner.waitForSelector('.gu-inbox .gu-avatar img');await owner.getByText('批准',{exact:true}).click();await submit(owner);
-    await owner.getByText('暂时没有新消息。').waitFor();await menu(owner,'me');await owner.waitForSelector('.gu-profile');await shot(owner,'profile');
+    await owner.getByText('批准',{exact:true}).waitFor({state:'detached'});await owner.waitForSelector('.gu-inbox [data-record]');await menu(owner,'me');await owner.waitForSelector('.gu-profile');await shot(owner,'profile');
     for(const width of [320,390,1686,1440]){
       await owner.setViewportSize({width,height:width===320?620:880});
       await hit(owner,'[data-open-search]');await layout(owner,'.ga-search-field');

@@ -95,7 +95,7 @@ function header(next){
     if(!menu.hidden&&!root.hasAttribute('data-still'))menu.animate([{opacity:0,transform:'translateY(-7px)'},{opacity:1,transform:'none'}],{duration:185,easing:'ease-out'});
   };
 }
-async function sign(join){
+async function sign(join,returnView){
   const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption:'本机审阅，重启后数据清空。请使用临时账号和密码。',
     content:`<input aria-label="账号" name="handle" placeholder="账号 · 3 至 32 位字母、数字、短横线或下划线" autocomplete="off" required maxlength="32" autofocus>
     ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">':''}
@@ -106,7 +106,7 @@ async function sign(join){
         form.querySelector('.gu-choices').append(button(label,async()=>finish(await api('sample',{id}))));
       }
     },confirm:join?'注册并登录':'登录',submit:values=>api(join?'join':'login',values)});
-  if(!result)return;
+  if(!result){if(returnView)one('.ga-brand').click();return}
   if(join||location.hash==='#login'){location.replace('/#me');return}
   location.reload();
 }
@@ -136,30 +136,28 @@ function showProfile(data){
     }finally{cropping=false}
   });
 }
-function inbox(data){
-  const list=one('.gu-inbox');list.replaceChildren();
-  for(const r of data.requests){
-    const line=node('div','','gu-line'),text=node('div','');text.append(node('strong',r.name+' 申请写作权限'),node('p',r.text));
-    const actions=node('div','','gu-buttons');
-    for(const approve of [false,true])actions.append(button(approve?'批准':'拒绝',async()=>{
-      const next=await sheet(root,{title:approve?'批准写作申请？':'拒绝写作申请？',caption:r.name+'　·　'+r.text,confirm:approve?'批准':'拒绝',submit:()=>api('decide',{id:r.id,approve})});
-      if(next){header(next.user);inbox(next)}
-    }));
-    line.append(avatar(r),text,actions);list.append(line);
-  }
-  for(const entry of data.notes)list.append(node('div',entry.text,'gu-line'));
-  if(!list.childElementCount)list.append(node('p','暂时没有新消息。','gu-line'));
-}
+const views={me:'个人主页',messages:'消息通知','my-comments':'我的评论',moderation:'举报记录'};
 async function refresh(){
   if(studio)return;
-  const view=one('[data-panel]:not([hidden])').dataset.panel;
+  const panel=one('[data-panel]:not([hidden])'),view=panel.dataset.panel;
   const ticket=++revision;
-  if(!['me','messages'].includes(view))return;
-  if(!user){one('.ga-brand').click();return sign(false)}
-  const data=await (view==='messages'?api('seen',{}):api('me'));
-  if(ticket!==revision)return;
-  header(data.user);document.title=(view==='me'?'个人主页':'消息通知')+' · 灰域档案';
-  if(view==='me')showProfile(data);else inbox(data);
+  if(!Object.hasOwn(views,view))return;
+  if(!user)return sign(false,view);
+  const list=panel.querySelector('.gu-activity');
+  if(list)list.textContent='正在读取…';
+  if(view==='moderation'&&user.role!=='owner'){list.textContent='仅站长可查看举报记录。';return}
+  document.title=views[view]+' · 灰域档案';
+  try{
+    const [data,activity]=await Promise.all([view==='messages'?api('seen',{}):api(view),list&&import('./activity.js')]);
+    if(ticket!==revision)return;
+    header(data.user);
+    if(view==='me')showProfile(data);
+    else activity.render(list,view,data,{api,avatar,button,node,sheet,root,refresh});
+  }catch(error){
+    if(ticket!==revision)return;
+    if(!list)throw error;
+    list.replaceChildren(node('p',error.message,'gu-line'),button('重试',refresh));
+  }
 }
 const ready=api('session').then(header);
 ready.then(()=>{
@@ -169,20 +167,25 @@ ready.then(()=>{
 }).catch(report);
 if(!studio){
   const box=one('.gu-comments');let observer,serial=0;
-  function watch(article){
+  function watch(article,comment){
     observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
     if(!article||article.locked)return;
     box.hidden=false;
-    observer=new IntersectionObserver(async entries=>{
-      if(!entries.some(e=>e.isIntersecting)||version!==serial)return;
-      observer.disconnect();
+    async function load(){
+      if(version!==serial)return;
+      observer?.disconnect();
       try{
         const [mod]=await Promise.all([import('./comments.js'),ready]);
-        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root});
+        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root},comment);
       }catch(e){if(version===serial)box.textContent=e.message}
-    },{rootMargin:'240px'});observer.observe(box);
+    }
+    // Deep links must mount the thread even when the reader starts several screens above it.
+    if(comment)return load();
+    observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))load()},{rootMargin:'240px'});
+    observer.observe(box);
   }
-  root.addEventListener('ga:article',e=>watch(e.detail.article));
+  const fragment=()=>/^#comment-(\d+)$/.exec(location.hash)?.[1];
+  root.addEventListener('ga:article',({detail})=>watch(detail.article,detail.comment||(detail.initial&&fragment())));
   root.addEventListener('ga:view',e=>{if(e.detail.view!=='reading')watch()});
-  if(!one('.ga-reader').hidden)watch(GrayPublic.articles[root.dataset.initial]);
+  if(!one('.ga-reader').hidden)watch(GrayPublic.articles[root.dataset.initial],fragment());
 }

@@ -1,39 +1,71 @@
-// Fetched only near the end of a public article. A detached mount cannot update another post.
-export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root}){
+// Fetched near the thread, or immediately when a link targets a specific comment.
+export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root},comment){
   const target=node('div','');box.replaceChildren(target);
   const title=node('h2','评论'),list=node('div','','gu-thread'),form=node('form','','gu-compose');
   const field=node('textarea',''),reply=node('div','','gu-reply'),submit=node('button','发表评论','aw-btn');
+  const feedback=node('p','','gu-feedback');feedback.setAttribute('role','status');
   field.rows=3;field.maxLength=600;field.required=true;field.placeholder='分享你的想法…';field.setAttribute('aria-label','评论内容');
-  let parent;
-  const reset=()=>{parent=null;reply.replaceChildren();field.value=''};
+  let parent,revision=0;
+  const reset=()=>{parent=null;reply.replaceChildren();field.value='';submit.textContent='发表评论';feedback.textContent=''};
   if(user){
-    form.append(reply,field,submit);
+    const footer=node('div','','gu-compose-footer');
+    footer.append(node('small','评论与回复会自动审核。请友善讨论，保护隐私。'),submit);
+    form.append(reply,field,feedback,footer);
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;
-      submit.disabled=true;
-      try{await api('comment',{post,text:field.value,reply:parent});reset();await load()}
-      catch(error){reply.textContent=error.message}finally{submit.disabled=false}
+      submit.disabled=true;field.readOnly=true;feedback.textContent='';
+      try{
+        const result=await api('comment',{post,text:field.value,reply:parent});
+        reset();await load(result.no);
+      }catch(error){feedback.textContent=error.message;field.focus()}
+      finally{submit.disabled=false;field.readOnly=false}
     };
   }else form.append(button('登录后参与讨论',()=>sign(false)));
   target.append(title,form,list);
-  async function load(){
+  function locate(no){
+    if(!target.isConnected)return;
+    const row=list.querySelector('#comment-'+no);
+    const focus=row||node('p','该评论已删除或已隐藏。','gu-line');
+    if(!row)list.prepend(focus);
+    focus.tabIndex=-1;focus.dataset.located='';
+    focus.focus({preventScroll:true});focus.scrollIntoView({block:'center',behavior:'instant'});
+    focus.addEventListener('blur',()=>focus.removeAttribute('data-located'),{once:true});
+  }
+  async function load(no){
+    const ticket=++revision;
     const entries=await api('comments?post='+encodeURIComponent(post));
-    const authors=new Map(entries.map(e=>[e.no,e.name]));
-    list.replaceChildren();title.textContent=`评论　${entries.length}`;
+    if(ticket!==revision||!target.isConnected)return;
+    list.replaceChildren();title.textContent='评论　'+entries.length;
     for(const entry of entries){
       const row=node('div','','gu-comment'),body=node('div',''),head=node('div','','gu-comment-head');
+      row.id='comment-'+entry.no;
       head.append(node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
       if(user)head.append(button('回复',()=>{
-        parent=entry.no;reply.replaceChildren('回复 '+entry.name,button('取消回复',reset,'gu-text'));field.focus();
+        parent=entry.no;feedback.textContent='';submit.textContent='发表回复';
+        reply.replaceChildren('回复 '+entry.name,button('取消回复',reset,'gu-text'));field.focus();
       },'gu-text'));
-      if(user&&(user.id===entry.id||user.role==='owner'))head.append(button('删除',async()=>{
-        const ok=await sheet(root,{title:'删除这条评论？',caption:entry.text,confirm:'删除',submit:()=>api('remove',{no:entry.no})});
-        if(ok){if(parent===entry.no)reset();await load()}
-      },'gu-text'));
+      if(user&&user.id!==entry.id&&user.role!=='owner'){
+        const flag=button(entry.reported?'已举报':'举报',async()=>{
+          const result=await sheet(root,{title:'举报评论',caption:'请选择原因，系统会重新检查这条评论。',confirm:'提交举报',
+            content:'<select name="reason" aria-label="举报原因" required autofocus><option>攻击或骚扰</option><option>危险内容</option><option>泄露隐私</option><option>广告或垃圾信息</option><option>其他</option></select>',
+            submit:v=>api('report',{no:entry.no,reason:v.reason})});
+          if(result)await load(entry.no);
+        },'gu-text');flag.disabled=entry.reported;head.append(flag);
+      }
+      if(user&&(user.id===entry.id||user.role==='owner')){
+        const hide=user.id!==entry.id;
+        head.append(button(hide?'隐藏':'删除',async()=>{
+          const label=hide?'隐藏':'删除';
+          const ok=await sheet(root,{title:label+'这条评论？',caption:entry.text,confirm:label,
+            submit:()=>hide?api('moderate',{no:entry.no,action:'hide'}):api('remove',{no:entry.no})});
+          if(ok){if(parent===entry.no)reset();await load()}
+        },'gu-text'));
+      }
       body.append(head);
-      if(entry.reply)body.append(node('small','回复 '+(authors.get(entry.reply)||'已删除的评论')));
+      if(entry.reply)body.append(entry.parent?button('回复 '+entry.parent.name+'　/　'+entry.parent.text,()=>locate(entry.reply),'gu-quote gu-parent'):node('small','原评论已不可见','gu-quote'));
       body.append(node('p',entry.text));row.append(avatar(entry),body);list.append(row);
     }
+    if(no)requestAnimationFrame(()=>{if(ticket===revision)locate(no)});
   }
-  await load();
+  await load(comment);
 }

@@ -1,0 +1,98 @@
+// Loaded only for inbox, personal history and report records.
+export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh}){
+  const mine=view==='my-comments',inbox=view==='messages',reports=view==='moderation';
+  const link=(label,view,cls='gu-text')=>{
+    const a=node('a',label,cls);a.href='/#'+view;a.dataset.view=view;return a;
+  };
+  const target=(item,label,cls)=>{
+    const a=node('a',label,cls);a.href='/posts/'+item.post+'/#comment-'+item.no;
+    if(Object.hasOwn(GrayPublic.articles,item.post)){
+      a.dataset.article=item.post;a.dataset.comment=item.no;
+    }
+    return a;
+  };
+  const date=at=>{
+    const time=node('time',new Date(at).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}));
+    time.dateTime=new Date(at).toISOString();return time;
+  };
+  const bar=node('div','','gu-tools'),feed=node('div','','gu-feed');
+  list.replaceChildren(bar,feed);
+  if(inbox&&data.user.role==='owner'){
+    const review=link('举报记录','moderation','aw-btn');
+    review.append(node('b',data.user.reviewCount));bar.append(review);
+  }
+  if(inbox)bar.append(link('我的评论','my-comments','aw-btn'));
+  if(inbox){
+    for(const r of data.requests){
+      const line=node('div','','gu-line'),text=node('div','');text.append(node('strong',r.name+' 申请写作权限'),node('p',r.text));
+      const actions=node('div','','gu-buttons');
+      for(const approve of [false,true])actions.append(button(approve?'批准':'拒绝',async()=>{
+        const done=await sheet(root,{title:approve?'批准写作申请？':'拒绝写作申请？',caption:r.name+'　·　'+r.text,confirm:approve?'批准':'拒绝',submit:()=>api('decide',{id:r.id,approve})});
+        if(done)await refresh();
+      }));
+      line.append(avatar(r),text,actions);feed.append(line);
+    }
+  }
+  function action(item,label,op){
+    return button(label,async()=>{
+      const done=await sheet(root,{title:label+'？',caption:item.text||'此操作将移除这条记录。',confirm:label,
+        submit:()=>op==='remove'?api('remove',{no:item.no}):api('moderate',{no:item.no,action:op})});
+      if(done)await refresh();
+    },'gu-text');
+  }
+  function card(item){
+    const row=node('article','','gu-event'),main=node('div','','gu-event-main'),head=node('div','','gu-event-head');
+    const actions=node('div','','gu-event-actions');
+    if(!item.no){
+      head.append(node('b','系统消息'),date(item.at));main.append(head,node('p',item.text));
+      row.append(node('i','','gu-signal'),main);return row;
+    }
+    const live=item.state==='published',reply=!!item.reply;
+    row.dataset.record=item.no;
+    if(inbox){
+      row.append(avatar(item));head.append(node('b',item.name+(reply?' 回复了你的评论':' 评论了你的文章')));
+    }else if(reports){
+      row.append(avatar(item));head.append(node('b',item.name),node('span',live?'收到举报':'已隐藏','gu-status'));
+    }else{
+      row.append(node('i','','gu-signal'));
+      head.append(node('b',item.state==='unavailable'?'文章已下架':reply?'我的回复':'我的评论'));
+      if(item.state==='hidden')head.append(node('span','已隐藏','gu-status'));
+    }
+    head.append(date(item.at));main.append(head);
+    if(item.title)main.append(live?target(item,item.title,'gu-origin'):node('strong',item.title,'gu-origin'));
+    if(item.text)main.append(node('p',item.text));
+    if(reply&&item.state!=='unavailable')main.append(node('small',item.parent?'回复 '+item.parent.name+'　/　'+item.parent.text:'原评论已不可见','gu-quote'));
+    if(live)actions.append(target(item,reply?'定位回复 ↗':'定位评论 ↗','gu-text gu-locate'));
+    if(mine)actions.append(action(item,'删除','remove'));
+    if(reports){
+      if(live){
+        main.append(node('small',item.reports.length+' 次举报　·　'+[...new Set(item.reports)].join('、'),'gu-quote'));
+        actions.append(action(item,'保留','keep'),action(item,'隐藏','hide'));
+      }else actions.append(action(item,'恢复','restore'));
+    }
+    row.append(main,actions);return row;
+  }
+  const items=inbox?data.notes:data.items;
+  function show(filter){
+    if(!inbox)feed.replaceChildren();
+    for(const item of items)if(filter(item))feed.append(card(item));
+    if(!feed.childElementCount)feed.append(node('p',inbox?'暂时没有新消息。':reports?'暂无相关举报记录。':'这里还没有评论。','gu-line'));
+  }
+  if(inbox)show(()=>true);
+  else{
+    const filters=mine?[['全部',()=>true],['评论',item=>!item.reply],['回复',item=>item.reply]]:
+      [['全部',()=>true],['已举报',item=>item.state==='published'],['已隐藏',item=>item.state==='hidden']];
+    const active=Number(list.dataset.filter||0);
+    const tabs=node('div','','gu-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','筛选记录');
+    for(const [index,[label,filter]] of filters.entries()){
+      const tab=node('button',label);tab.type='button';tab.setAttribute('aria-pressed',String(index===active));
+      tab.append(node('b',items.filter(filter).length));
+      tab.onclick=()=>{
+        for(const el of tabs.children)el.setAttribute('aria-pressed',String(el===tab));
+        list.dataset.filter=index;show(filter);
+      };tabs.append(tab);
+    }
+    bar.append(tabs,link(mine?'返回个人主页':'返回消息通知',mine?'me':'messages'));
+    show(filters[active][1]);
+  }
+}

@@ -176,7 +176,15 @@ function openStore({filename,owner,team=false,title,description,ownerName='ç«™é•
     });
     return {items:visible(user,targets.map(t=>get(t.id)))};
   }
-  return {member,list,change,changeMember,published,
+  // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
+  function discussionIndex(){
+    const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title,
+      COALESCE(lastPurge,0) AS generation FROM articles LEFT JOIN
+      (SELECT target,MAX(rowid) AS lastPurge FROM events WHERE action='purge' GROUP BY target) ON target=id
+      WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
+    return new Map(rows.map(row=>[row.id,row]));
+  }
+  return {member,list,change,changeMember,published,discussionIndex,
     editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
     site:()=>site,close:()=>db.close(),
     history(user,id){

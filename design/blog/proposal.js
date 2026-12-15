@@ -85,6 +85,7 @@
     const article = articles[name];
     if (!Object.hasOwn(articles,name)) return;
     const version=++readVersion;
+    const comment=trigger?.dataset.comment;
     let rendered;
     if(article.locked){
       if(initial)prepare('home');
@@ -115,7 +116,7 @@
         return;
       }
       if(version!==readVersion)return;
-      if(!initial)history.pushState(null,'',article.url);
+      if(!initial)history.pushState(null,'',article.url+(comment?'#comment-'+comment:''));
     }else if(article.markdown!=null){
       rendered=await site.renderMarkdown(article.markdown);
       if(version!==readVersion)return;
@@ -150,7 +151,7 @@
       const index = entries.findIndex(([key]) => key === name);
       root.dispatchEvent(new CustomEvent('ga:article', {detail: {
         name, article, index, total: entries.length, older: entries[index+1], newer: entries[index-1],
-        origin: activePanel, trigger: readingEntry, initial
+        origin: activePanel, trigger: readingEntry, initial, comment
       }}));
     }
     show('reading', initial);
