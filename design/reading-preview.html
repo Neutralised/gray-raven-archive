@@ -86,11 +86,24 @@
           </svg>
           <span>动效</span>
         </button>
-        <label class="ga-appearance">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path fill="currentColor" stroke="none" d="M10 4a6 6 0 0 0 0 12z"/></svg>
-          <span aria-hidden="true">外观</span>
-          <select data-appearance aria-label="外观"><option value="light">浅色</option><option value="dark">深色</option><option value="system">跟随系统</option></select>
-        </label>
+        <div class="ga-appearance">
+          <button type="button" data-appearance aria-haspopup="menu" aria-controls="ga-appearance-menu" aria-expanded="false" aria-label="外观">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path fill="currentColor" stroke="none" d="M10 4a6 6 0 0 0 0 12z"/></svg>
+            <span>外观</span>
+          </button>
+          <div class="ga-appearance-menu" id="ga-appearance-menu" role="menu" aria-label="外观" hidden>
+            <div class="ga-appearance-heading" aria-hidden="true"><strong>外观</strong><small>APPEARANCE</small></div>
+            <button type="button" role="menuitemradio" aria-checked="true" tabindex="-1" value="light">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4.2 4.2 7 7m10 10 2.8 2.8M4.2 19.8 7 17M17 7l2.8-2.8"/></svg>浅色
+            </button>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" value="dark">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 15.1A9.2 9.2 0 0 1 8.9 3.2 9.2 9.2 0 1 0 20.8 15.1Z"/></svg>深色
+            </button>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" value="system">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v13H2zM12 17v4m-5 0h10M2 14h20"/></svg>跟随系统
+            </button>
+          </div>
+        </div>
         <button class="ga-search-button cursor-interaction" type="button" data-open-search aria-label="搜索">
           <span class="ga-search-icon" aria-hidden="true"></span><span>搜索</span><kbd aria-hidden="true">/</kbd>
         </button>

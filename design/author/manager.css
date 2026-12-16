@@ -92,6 +92,8 @@
     & #manager {padding-top:20px;}
     & .am-head {margin-bottom:14px;}
     & .am-head small {font-size:9px;}
+    & .am-head h1 {white-space:nowrap;gap:9px;}
+    & .am-head h1::after {width:clamp(24px,calc(100vw - 300px),65px);}
     & .am-query {display:grid;grid-template-columns:1fr 1fr;}
     & .am-query input {grid-column:1/-1;width:100%;}
     & .am-query select {max-width:100%;width:100%;}

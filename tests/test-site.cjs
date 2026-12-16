@@ -22,7 +22,11 @@ async function check(browser,width){
     const issues=await page.evaluate(()=>{
       const inner=document.querySelector('.ga-header-inner').getBoundingClientRect();
       const tools=[...document.querySelectorAll('.ga-brand,.ga-header-inner a,.ga-tools button')];
-      const faults=tools.filter(el=>{const r=el.getBoundingClientRect();return r.left<-1||r.right>inner.right+3||r.height<30}).map(el=>el.className);
+      const faults=tools.filter(el=>{
+        if(el.closest('[role=menu][hidden]'))return false;
+        const r=el.getBoundingClientRect();
+        return r.left<-1||r.right>inner.right+3||r.height<(el.matches('[role=menuitemradio]')?44:30);
+      }).map(el=>el.className||el.value||el.textContent.trim());
       if(document.documentElement.scrollWidth>window.innerWidth)faults.push('overflow');
       return faults;
     });
@@ -50,6 +54,10 @@ async function check(browser,width){
   }
   try {
     await page.goto(site);await bounds();
+    await q('[data-appearance]').click();
+    assert.equal(await q('#ga-appearance-menu [role=menuitemradio]:visible').count(),3);
+    await bounds();
+    await page.keyboard.press('Escape');assert(!await q('#ga-appearance-menu').isVisible());
     if([1440,390,320].includes(width))await snap(width);
     assert.equal(await panel(),'home');
     await roundTrip('.ga-write',true);

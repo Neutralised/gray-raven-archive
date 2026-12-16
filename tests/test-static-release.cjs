@@ -60,7 +60,7 @@ async function searchPreview(browser,community){
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
     await page.setViewportSize({width:1440,height:900});
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await page.selectOption('[data-appearance]','dark');
+    await page.click('[data-appearance]');await page.click('[role=menuitemradio][value=dark]');
     await page.locator('[data-open-search]').click();
     const dark=await inspect();
     assert.notEqual(dark.veil,light.veil);assert.equal(dark.fade,'0.2s');assert.equal(dark.delay,'0.33s');

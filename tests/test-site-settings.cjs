@@ -48,7 +48,7 @@ async function run(){
     const click=text=>owner.getByRole('button',{name:text,exact:true}).click();
     await pick('registration','invite');await click('撤销更改');assert(await owner.locator('[name=registration][value=closed]').isChecked());
     if(screens)await owner.screenshot({path:path.join(parent,'v14-desktop.png')});
-    await owner.selectOption('.ga-appearance select','dark');
+    await owner.click('[data-appearance]');await owner.click('[role=menuitemradio][value=dark]');
     for(const width of [960,720,390,320]){
       await owner.setViewportSize({width,height:820});
       assert(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.gu-policy-options')].every(e=>e.getBoundingClientRect().right<=innerWidth)),String(width));

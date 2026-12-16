@@ -1,15 +1,30 @@
-/* The same control is included in the reading and studio headers. Keep the
-   native picker for touch, keyboard, current selection and platform contrast. */
+/* The static reader and studio share the same keyboard-accessible appearance menu. */
+#gray-archive-preview .ga-masthead:has(.ga-appearance-menu:not([hidden])) {position:relative;z-index:8}
 #gray-archive-preview .ga-appearance {
-  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  flex:none;min-height:44px;min-width:36px;color:#35516b;white-space:nowrap;font-size:13px;font-weight:650;
-  & svg {color:var(--ga-blue)}
-  & select {position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0}
-  &:hover {color:var(--ga-blue)}
-  &:has(:focus-visible) {outline:2px solid var(--ga-focus);outline-offset:-1px}
+  position:relative;flex:none;display:flex;color:#35516b;white-space:nowrap;
+  & [data-appearance] {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:36px;padding:0;border:0;background:none;font:650 13px/1.5 var(--ga-sans);color:inherit}
+  & [data-appearance] svg,& [data-appearance]:hover {color:var(--ga-blue)}
+  & [data-appearance][aria-expanded=true] {color:var(--ga-blue);box-shadow:inset 0 -2px currentColor}
+  & [data-appearance]:focus-visible {outline-offset:-1px}
 }
+#gray-archive-preview .ga-appearance-menu {
+  position:absolute;right:0;top:calc(100% + 8px);z-index:5;padding:0 8px 8px;width:min(218px,100vw - 20px);
+  overflow:auto;overscroll-behavior:contain;background:linear-gradient(117deg,#e4edf6 55px,transparent 56px),#f9fcff;
+  border:1px solid #aabdd0;border-top:3px solid #225888;box-shadow:0 14px 35px #24476130;color:#234361;
+  & .ga-appearance-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 11px;border-bottom:1px solid var(--ga-line);margin-bottom:5px}
+  & strong {font:650 15px/1.5 var(--ga-sans);color:var(--ga-ink)}
+  & small {color:var(--ga-steel);font:600 11px/1.5 var(--ga-mono);letter-spacing:.08em}
+  & button {display:flex;align-items:center;gap:13px;color:inherit;background:none;border:none;font:600 14px/1.5 var(--ga-sans);width:100%;padding:0 12px;min-height:44px;outline-offset:-3px}
+  & svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65}
+  & button[aria-checked=true] {color:var(--ga-control-accent);background:var(--ga-control-fill);box-shadow:inset 3px 0 currentColor}
+  & button[aria-checked=true]::after {content:'';margin-left:auto;width:12px;height:7px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-2px) rotate(-45deg)}
+  & button:is(:hover,:focus-visible) {color:var(--ga-control-accent);background:var(--ga-control-hover);box-shadow:inset 3px 0 var(--ga-blue)}
+}
+html[data-palette=dark] #gray-archive-preview .ga-appearance-menu {background:linear-gradient(117deg,#203447 55px,transparent 56px),var(--ga-paper);color:var(--ga-ink);border-color:var(--ga-line);border-top-color:var(--ga-blue);box-shadow:0 14px 35px #050e1970}
+#gray-archive-preview:not([data-still]) .ga-appearance-menu:not([hidden]) {animation:ga-appearance-in 185ms ease-out}
+@keyframes ga-appearance-in {from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:none}}
 @container ga (max-width:1160px) {
-  #gray-archive-preview .ga-appearance span {display:none}
+  #gray-archive-preview .ga-appearance [data-appearance] span {display:none}
   #gray-archive-preview .ga-tools {gap:6px}
   #gray-archive-preview .ga-motion-toggle span {display:none}
 }
