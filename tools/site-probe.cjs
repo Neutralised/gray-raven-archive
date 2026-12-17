@@ -2,17 +2,42 @@
 const http=require('node:http');
 const {deployment}=require('../server/community-site.cjs');
 const {check}=require('../server/store.cjs');
-function local(options,path){
+const {hash}=require('../theme/content.cjs');
+function local(options,path,binary=false){
   return new Promise((resolve,reject)=>{
     http.get({host:'127.0.0.1',port:options.port,path,headers:{Host:new URL(options.origin).host},
       signal:AbortSignal.timeout(4000)},res=>{
-      let body='';
-      res.setEncoding('utf8');
-      res.on('data',chunk=>{body+=chunk;if(body.length>1024*1024)res.destroy(Error('响应过长'))});
+      const chunks=[];let size=0;
+      res.on('data',chunk=>{
+        size+=chunk.length;
+        if(size>1024*1024)return res.destroy(Error('响应过长'));
+        chunks.push(chunk);
+      });
       res.on('error',reject);
-      res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body}));
+      res.on('end',()=>{
+        const bytes=Buffer.concat(chunks);
+        resolve({status:res.statusCode,headers:res.headers,body:binary?bytes:bytes.toString()});
+      });
     }).on('error',reject);
   });
+}
+// Read only the fixed template assets on the configured loopback server.
+async function verifyReader(options,home){
+  check(home.headers['cache-control']?.includes('no-store'),'首页缓存策略不符。');
+  const head=home.body.split('</head>')[0];
+  async function verify(name,ext,source){
+    const match=source.match(new RegExp(name+'\\.([a-f0-9]{24})\\.'+ext));
+    check(match,'缺少阅读资源 '+name+'.'+ext);
+    const path='/shared/'+match[0];
+    const result=await local(options,path,true);
+    check(result.status===200&&result.headers['cache-control']?.includes('immutable')&&
+      hash(result.body).slice(0,24)===match[1],'资源内容或缓存策略不符 '+path);
+    return result.body;
+  }
+  const css=await verify('reader','css',head);
+  await verify('map','webp',css.toString());
+  await verify('reader','js',head);
+  await verify('navigation','js',head);
 }
 async function probe(command,options,recipient,log=console.log){
   if(command==='send-test'){
@@ -20,7 +45,7 @@ async function probe(command,options,recipient,log=console.log){
     await options.mailer.test(recipient);
     return log('网关已接受一封测试邮件，请在收件箱核实。');
   }
-  check(['health','login','dev'].includes(command),'请选择 health、login、dev 或 send-test。',400);
+  check(['health','login','dev','release'].includes(command),'请选择 health、login、dev、release 或 send-test。',400);
   const home=await local(options,'/');
   if(home.status===503&&home.body.includes('data-community-maintenance')&&home.headers['retry-after']){
     check(command==='health','站点正在维护，请关闭维护模式后再联调。');
@@ -30,6 +55,10 @@ async function probe(command,options,recipient,log=console.log){
     !/data-simulated|data-mail-preview/.test(home.body)&&home.body.includes('data-verification')===!!options.mailer,
     '请确认运行的是正式社区入口，且邮箱配置一致。');
   if(command==='health')return log('社区首页可用。');
+  if(command==='release'){
+    await verifyReader(options,home);
+    return log('首页与四项阅读资源的内容摘要、缓存策略检查通过。');
+  }
   if(command==='dev'){
     check(options.host==='127.0.0.1'&&options.origin.startsWith('https://')&&!options.trustProxy,
       '初次隧道联调请使用回环监听、HTTPS 站点地址并关闭反代信任。');

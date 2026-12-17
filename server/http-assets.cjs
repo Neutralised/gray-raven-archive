@@ -48,7 +48,7 @@ function delivery(){
     if(cacheable){
       digest=digests.get(bytes)||createHash('sha256').update(bytes).digest('base64url');
       digests.set(bytes,digest);
-      res.setHeader('Cache-Control',cachePolicy(file));
+      res.setHeader('Cache-Control',cacheable==='immutable'?'public, max-age=31536000, immutable':cachePolicy(file));
       res.setHeader('ETag',`W/"${digest}"`);
       if((req.headers['if-none-match']||'').split(',').some(tag=>['*',`"${digest}"`].includes(tag.trim().replace(/^W\//,'')))){
         res.writeHead(304);return res.end();

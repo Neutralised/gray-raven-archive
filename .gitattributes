@@ -9,3 +9,4 @@
 *.woff2 binary
 *.service text eol=lf
 *.timer text eol=lf
+*.sh text eol=lf

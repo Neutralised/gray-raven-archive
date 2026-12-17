@@ -53,7 +53,7 @@ async function main(){
   const server=createSite(options);
   try{
     server.listen(options.port,options.host);await once(server,'listening');
-    await probe('health',options,null,record);await probe('login',options,null,record);
+    await probe('health',options,null,record);await probe('release',options,null,record);await probe('login',options,null,record);
     await assert.rejects(probe('login',{...options,clientId:'different'},null,record));
     await assert.rejects(probe('send-test',options,'wrong',record));assert.equal(messages.length,0);
     await probe('send-test',options,'test@example.test',record);

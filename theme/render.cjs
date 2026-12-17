@@ -67,10 +67,15 @@ function personalize(html,user,ids){
     .replaceAll('<!-- shortcuts -->',links.replaceAll('author-preview.html','/studio/'));
 }
 function catalog(data){return 'const GrayPublic='+JSON.stringify(data).replaceAll('<','\\u003c')+';'}
-function buildPublic(posts,{root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
+let online;
+function buildPublic(posts,{optimized=false,root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
   if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
   const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
-  const base=shell.replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
+  if(optimized){
+    online??=require('./reader-assets.cjs').readerAssets(shell,assets);
+    for(const [file,data] of online.files)output.set(file,data);
+  }
+  const base=(optimized?online.shell:shell).replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
     .replaceAll('灰域档案 · 设计与开发笔记','灰域档案').replaceAll('灰域档案',()=>escape(title))
     .replace('<p data-description></p>',()=>'<p>'+escape(description)+'</p>');
   function include(name,img){output.set('media/'+name,Buffer.from(img.src.split(',')[1],'base64'))}
@@ -144,4 +149,4 @@ async function buildStatic(posts,config,cacheFolder,get){
   for(const [id,bytes] of covers)pages.set(file(id),bytes);
   return pages;
 }
-module.exports={buildPublic,buildStatic,personalize,read,catalog,render,isThemeAsset:file=>assets.has(file)};
+module.exports={buildPublic,buildStatic,personalize,read,catalog,render,isThemeAsset:file=>assets.has(file),isReaderBundle:file=>!!online?.files.has(file)};

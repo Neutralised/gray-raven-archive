@@ -71,11 +71,49 @@ async function searchPreview(browser,community){
     await dialog.locator('[data-search-results] mark').first().waitFor();
     await page.keyboard.press('Enter');await page.waitForURL(origin+'/posts/public/');
     await page.locator('[data-reading-prose] .katex').first().waitFor();
-    assert.equal(requests.filter(p=>p==='/shared/sheet.css').length,1);
+    assert.equal(requests.filter(p=>community?/^\/shared\/reader\.[a-f0-9]{24}\.css$/.test(p):p==='/shared/sheet.css').length,1);
     assert.equal(requests.some(p=>p.includes('/community/account.js')),community);
     if(!community)assert(!requests.some(p=>/^\/(account|studio|api|community)\/|\/shared\/sheet\.js/.test(p)));
     assert.deepEqual(errors,[]);
     return {light,dark};
+  }finally{await page.close()}
+}
+async function readerCache(browser){
+  const page=await browser.newPage({colorScheme:'dark'});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.url())});
+  try{
+    await page.addInitScript(()=>{
+      localStorage.setItem('gray-archive.appearance','system');
+      document.addEventListener('securitypolicyviolation',()=>window.blocked=true);
+    });
+    // With all deferred JS held back, the palette must already be correct.
+    let resume;
+    const gate=new Promise(resolve=>{resume=resolve});
+    const stalled=await browser.newPage({colorScheme:'dark'});
+    try{
+      await stalled.addInitScript(()=>localStorage.setItem('gray-archive.appearance','system'));
+      await stalled.route('**/shared/reader.*.js',async route=>{await gate;await route.continue()});
+      await stalled.goto(origin+'/',{waitUntil:'commit'});
+      await stalled.waitForSelector('html[data-palette=dark] body',{state:'attached',timeout:4500});
+    }finally{resume();await stalled.waitForLoadState();await stalled.close()}
+    const measure=()=>page.evaluate(()=>performance.getEntriesByType('resource')
+      .filter(r=>/\/shared\/\w+\.[a-f0-9]{24}\./.test(r.name)).map(r=>[new URL(r.name).pathname,r.transferSize]));
+    await page.goto(origin+'/');
+    const cold=await measure();assert.equal(cold.length,4);
+    for(const [url,size] of cold){
+      assert(size>0);if(!url.endsWith('.webp'))await transport(url);
+      const response=await get(url);
+      assert(response.headers['cache-control'].includes('immutable'));
+      assert(url.includes(hash(response.body).slice(0,24)));
+    }
+    await page.goto(origin+'/posts/public/');
+    await page.evaluate(()=>document.fonts.ready);
+    const warm=await measure();assert.equal(warm.length,4);assert(warm.every(([,size])=>size===0));
+    assert(await page.evaluate(()=>!window.blocked&&document.fonts.check('16px KaTeX_Main')));
+    assert.deepEqual(errors,[]);
+    console.log('Reader cold/warm transfer bytes',cold.reduce((sum,r)=>sum+r[1],0),0);
   }finally{await page.close()}
 }
 async function main(){
@@ -139,6 +177,7 @@ async function main(){
     fs.writeFileSync(path.join(next,'public','extra.txt'),'private');assert.throws(()=>verify(next),/清单外/);
     fs.appendFileSync(path.join(dir,'public','index.html'),'changed');assert.throws(()=>verify(dir),/不符/);
     server=createSite(options,{});await start(server);await transport('/blog/reader.js');
+    await readerCache(browser);
     assert.deepEqual(await searchPreview(browser,true),staticSearch);
     await browser.close();browser=null;
     for(const route of ['/','/catalog.js','/search.json','/posts/public/','/account/session','/api/library','/posts/locked/','/art/protected/locked.svg']){

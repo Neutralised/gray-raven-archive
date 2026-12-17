@@ -5,7 +5,7 @@ const {check,openStore}=require('./store.cjs');
 const {uploadImage}=require('./images.cjs');
 const {reading,credential}=require('./reading.cjs');
 const {auth,github}=require('./auth.cjs');
-const {personalize,read,isThemeAsset}=require('../theme/render.cjs');
+const {personalize,read,isThemeAsset,isReaderBundle}=require('../theme/render.cjs');
 const {delivery,mime}=require('./http-assets.cjs');
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
   'author/online.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
@@ -144,6 +144,7 @@ function createServer(options,provider=github(options),setup){
       if(content!=null){
         const page=extension?.page||personalize;
         // The public URL alone is insufficient. Posts can be withdrawn or locked at any time.
+        if(isReaderBundle(file))return await deliver(req,res,file,content,'immutable');
         if(isThemeAsset(file))return await deliver(req,res,file,content,true);
         if(file.endsWith('.html'))return await deliver(req,res,file,page(content,user,user&&store.editable(user)),false);
         if(file==='catalog.js'||file==='search.json')return await deliver(req,res,file,content,false);

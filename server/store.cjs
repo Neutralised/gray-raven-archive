@@ -131,7 +131,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       if(!fn())return;
       const links=new Map(),songs=new Set();
       function sleeve(id){songs.add(id);return '/art/albums/'+id+'.jpg'}
-      return {pages:buildPublic(published(),{title,description,redirects:links,sleeve}),links,songs};
+      return {pages:buildPublic(published(),{optimized:true,title,description,redirects:links,sleeve}),links,songs};
     });
     if(next){site=next.pages;redirects=next.links;albums=next.songs}
   }
