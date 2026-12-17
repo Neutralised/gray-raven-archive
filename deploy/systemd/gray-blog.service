@@ -1,0 +1,24 @@
+[Unit]
+Description=Gray Archive community blog
+After=network.target
+
+[Service]
+User=grayblog
+Group=grayblog
+WorkingDirectory=/opt/gray-blog/current
+EnvironmentFile=/etc/gray-blog/site.env
+ExecStartPre=/usr/bin/test -s /var/lib/gray-blog/community-site/community.sqlite
+ExecStart=/usr/bin/node server/community-site.cjs
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/gray-blog/community-site
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
