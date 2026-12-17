@@ -266,17 +266,36 @@ ready.then(()=>{
   return refresh();
 }).catch(report);
 if(!studio){
+  function likeButton(post,state,no=0){
+    const control=button('',async()=>{
+      if(!user)return sign(false);
+      control.disabled=true;
+      try{paint(await api('like',{post,no,liked:control.getAttribute('aria-pressed')!=='true'}))}
+      finally{control.disabled=false}
+    },'gu-like');
+    control.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-2 5 6 0 12 6 18 0 26 5 21 12Z"/></svg><span></span>';
+    function paint({liked,likes}){
+      control.setAttribute('aria-pressed',String(liked));
+      control.lastChild.textContent=(liked?'已赞':'赞')+' '+likes;
+      control.title=user?(liked?'取消点赞':'点赞'):'登录后点赞';
+    }
+    paint(state);return control;
+  }
   const box=one('.gu-comments');let observer,serial=0;
   function watch(article,comment){
     observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
+    one('.ga-metadata .gu-like')?.remove();
     if(!article||(article.locked&&!article.unlocked))return;
+    Promise.all([ready,api('likes?post='+encodeURIComponent(article.slug))]).then(([,state])=>{
+      if(version===serial)one('.ga-metadata').append(likeButton(article.slug,state));
+    }).catch(e=>{if(version===serial&&!article.locked)report(e)});
     box.hidden=false;
     async function load(){
       if(version!==serial)return;
       observer?.disconnect();
       try{
         const [mod]=await Promise.all([import('./comments.js'),ready]);
-        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root,pager},comment);
+        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root,pager,likeButton},comment);
       }catch(e){if(version===serial)box.textContent=e.message}
     }
     // Deep links must mount the thread even when the reader starts several screens above it.

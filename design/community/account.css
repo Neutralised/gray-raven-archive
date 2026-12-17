@@ -252,3 +252,29 @@ html[data-palette=dark] #gray-archive-preview:has(.gu-account) {
   & .gu-status,& .gu-error {color:var(--ga-alert);background:#432e2d}
   & .gu-feedback {color:var(--ga-alert)}
 }
+
+#gray-archive-preview :is(.ga-metadata,.gu-comment-head) .gu-like {
+  display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 9px;
+  border:1px solid transparent;background:transparent;color:var(--ga-control-accent);
+  font:650 14px/1.4 var(--ga-sans);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;
+  & svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+  & span {color:inherit;font:inherit}
+  &:is(:hover,:focus-visible,[aria-pressed=true]) {background:var(--ga-control-fill);border-color:var(--ga-line)}
+  &[aria-pressed=true] svg {fill:currentColor}
+  &:disabled {cursor:progress}
+}
+#gray-archive-preview:not([data-still]) .gu-like {transition:background 185ms,border-color 185ms}
+@media (pointer:coarse) {#gray-archive-preview :is(.ga-metadata,.gu-comment-head) .gu-like {min-height:44px}}
+#gray-archive-preview .gu-comment-byline {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-right:auto;min-width:0}
+#gray-archive-preview .ga-metadata .gu-like {margin-left:auto}
+@media(max-width:600px){
+  #gray-archive-preview .gu-comment-byline {flex-basis:100%;justify-content:space-between}
+  #gray-archive-preview .gu-comment-head .gu-comment-byline time {margin-right:0}
+  #gray-archive-preview .gu-comment-head .gu-like {margin-right:auto}
+}
+/* Reserve the same line before the count arrives, including on legacy anchor links. */
+#gray-archive-preview[data-community] .ga-metadata:not(:has(.gu-like))::after {
+  content:'';width:90px;height:36px;margin-left:auto;flex:none;
+}
+#gray-archive-preview[data-community] .ga-metadata .gu-like {min-width:90px;justify-content:center}
+@media (pointer:coarse){#gray-archive-preview[data-community] .ga-metadata:not(:has(.gu-like))::after {height:44px}}

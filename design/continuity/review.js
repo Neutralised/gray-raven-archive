@@ -18,14 +18,14 @@
     const bar=document.createElement('div');bar.className='gc-bar';
     one('.ga-reading-header').append(bar);
     const shelf=document.createElement('section');shelf.className='gc-shelf';
-    shelf.innerHTML='<header><h2>我的书架</h2><small>READING　/　SHELF</small></header><div class="gc-tabs"><button>继续阅读</button><button>我的收藏</button></div><div class="gc-list" aria-live="polite"></div>';
+    shelf.innerHTML='<header><h2>我的收藏</h2><small>FAVORITES</small></header><div class="gc-tabs"><button>继续阅读</button><button>收藏文章</button></div><div class="gc-list" aria-live="polite"></div>';
     one('.gu-profile').after(shelf);
     const tabs=[...shelf.querySelectorAll('button')];let savedOnly=false;
     tabs.forEach((b,i)=>b.onclick=()=>{savedOnly=!!i;list()});
     function list(){
       const items=Object.entries(records).filter(([id])=>Object.hasOwn(articles,id)&&!articles[id].locked);
       const groups=[items.filter(([,r])=>r.percent),items.filter(([,r])=>r.saved)];
-      tabs.forEach((b,i)=>{b.setAttribute('aria-pressed',!!i===savedOnly);b.textContent=(i?'我的收藏':'继续阅读')+'　'+groups[i].length});
+      tabs.forEach((b,i)=>{b.setAttribute('aria-pressed',!!i===savedOnly);b.textContent=(i?'收藏文章':'继续阅读')+'　'+groups[i].length});
       const target=one('.gc-list');target.replaceChildren();
       for(const [id,r] of groups[+savedOnly].sort((a,b)=>(b[1].time||0)-(a[1].time||0))){
         const row=document.createElement('div');row.className='gc-row';
@@ -72,8 +72,8 @@
       function label(){save.setAttribute('aria-pressed',!!r.saved);save.lastChild.textContent=r.saved?'已收藏':'收藏'}
       label();save.onclick=()=>{r.saved=!r.saved;label();persist()};
       const resume=r.percent&&active;
-      one('.gc-bar small').textContent=resume?`上次读到　${r.percent}%`:(user?'我的书架':'本次浏览');
-      one('.gc-bar strong').textContent=resume?r.chapter||'正文':(user?'在个人主页查看收藏':'登录后可在个人主页查看书架');
+      one('.gc-bar small').textContent=resume?`上次读到　${r.percent}%`:(user?'我的收藏':'本次浏览');
+      one('.gc-bar strong').textContent=resume?r.chapter||'正文':(user?'在个人主页查看收藏':'登录后可在个人主页查看收藏');
       one('.gc-go').hidden=one('.gc-reset').hidden=!resume;
       one('.gc-reset').onclick=()=>{delete r.percent;persist();render();one('.gc-save').focus({preventScroll:true})};
       const go=()=>{

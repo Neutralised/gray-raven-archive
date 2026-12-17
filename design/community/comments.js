@@ -1,5 +1,5 @@
 // Fetched near the thread, or immediately when a link targets a specific comment.
-export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root,pager},comment){
+export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root,pager,likeButton},comment){
   const target=node('div','');box.replaceChildren(target);
   const title=node('h2','评论'),list=node('div','','gu-thread'),form=node('form','','gu-compose');
   const field=node('textarea',''),reply=node('div','','gu-reply'),submit=node('button','发表评论','aw-btn');
@@ -51,7 +51,9 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
     for(const entry of entries){
       const row=node('div','','gu-comment'),body=node('div',''),head=node('div','','gu-comment-head');
       row.id='comment-'+entry.no;
-      head.append(node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
+      const byline=node('div','','gu-comment-byline');
+      byline.append(node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
+      head.append(byline,likeButton(post,entry,entry.no));
       if(user&&!closed)head.append(button('回复',()=>{
         parent=entry.no;feedback.textContent='';submit.textContent='发表回复';
         reply.replaceChildren('回复 '+entry.name,button('取消回复',reset,'gu-text'));field.focus();

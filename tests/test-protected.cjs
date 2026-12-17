@@ -69,6 +69,9 @@ async function run(){
     assert.notEqual(preview,await visitor.request('/art/protected/ridge.svg'));
     for(const url of publicImages)await visitor.request(url,null,404);
     for(const url of [comments,image,cover])await reader.request(url,null,403);
+    await reader.request('/review/likes?post='+post,null,403);
+    await reader.request('/review/like',{post,liked:true},403);
+    await reader.request('/review/like',{post,no:7,liked:true},403);
     await reader.request('/review/comment',{post,text:'未解锁的讨论'},403);
     await reader.request('/review/report',{no:7,reason:'其他'},403);
     await reader.request('/review/remove',{no:6},403);

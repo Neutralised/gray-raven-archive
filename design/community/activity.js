@@ -5,9 +5,9 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     const a=node('a',label,cls);a.href='/#'+view;a.dataset.view=view;return a;
   };
   const target=(item,label,cls)=>{
-    const a=node('a',label,cls);a.href='/posts/'+item.post+'/#comment-'+item.no;
+    const a=node('a',label,cls);a.href='/posts/'+item.post+'/'+(item.no?'#comment-'+item.no:'');
     if(Object.hasOwn(GrayPublic.articles,item.post)){
-      a.dataset.article=item.post;a.dataset.comment=item.no;
+      a.dataset.article=item.post;if(item.no)a.dataset.comment=item.no;
     }
     return a;
   };
@@ -48,21 +48,23 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     const row=node('article','','gu-event'),main=node('div','','gu-event-main'),head=node('div','','gu-event-head');
     const actions=node('div','','gu-event-actions');
     if(item.unread)head.append(node('span','新','gu-fresh'));
-    if(!item.no){
+    const like=item.kind==='like',articleLike=like&&!item.no;
+    if(!item.no&&!like){
       head.append(node('b','系统消息'),date(item.at));main.append(head,node('p',item.text));
       row.append(node('i','','gu-signal'),main);return row;
     }
     if(item.state==='locked'){
       row.dataset.record=item.no;
-      head.append(node('b','受保护的讨论'),date(item.at));
-      main.append(head,target(item,item.title,'gu-origin'),node('p','解锁文章后可查看讨论内容。'));
+      head.append(node('b',articleLike?'受保护的文章':'受保护的讨论'),date(item.at));
+      main.append(head,target(item,item.title,'gu-origin'),node('p',articleLike?'解锁后可查看文章。':'解锁文章后可查看讨论内容。'));
       actions.append(target(item,'解锁查看 ↗','gu-text gu-locate'));
       row.append(node('i','','gu-signal'),main,actions);return row;
     }
     const live=item.state==='published',reply=!!item.reply;
     row.dataset.record=item.no;
     if(inbox){
-      row.append(avatar(item));head.append(node('b',item.name+(reply?' 回复了你的评论':' 评论了你的文章')));
+      const label=like?' 赞了你的'+(articleLike?'文章':reply?'回复':'评论'):(reply?' 回复了你的评论':' 评论了你的文章');
+      row.append(avatar(item));head.append(node('b',item.name+label));
     }else if(reports){
       row.append(avatar(item));head.append(node('b',item.name),node('span',live?'收到举报':'已隐藏','gu-status'));
     }else{
@@ -73,8 +75,8 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     head.append(date(item.at));main.append(head);
     if(item.title)main.append(live?target(item,item.title,'gu-origin'):node('strong',item.title,'gu-origin'));
     if(item.text)main.append(node('p',item.text));
-    if(reply&&item.state!=='unavailable')main.append(node('small',item.parent?'回复 '+item.parent.name+'　/　'+item.parent.text:'原评论已不可见','gu-quote'));
-    if(live)actions.append(target(item,reply?'定位回复 ↗':'定位评论 ↗','gu-text gu-locate'));
+    if(reply&&!like&&item.state!=='unavailable')main.append(node('small',item.parent?'回复 '+item.parent.name+'　/　'+item.parent.text:'原评论已不可见','gu-quote'));
+    if(live)actions.append(target(item,articleLike?'查看文章 ↗':reply?'定位回复 ↗':'定位评论 ↗','gu-text gu-locate'));
     if(mine)actions.append(action(item,'删除','remove'));
     if(reports){
       if(live){

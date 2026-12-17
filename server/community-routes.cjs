@@ -97,6 +97,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       const a=accounts.account(login.accountId(req));
       if(!post&&key==='session')return json(session(a));
       const params=Object.fromEntries(url.searchParams);
+      if(!post&&key==='likes')return json(comments.rating(params.post,a,canRead));
       if(!post&&key==='comments'){
         const result=comments.thread(params.post,a,params,canRead);
         return json(params.window==='1'?result:result.items);
@@ -165,6 +166,7 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       if(!post&&key==='my-comments')return json({user:session(a),...comments.history(a,params,canRead)});
       if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params,canRead)});
       check(post,'没有此操作',404);
+      if(key==='like')return json(comments.like(a,input,canRead));
       if(key==='comment'){
         check(policy.current().comments==='members','暂时停止评论和回复。');
         return json(comments.add(a.id,input,canRead));
