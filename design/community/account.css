@@ -302,3 +302,10 @@ html[data-palette=dark] #gray-archive-preview:has(.gu-account) {
     & .gu-filing :is(button,a) {min-height:44px}
   }
 }
+#gray-archive-preview dialog.ga-sheet.gu-phone {
+  & .gu-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  & :is(details,.gu-agree) {font:500 14px/1.65 var(--ga-sans);color:var(--ga-steel);text-align:left}
+  & summary {cursor:pointer;font-weight:650}
+  & .gu-agree {display:flex;align-items:center;gap:10px;cursor:pointer}
+  & .gu-agree input[type=checkbox] {appearance:auto;min-height:0;height:17px;width:17px;flex:none;accent-color:#23689c;margin:0;padding:0}
+}

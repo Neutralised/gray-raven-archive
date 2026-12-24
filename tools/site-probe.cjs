@@ -54,6 +54,7 @@ async function probe(command,options,recipient,log=console.log){
   const root=home.body.match(/<div id="gray-archive-preview"[^>]*>/)?.[0]||'';
   check(home.status===200&&/\sdata-community(?=\s|>)/.test(root)&&/\sdata-accounts(?=\s|>)/.test(root)&&
     /\sdata-owner-only(?=\s|>)/.test(root)===!!options.ownerOnly&&
+    root.includes('data-phone-signup')===(!!options.phone&&!options.ownerOnly)&&
     !/data-simulated|data-mail-preview/.test(home.body)&&home.body.includes('data-verification')===!!options.mailer,
     '请确认运行的是正式社区入口，且邮箱配置一致。');
   if(command==='health')return log('社区首页可用。');

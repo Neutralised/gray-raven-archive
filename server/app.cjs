@@ -165,7 +165,7 @@ function createServer(options,provider=github(options),setup){
   });
   if(store.extension?.audit){
     const timer=setInterval(()=>{
-      try{store.extension.audit.prune()}catch{console.error('Audit retention job failed')}
+      try{store.extension.audit.prune();store.extension.phones?.prune()}catch{console.error('Audit retention job failed')}
     },86400000);
     timer.unref();server.on('close',()=>clearInterval(timer));
   }

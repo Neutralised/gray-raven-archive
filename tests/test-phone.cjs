@@ -1,0 +1,63 @@
+const assert=require('node:assert/strict');
+const {randomBytes,randomUUID}=require('node:crypto');
+const {chromium}=require('playwright');
+const {preview}=require('../tools/preview-phone.cjs');
+const {openPhones,configuration}=require('../server/phone.cjs');
+const {pnvs}=require('../server/pnvs.cjs');
+const {DatabaseSync}=require('node:sqlite');
+async function offline(){
+  assert.equal(configuration({}),undefined);assert.throws(()=>configuration({GRAY_PHONE_SIGNUP:'1'}));
+  const env={GRAY_SMS_SIGN:'模拟签名',GRAY_SMS_TEMPLATE:'100001'};
+  const number='13800000000',id=randomUUID();let result='UNKNOWN',outId=id;
+  const client={sendSmsVerifyCode(r){r.validate();assert.equal(r.codeLength,6);assert.equal(r.returnVerifyCode,false);assert.equal(r.autoRetry,0);return {body:{success:true,code:'OK'}}},
+    checkSmsVerifyCode(r){r.validate();return {body:{success:true,code:'OK',model:{outId,verifyResult:result}}}}};
+  const api=pnvs(env,client);await api.send(number,id);
+  assert(!await api.verify(number,id,'123456'));result='PASS';assert(await api.verify(number,id,'123456'));
+  outId='other';assert(!await api.verify(number,id,'123456'));
+  client.sendSmsVerifyCode=()=>{throw Error(number)};await assert.rejects(api.send(number,id),e=>e.status===503&&!e.message.includes(number));
+  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(2)');
+  const store={db,atomic:fn=>fn(),one:(s,...args)=>db.prepare(s).get(...args),run:(s,...args)=>db.prepare(s).run(...args)};
+  let now=0,fail=true;const opts={key:randomBytes(32),gateway:{async send(){if(fail)throw Error('offline')},async verify(p,id,c){return c==='654321'}}};
+  const start=()=>openPhones(store,opts,()=>now),a=start(),data={phone:number,invite:'abc',consent:'phone-v1',code:'654321'};
+  await assert.rejects(a.issue({...data,consent:''},'ip'));await assert.rejects(a.issue(data,'ip'),/offline/);
+  fail=false;const b=start();await assert.rejects(b.issue(data,'ip'),e=>e.status===429);
+  assert.throws(()=>openPhones(store));assert.throws(()=>openPhones(store,{...opts,key:randomBytes(32)}));
+  now+=60000;Object.assign(data,await b.issue(data,'ip'));await assert.rejects(b.verify({...data,invite:'other'}));
+  now+=300000;await assert.rejects(b.verify(data));Object.assign(data,await b.issue(data,'ip'));
+  for(let i=0;i<5;i++)await assert.rejects(b.verify({...data,code:'000000'}));await assert.rejects(b.verify(data));
+  now+=60000;await assert.rejects(b.issue(data,'ip'),e=>e.status===429);
+  now+=86400000;Object.assign(data,await b.issue(data,'ip'));const attach=await b.verify(data);attach('2');assert(b.linked('2'));assert.throws(()=>attach('2'));
+  assert(!Buffer.from(store.one('SELECT sealed FROM verified_phones').sealed).includes(number));
+  now+=86400000;
+  for(let i=0;i<20;i++)await b.issue({...data,phone:String(13900000000+i),invite:'sample'+i},'ip'+i);
+  await assert.rejects(start().issue(data,'other'),e=>e.status===429);
+  now+=86400000;Object.assign(data,await b.issue(data,'ip'));
+  const duplicate=await b.verify(data);assert.throws(()=>duplicate('3'),e=>e.status===409);db.close();
+}
+async function browserFlow(){
+  const port=18931,origin=`http://127.0.0.1:${port}`,server=preview(port),browser=await chromium.launch({channel:'msedge'});
+  try{
+    await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
+    const p=await browser.newPage({viewport:{width:1366,height:860},reducedMotion:'reduce'});p.setDefaultTimeout(4500);
+    p.on('pageerror',e=>console.error(e.message));
+    const post=async(key,data,status=200)=>{
+      const r=await p.request.post(origin+'/account/'+key,{headers:{Origin:origin,'X-Gray-Studio':'1'},data});
+      const body=await r.json();assert.equal(r.status(),status,key+' '+(body.error||''));return body;
+    };
+    await post('phone-code',{invite:'bad'},400);
+    await p.goto(origin);await p.getByRole('button',{name:'注册',exact:true}).click();
+    await p.check('[name=consent]');await p.click('.gu-send');await p.waitForSelector('.gu-dispatch span:not(:empty)');
+    for(const [width,height] of [[1366,860],[390,844]]){
+      await p.setViewportSize({width,height});await p.waitForTimeout(320);
+      if(process.argv.includes('--screenshots'))await p.screenshot({path:`.gray/phone-${width}.png`});
+      assert(await p.locator('dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    const invite=await p.inputValue('[name=invite]');
+    for(const [key,value] of Object.entries({handle:'reader',name:'小羽',password:randomUUID(),code:'482615'}))await p.fill(`.gu-phone [name=${key}]`,value);
+    await p.click('.gu-phone button[type=submit]');await p.waitForURL('**/#me');await p.waitForSelector('.gu-trigger');
+    await post('phone-code',{invite},400);
+    const article={post:'sample-wave'};await post('comment',{...article,text:'很喜欢这篇文章'});await post('comment',{...article,text:'补充一点想法',reply:1});
+    for(const no of [0,1,2])assert((await post('like',{...article,no,liked:true})).liked);
+  }finally{await browser.close();server.close()}
+}
+offline().then(browserFlow).then(()=>console.log('phone: offline + mobile registration + interactions OK')).catch(e=>{console.error(e);process.exitCode=1});

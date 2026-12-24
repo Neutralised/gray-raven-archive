@@ -74,6 +74,7 @@ export function render(target,saved,{api,root,sheet,button,node,refresh}){
       text.append(node('strong',label),node('p',restricted?'当前部署仅允许站长管理，公众互动暂未开放。':disabled?'体验站保留身份切换入口，维护模式仅在正式服务可用。':description));
       options.setAttribute('role','radiogroup');options.setAttribute('aria-label',label);
       for(const [value,name] of choices){
+        if(key==='registration'&&value==='open'&&root.hasAttribute('data-phone-signup'))continue;
         const item=node('label'),input=node('input');input.type='radio';input.name=key;input.value=String(value);
         input.onchange=()=>{draft[key]=value;sync()};
         controls.push({input,key,value,disabled});item.append(input,node('span',name));options.append(item);

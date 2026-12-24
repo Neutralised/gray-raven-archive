@@ -12,10 +12,11 @@ function nickname(value){
   const name=field(value,16);check(!assess(name),'请换一个适合公开展示的昵称。',422);return name;
 }
 function community(store,login,{branding,prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
-  const {accounts,comments,identity,recovery}=store.extension;
+  const {accounts,comments,identity,recovery,phones}=store.extension;
   const {policy}=accounts;
   const restricted=!!branding?.ownerOnly;
   const restriction='本站仅限站长管理，公众注册及互动暂未开放。';
+  if(phones&&!restricted)flags+=' data-phone-signup';
   if(recovery)flags+=' data-verification';
   if(previewMail)flags+=' data-mail-preview';
   const limit=limiter(),auth=passwords(accounts,identity,limit);
@@ -40,6 +41,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
     return {...result,user:session(a),requests:a.id==='1'?accounts.pending():[],remaining:accounts.unread(a.id)};
   }
   const assets=['community/settings.js','community/settings.css','community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
+  if(phones&&!restricted)assets.push('community/phone.js');
   if(identity)assets.push('community/security.js');
   if(recovery)assets.push('community/verification.js');
   const menu='<div class="gu-account" data-account></div>';
@@ -102,7 +104,19 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       const a=accounts.account(login.accountId(req));
       if(!post&&key==='session')return json(session(a));
       if(restricted&&post){
-        check(!['join','invite','link','login','mail-code','reset','like','comment','apply'].includes(key),restriction);
+        check(!['join','invite','link','login','phone-code','mail-code','reset','like','comment','apply'].includes(key),restriction);
+      }
+      if(phones&&post){
+        if(key==='settings')check(input.registration!=='open','短信试点仅支持邀请制或关闭。',400);
+        if(key==='join'||key==='phone-code'){
+          check(policy.current().registration==='invite','手机注册试点尚未开放。');
+          policy.checkJoin(input.invite);
+          if(key==='phone-code'){
+            limit('phone:'+address(req),4);
+            return json(await phones.issue(input,address(req)));
+          }
+        }
+        if(['comment','like','apply'].includes(key))check(a&&phones.linked(a.id),'此操作需要先完成手机号验证。');
       }
       const params=Object.fromEntries(url.searchParams);
       if(!post&&key==='likes')return json(comments.rating(params.post,a,canRead));
@@ -129,9 +143,13 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(post&&(key==='join'||key==='login')){
         const join=key==='join';
         if(join)policy.checkJoin(input.invite);
-        const verified=join&&recovery?recovery.verify('join',input):undefined;
-        const attach=join?id=>{policy.checkJoin(input.invite,true);verified?.(id)}:undefined;
-        const user=await auth.sign(address(req),join,input,join?nickname(input.name):null,attach);
+        const attach=verified=>id=>{
+          if(phones)check(policy.current().registration==='invite','注册设置已变化，请重试。');
+          policy.checkJoin(input.invite,true);verified?.(id);
+        };
+        const user=await auth.sign(address(req),join,input,join?nickname(input.name):null,
+          join&&!phones?attach(recovery?.verify('join',input)):undefined,
+          join&&phones?async()=>attach(await phones.verify(input)):undefined);
         login.issue(req,res,user.id);return json(session(user));
       }
       if(post&&key==='logout'){login.logout(req,res);return json(null)}

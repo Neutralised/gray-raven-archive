@@ -2,7 +2,7 @@
 // Network coordinates live separately in the gateway log, joined by the gateway request UUID.
 const {randomUUID}=require('node:crypto');
 const retention=190*86400000;
-const routes=new Set('login join logout reset mail-code password link unlink sessions bind-email settings invite like comment remove report moderate avatar profile apply decide'.split(' ').map(k=>'/account/'+k).concat('/auth/login','/auth/callback','/api/change','/api/upload','/api/members','/api/logout'));
+const routes=new Set('login join logout reset phone-code mail-code password link unlink sessions bind-email settings invite like comment remove report moderate avatar profile apply decide'.split(' ').map(k=>'/account/'+k).concat('/auth/login','/auth/callback','/api/change','/api/upload','/api/members','/api/logout'));
 const actions=new Set('save submit return publish withdraw trash restore purge rollback priority category tags protection hide keep'.split(' '));
 function openAudit({db,run,query},trustProxy){
   db.exec(`CREATE TABLE IF NOT EXISTS security_events(
