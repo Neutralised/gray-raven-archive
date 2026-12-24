@@ -30,6 +30,8 @@ function inspect(filename,options){
       setting('addon')===siteId&&setting('owner')==='1','请选择正式 B+ 社区库或对应的快照。');
     check(get('SELECT 1 FROM github_accounts g JOIN accounts a ON a.id=g.account WHERE a.id=1 AND a.digest IS NULL AND g.subject=?',options.ownerGitHub),
       '社区库的站长与 GRAY_OWNER 不匹配。');
+    const marker=setting('phone_registration');
+    check(!marker||(options.phone&&require('node:crypto').createHmac('sha256',options.phone.key).update('gray-phone-key-v1').digest('hex')===marker),'需恢复匹配的手机验证配置。');
     check(options.mailer||!setting('verified_registration'),'此站点已启用邮箱验证，请恢复邮件配置。');
     check(get('PRAGMA integrity_check').integrity_check==='ok'&&!get('PRAGMA foreign_key_check'),'社区库完整性或外键校验失败。');
     return ['articles','accounts','comments'].map(table=>get('SELECT COUNT(*) AS n FROM '+table).n);

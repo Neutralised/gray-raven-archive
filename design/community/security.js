@@ -30,6 +30,13 @@ export function render(target,data,{root,simulated,api,button,node,sheet,refresh
     row(target,'找回邮箱',data.email||'验证邮箱后，忘记密码时可以自行重置。',data.email?node('span','已验证','gu-current'):
       button('绑定邮箱',async()=>{if(await verify('bind'))await refresh()}));
   }
+  if(data.phoneVerified!==undefined){
+    row(target,'手机验证',data.phoneVerified?'已完成短信验证，号码仅用于账号核验。':'请在登录后 15 分钟内绑定本人手机号。',
+      data.phoneVerified?node('span','已验证','gu-current'):button('绑定手机',async()=>{
+        const {signup}=await import('./phone.js');
+        if(await signup({api,root,sheet,bind:true}))await refresh();
+      }));
+  }
   const provider=simulated?'GitHub · 模拟授权':'GitHub';
   const githubAction=github?button('解除绑定',()=>update('unlink','解除 GitHub 绑定？','解除后请使用站内账号和密码登录，其他设备将退出。','解除绑定')):
     button('绑定 GitHub',()=>update('link','绑定 GitHub',simulated?'输入站内密码后，将绑定当前浏览器的模拟身份。不会访问 GitHub。':'验证站内密码后将前往 GitHub，请确认所选账号属于你。','继续授权'));

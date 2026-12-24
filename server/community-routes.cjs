@@ -41,7 +41,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
     return {...result,user:session(a),requests:a.id==='1'?accounts.pending():[],remaining:accounts.unread(a.id)};
   }
   const assets=['community/settings.js','community/settings.css','community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
-  if(phones&&!restricted)assets.push('community/phone.js');
+  if(phones)assets.push('community/phone.js');
   if(identity)assets.push('community/security.js');
   if(recovery)assets.push('community/verification.js');
   const menu='<div class="gu-account" data-account></div>';
@@ -106,6 +106,20 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(restricted&&post){
         check(!['join','invite','link','login','phone-code','mail-code','reset','like','comment','apply'].includes(key),restriction);
       }
+      if(phones&&post&&['bind-phone-code','bind-phone'].includes(key)){
+        check(a&&(!restricted||a.id==='1'),'请先登录。',401);
+        const session=login.list(req).find(s=>s.current);
+        check(session&&Date.now()-session.created<15*60000,'为保护账号，请退出并重新登录后再绑定。',403);
+        check(!phones.linked(a.id),'此账号已完成绑定。',409);
+        if(key==='bind-phone-code'){
+          limit('phone:'+address(req),4);
+          return json(await phones.issue(input,address(req),a.id));
+        }
+        const attach=await phones.verify(input,a.id);
+        check(login.accountId(req)===a.id,'请重新登录。',401);
+        phones.bind(a.id,attach);
+        return json({ok:true});
+      }
       if(phones&&post){
         if(key==='settings')check(input.registration!=='open','短信试点仅支持邀请制或关闭。',400);
         if(key==='join'||key==='phone-code'){
@@ -167,7 +181,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(identity){
         if(!post&&key==='security'){
           const info=identity.info(a.id);
-          return json({handle:info.local?info.handle:null,github:info.subject,email:info.local?recovery?.masked(a.id):undefined,sessions:login.list(req)});
+          return json({phoneVerified:phones?.linked(a.id),handle:info.local?info.handle:null,github:info.subject,email:info.local?recovery?.masked(a.id):undefined,sessions:login.list(req)});
         }
         if(post&&recovery&&key==='bind-email'){
           const attach=recovery.verify('bind',input,a.id);

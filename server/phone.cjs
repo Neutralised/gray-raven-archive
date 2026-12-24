@@ -28,14 +28,15 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
   const linked=id=>!!one('SELECT 1 FROM verified_phones WHERE account=?',id);
   function clean(now){run('DELETE FROM phone_budget WHERE at<=?',now-day)}
   clean(clock());
-  function fields(input){
+  function fields(input,account){
     check(input.consent===consent,'请阅读并同意服务协议和手机号码处理说明。',400);
     check(typeof input.phone==='string'&&/^1[3-9]\d{9}$/.test(input.phone),'请填写中国内地手机号码。',400);
+    if(account)return {recipient:tag('phone:'+input.phone),invitation:tag('bind:'+account)};
     check(typeof input.invite==='string'&&input.invite,'试点仅限受邀用户。',403);
     return {recipient:tag('phone:'+input.phone),invitation:tag('invite:'+input.invite.trim())};
   }
-  async function issue(input,ip){
-    const {recipient,invitation}=fields(input),source=tag('ip:'+ip),now=clock();
+  async function issue(input,ip,account){
+    const {recipient,invitation}=fields(input,account),source=tag('ip:'+ip),now=clock();
     // Count attempts before delivery, including timeouts, and retain the cap across restarts.
     atomic(()=>{
       clean(now);
@@ -52,8 +53,8 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
     catch(e){if(pending.get(recipient)===entry)pending.delete(recipient);throw e}
     return {challenge,retryAfter:60};
   }
-  async function verify(input){
-    const {recipient,invitation}=fields(input),entry=pending.get(recipient);
+  async function verify(input,account){
+    const {recipient,invitation}=fields(input,account),entry=pending.get(recipient);
     const invalid='验证码无效或已过期，请重新获取。';
     const current=()=>entry&&pending.get(recipient)===entry&&entry.expires>clock();
     check(current()&&entry.invitation===invitation&&entry.challenge===input.challenge&&!entry.busy&&entry.left>0,invalid,400);
@@ -63,7 +64,8 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
     try{ok=await gateway.verify(input.phone,entry.challenge,input.code)}finally{entry.busy=false}
     check(ok===true&&current(),invalid,400);entry.busy=true;
     return id=>{
-      check(current()&&id!=='1',invalid,400);pending.delete(recipient);
+      check(current()&&(account?id===account:id!=='1'),invalid,400);pending.delete(recipient);
+      check(!linked(id),'此账号已完成绑定。',409);
       check(!one('SELECT 1 FROM verified_phones WHERE fingerprint=?',recipient),'此号码已绑定账号，请登录。',409);
       const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',encryptionKey,iv);
       cipher.setAAD(Buffer.from('phone:'+id));
@@ -71,6 +73,6 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
       run('INSERT INTO verified_phones VALUES(?,?,?,?,?)',id,recipient,bytes,clock(),consent);
     };
   }
-  return {issue,verify,linked,prune:()=>clean(clock())};
+  return {issue,verify,linked,bind:(id,attach)=>atomic(()=>attach(id)),prune:()=>clean(clock())};
 }
 module.exports={openPhones,configuration};

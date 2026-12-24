@@ -11,6 +11,7 @@
 !tools/comment-policy.cjs
 !tools/deploy-community.cjs
 !tools/site-probe.cjs
+!tools/assessment.cjs
 !tools/backup-community.cjs
 !tools/rotate-backups.cjs
 !design/reading-preview.html

@@ -1,7 +1,27 @@
 const assert=require('node:assert/strict');
 const {randomBytes,randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
-const {preview}=require('../tools/preview-phone.cjs');
+const {createServer}=require('../server/app.cjs');
+const {siteStore}=require('../server/community-site.cjs');
+const {community}=require('../server/community-routes.cjs');
+const {seed}=require('../tools/preview-team.cjs');
+function fixture(port,ownerOnly=false){
+  const number='13800000000',code='482615';
+  const phone={key:randomBytes(32),gateway:{
+    async send(value){if(value!==number)throw Error('模拟号码不匹配')},
+    async verify(value,id,input){return value===number&&input===code}
+  }};
+  const options=siteStore({origin:'http://127.0.0.1:'+port,ownerGitHub:'2',title:'灰羽档案',ownerOnly,filename:':memory:',seed,phone});
+  return createServer(options,{authorize:state=>options.origin+'/auth/callback?state='+state+'&code=test',identify:async()=> '2'},(store,login)=>{
+    const {policy}=store.extension.accounts;
+    if(!ownerOnly){
+      const p=policy.save({...policy.current(),registration:'invite',applications:false});
+      invite=policy.invite(p.revision).code;
+    }
+    return community(store,login,{branding:options,flags:'data-accounts'});
+  });
+}
+let invite;
 const {openPhones,configuration}=require('../server/phone.cjs');
 const {pnvs}=require('../server/pnvs.cjs');
 const {DatabaseSync}=require('node:sqlite');
@@ -35,7 +55,7 @@ async function offline(){
   const duplicate=await b.verify(data);assert.throws(()=>duplicate('3'),e=>e.status===409);db.close();
 }
 async function browserFlow(){
-  const port=18931,origin=`http://127.0.0.1:${port}`,server=preview(port),browser=await chromium.launch({channel:'msedge'});
+  const port=18931,origin=`http://127.0.0.1:${port}`,server=fixture(port),browser=await chromium.launch({channel:'msedge'});
   try{
     await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
     const p=await browser.newPage({viewport:{width:1366,height:860},reducedMotion:'reduce'});p.setDefaultTimeout(4500);
@@ -46,18 +66,32 @@ async function browserFlow(){
     };
     await post('phone-code',{invite:'bad'},400);
     await p.goto(origin);await p.getByRole('button',{name:'注册',exact:true}).click();
+    await p.fill('[name=invite]',invite);await p.fill('[name=phone]','13800000000');
     await p.check('[name=consent]');await p.click('.gu-send');await p.waitForSelector('.gu-dispatch span:not(:empty)');
     for(const [width,height] of [[1366,860],[390,844]]){
       await p.setViewportSize({width,height});await p.waitForTimeout(320);
       if(process.argv.includes('--screenshots'))await p.screenshot({path:`.gray/phone-${width}.png`});
       assert(await p.locator('dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
-    const invite=await p.inputValue('[name=invite]');
+
     for(const [key,value] of Object.entries({handle:'reader',name:'小羽',password:randomUUID(),code:'482615'}))await p.fill(`.gu-phone [name=${key}]`,value);
     await p.click('.gu-phone button[type=submit]');await p.waitForURL('**/#me');await p.waitForSelector('.gu-trigger');
     await post('phone-code',{invite},400);
     const article={post:'sample-wave'};await post('comment',{...article,text:'很喜欢这篇文章'});await post('comment',{...article,text:'补充一点想法',reply:1});
     for(const no of [0,1,2])assert((await post('like',{...article,no,liked:true})).liked);
+    const owner=fixture(port+1,true),url='http://127.0.0.1:'+(port+1);
+    await new Promise(resolve=>owner.listen(port+1,'127.0.0.1',resolve));
+    try{
+      const page=await browser.newPage({reducedMotion:'reduce'});page.setDefaultTimeout(5000);
+      const call=key=>page.request.post(url+'/account/'+key,{headers:{Origin:url,'X-Gray-Studio':'1'},data:{}});
+      assert.equal((await call('bind-phone-code')).status(),401);
+      await page.goto(url+'/auth/login');await page.getByText('绑定手机',{exact:true}).click();
+      await page.fill('[name=phone]','13800000000');await page.check('[name=consent]');await page.click('.gu-send');
+      await page.waitForSelector('.gu-dispatch span:not(:empty)');await page.fill('[name=code]','482615');
+      await page.click('.gu-phone button[type=submit]');await page.getByText('已验证',{exact:true}).waitFor();
+      assert.equal((await call('bind-phone-code')).status(),409);
+      assert.equal((await call('comment')).status(),403);
+    }finally{owner.close()}
   }finally{await browser.close();server.close()}
 }
 offline().then(browserFlow).then(()=>console.log('phone: offline + mobile registration + interactions OK')).catch(e=>{console.error(e);process.exitCode=1});
