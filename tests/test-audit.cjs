@@ -43,9 +43,11 @@ async function test(){
     const evidence=rows('moderation_evidence');assert.deepEqual(evidence.map(x=>x.action),['report','hide','remove']);
     assert.equal(evidence[2].body,'沿着山谷继续走。');assert.equal(JSON.parse(evidence[2].reports)[0].reason,'其他');
     const normal=await call(user,'comment',{post,text:'普通的记录。'});await call(user,'remove',{no:normal.no});
-    assert.equal(rows('moderation_evidence').length,3);
+    assert.equal(rows('moderation_evidence').length,4);
     await call(user,'logout',{});await call(user,'login',{handle:'fieldtest',password:secret+'wrong'},401);
     await call(admin,'/api/change',{action:'save',targets:[{id:'new-note',version:0}],data:{...seed[1],id:'new-note',body:secret}});
+    await call(admin,'/api/change',{action:'withdraw',targets:[{id:post,version:1}]});
+    assert.equal(rows('publication_evidence')[0].body,seed[0].body);
     await stop();await start(true);await login();
     const {probe}=require('../tools/site-probe.cjs');
     await probe('health',{origin,port,ownerOnly:true});
@@ -59,14 +61,14 @@ async function test(){
       assert(events.some(e=>e.operation===op&&e.actor===id&&e.status===status&&(op.startsWith('auth.')||e.request===trace)),op);
     }
     browser=await chromium.launch({channel:'msedge'});const p=await browser.newPage({viewport:{width:320,height:740}});
-    p.setDefaultTimeout(5000);await p.goto(origin+'/posts/'+post+'/');await p.click('.gu-login');
+    p.setDefaultTimeout(5000);await p.goto(origin+'/posts/'+seed[1].id+'/');await p.click('.gu-login');
     await p.waitForSelector('dialog[open]');assert.equal(await p.locator('dialog[open] input,.gu-like').count(),0);
     await p.click('dialog[open] [type=submit]');await p.waitForSelector('.gu-trigger');
     await p.goto(origin+'/#settings');await p.waitForSelector('.gu-settings');assert(await p.locator('.gu-settings input:disabled').count()>=8);
     await stop();
     const audit=openAudit({db,run:(sql,...args)=>db.prepare(sql).run(...args)});
-    const at=Date.now();audit.prune(at+retention-86400000);assert(rows('security_events').length>0);assert.equal(rows('moderation_evidence').length,3);
-    audit.prune(at+retention+1);assert.equal(rows('security_events').length,0);assert.equal(rows('moderation_evidence').length,0);
+    const at=Date.now();audit.prune(at+retention-86400000);assert(rows('security_events').length>0);assert.equal(rows('moderation_evidence').length,4);
+    audit.prune(at+retention+1);assert.equal(rows('security_events').length,0);assert.equal(rows('moderation_evidence').length,0);assert.equal(rows('publication_evidence').length,0);
     console.log('Audit, evidence rollback, expiry, access controls and owner sign-in passed');
   }finally{if(server?.listening)await stop();await browser?.close();db?.close();await admin.dispose();await user.dispose()}
 }

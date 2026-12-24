@@ -10,19 +10,22 @@ function openAudit({db,run,query},trustProxy){
     operation TEXT NOT NULL, status INTEGER NOT NULL, target TEXT);
     CREATE INDEX IF NOT EXISTS security_time ON security_events(at);
     CREATE INDEX IF NOT EXISTS security_request ON security_events(request);
+    CREATE TABLE IF NOT EXISTS publication_evidence(
+      at INTEGER NOT NULL, actor TEXT NOT NULL, author TEXT NOT NULL, action TEXT NOT NULL,
+      article TEXT NOT NULL, version INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS publication_time ON publication_evidence(at);
     CREATE TABLE IF NOT EXISTS moderation_evidence(
       serial INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor INTEGER NOT NULL, action TEXT NOT NULL,
       no INTEGER NOT NULL, author INTEGER NOT NULL, published INTEGER NOT NULL, post TEXT NOT NULL,
       generation INTEGER NOT NULL, reply INTEGER, body TEXT NOT NULL, reports TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS evidence_time ON moderation_evidence(at)`);
   function prune(now=Date.now()){
-    for(const table of ['security_events','moderation_evidence'])run(`DELETE FROM ${table} WHERE at<?`,now-retention);
+    for(const table of ['security_events','moderation_evidence','publication_evidence'])run(`DELETE FROM ${table} WHERE at<?`,now-retention);
   }
   prune();
   function preserve(c,actor,action){
     const reports=action==='report'?query('SELECT account,reason,created,resolved FROM reports WHERE no=? AND account=?',c.no,actor)
       :query('SELECT account,reason,created,resolved FROM reports WHERE no=?',c.no);
-    if(action==='remove'&&c.state!=='hidden'&&!reports.length&&actor===c.id)return;
     run(`INSERT INTO moderation_evidence(at,actor,action,no,author,published,post,generation,reply,body,reports)
       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,Date.now(),actor,action,c.no,c.id,c.at,c.post,c.generation,c.reply,c.text,JSON.stringify(reports));
   }
@@ -43,7 +46,11 @@ function openAudit({db,run,query},trustProxy){
     }
     res.once('finish',finish);res.once('close',finish);
   }
-  return {begin,prune,preserve};
+  function publication(actor,action,row){
+    const {id,title,body}=row.preview;
+    run('INSERT INTO publication_evidence VALUES(?,?,?,?,?,?,?,?)',Date.now(),actor,row.owner,action,id,row.version,title,body);
+  }
+  return {begin,prune,preserve,publication};
 }
 function describe(event,route,input){
   if(!event||!input)return;

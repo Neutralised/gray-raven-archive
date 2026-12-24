@@ -54,7 +54,7 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
       const byline=node('div','','gu-comment-byline');
       byline.append(node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
       head.append(byline);
-      if(!root.hasAttribute('data-owner-only'))head.append(likeButton(post,entry,entry.no));
+      if(!closed&&!root.hasAttribute('data-owner-only'))head.append(likeButton(post,entry,entry.no));
       if(user&&!closed)head.append(button('回复',()=>{
         parent=entry.no;feedback.textContent='';submit.textContent='发表回复';
         reply.replaceChildren('回复 '+entry.name,button('取消回复',reset,'gu-text'));field.focus();

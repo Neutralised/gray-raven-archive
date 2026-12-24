@@ -1,6 +1,6 @@
 const {randomBytes,hkdfSync,createCipheriv,createHmac}=require('node:crypto');
 const {check}=require('./store.cjs');
-const consent='phone-v1';
+const consent='phone-v2';
 function configuration(env){
   check([undefined,'0','1'].includes(env.GRAY_PHONE_SIGNUP),'GRAY_PHONE_SIGNUP 仅支持 0 或 1',400);
   if(env.GRAY_PHONE_SIGNUP!=='1')return;

@@ -204,6 +204,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
         check(row.working,'缺少工作稿',400);
         const w=row.working;
         if(['publish','submit'].includes(action))check(w.title.trim(),'请先填写文章标题',400);
+        if(old?.preview&&['publish','withdraw','purge'].includes(action))extension?.audit?.publication(user.id,action,old);
         switch(action){
           case 'protection':{
             check((admin||own)&&targets.length===1);

@@ -9,9 +9,9 @@ export function signup({api,root,sheet,bind=false}){
       <input name="password" type="password" aria-label="密码" placeholder="密码 · 至少 12 位" autocomplete="new-password" minlength="12" maxlength="128" required>
       <input name="invite" aria-label="邀请码" placeholder="一次性邀请码" autocomplete="off" required maxlength="20">`}
       <details><summary>服务协议与手机号码处理说明</summary>
-      <p>请尊重他人，不得发布违法、侵权或骚扰信息。昵称、头像和评论公开展示，发言经自动审核，违规内容可被隐藏。点赞会通知对方。</p>
+      <p>请尊重他人，不得发布违法、侵权或骚扰信息。昵称、头像和评论公开展示，发言经自动审核，点赞会通知对方。不得冒用身份、刷屏或操纵点赞。站长可拒绝发布、隐藏或删除违规内容，对重复违规账号限制互动，严重违规时停用账号并限制同一绑定号码重复注册。可通过页脚邮箱举报或申诉，站长将复核并反馈。删除的评论及处置记录按 190 天轮换。</p>
       <p>本站将手机号交给阿里云号码认证服务发送及核验短信。绑定号码加密保存至注销，用于账号去重与互动身份核验，不公开。轮换备份可能延迟清除。可通过页脚邮箱申请更正、撤回同意或注销。未验证仍可阅读公开文章，无法参与互动。</p></details>
-      <label class="gu-agree"><input type="checkbox" name="consent" value="phone-v1" required>我已阅读并同意上述协议及号码处理说明</label>
+      <label class="gu-agree"><input type="checkbox" name="consent" value="phone-v2" required>我已阅读并同意上述协议及号码处理说明</label>
       <div class="gu-destination"><input name="phone" aria-label="手机号" type="tel" autocomplete="tel-national" placeholder="手机号" pattern="1[3-9][0-9]{9}" maxlength="11" required>
       <button type="button" class="gu-send">获取验证码</button></div>
       <input name="code" aria-label="短信验证码" placeholder="6 位短信验证码" class="gu-code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>

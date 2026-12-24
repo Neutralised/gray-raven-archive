@@ -5,6 +5,8 @@ const {createServer}=require('../server/app.cjs');
 const {siteStore}=require('../server/community-site.cjs');
 const {community}=require('../server/community-routes.cjs');
 const {seed}=require('../tools/preview-team.cjs');
+const {operate}=require('../server/reader-controls.cjs');
+let dbReader,policyReader;
 function fixture(port,ownerOnly=false){
   const number='13800000000',code='482615';
   const phone={key:randomBytes(32),gateway:{
@@ -12,9 +14,12 @@ function fixture(port,ownerOnly=false){
     async verify(value,id,input){return value===number&&input===code}
   }};
   const options=siteStore({origin:'http://127.0.0.1:'+port,ownerGitHub:'2',title:'灰羽档案',ownerOnly,filename:':memory:',seed,phone});
+  const open=options.addon.open;
+  options.addon.open=(store,fresh)=>{if(!ownerOnly)dbReader=store.db;return open(store,fresh)};
   return createServer(options,{authorize:state=>options.origin+'/auth/callback?state='+state+'&code=test',identify:async()=> '2'},(store,login)=>{
     const {policy}=store.extension.accounts;
     if(!ownerOnly){
+      policyReader=policy;
       const p=policy.save({...policy.current(),registration:'invite',applications:false});
       invite=policy.invite(p.revision).code;
     }
@@ -38,7 +43,7 @@ async function offline(){
   const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(2)');
   const store={db,atomic:fn=>fn(),one:(s,...args)=>db.prepare(s).get(...args),run:(s,...args)=>db.prepare(s).run(...args)};
   let now=0,fail=true;const opts={key:randomBytes(32),gateway:{async send(){if(fail)throw Error('offline')},async verify(p,id,c){return c==='654321'}}};
-  const start=()=>openPhones(store,opts,()=>now),a=start(),data={phone:number,invite:'abc',consent:'phone-v1',code:'654321'};
+  const start=()=>openPhones(store,opts,()=>now),a=start(),data={phone:number,invite:'abc',consent:'phone-v2',code:'654321'};
   await assert.rejects(a.issue({...data,consent:''},'ip'));await assert.rejects(a.issue(data,'ip'),/offline/);
   fail=false;const b=start();await assert.rejects(b.issue(data,'ip'),e=>e.status===429);
   assert.throws(()=>openPhones(store));assert.throws(()=>openPhones(store,{...opts,key:randomBytes(32)}));
@@ -79,6 +84,19 @@ async function browserFlow(){
     await post('phone-code',{invite},400);
     const article={post:'sample-wave'};await post('comment',{...article,text:'很喜欢这篇文章'});await post('comment',{...article,text:'补充一点想法',reply:1});
     for(const no of [0,1,2])assert((await post('like',{...article,no,liked:true})).liked);
+    const control=(state,reason='abuse',confirm)=>operate(dbReader,'2',state,reason,confirm);
+    const setting=comments=>policyReader.save({...policyReader.current(),comments});
+    setting('closed');await post('like',{...article,liked:true},403);setting('members');
+    assert.throws(()=>operate(dbReader,'1','blocked','spam'));
+    control('limited');await post('comment',{...article,text:'测试'},403);await post('like',{...article,liked:true},403);
+    control('blocked');assert.equal(await (await p.request.get(origin+'/account/session')).json(),null);
+    assert.throws(()=>control('unbind','request','confirm-2'));
+    control('normal','appeal');assert.throws(()=>control('closed','request','confirm-3'));
+    control('unbind','request','confirm-2');control('closed','request','confirm-2');
+    for(const table of ['verified_phones','comments','likes'])assert.equal(dbReader.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
+    assert.equal(dbReader.prepare('SELECT digest FROM accounts WHERE id=2').get().digest,null);
+    assert.equal(dbReader.prepare('SELECT count(*) AS n FROM moderation_evidence').get().n,2);
+    assert.throws(()=>control('normal','appeal'));
     const owner=fixture(port+1,true),url='http://127.0.0.1:'+(port+1);
     await new Promise(resolve=>owner.listen(port+1,'127.0.0.1',resolve));
     try{

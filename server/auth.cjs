@@ -35,9 +35,10 @@ function auth(origin,provider,store){
   const cookie=(name,value,age)=>`${name}=${value}; Path=/; HttpOnly; SameSite=Lax${age===undefined?'':'; Max-Age='+age}${secure?'; Secure':''}`;
   const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(/;\s*/).map(c=>c.split('=')));
   function trim(map){for(const [key,item] of map)if(item.expires<=Date.now())map.delete(key);check(map.size<1024,'会话过多，稍后重试',429)}
+  const blocked=(id,created)=>['blocked','closed','expired'].includes(store.extension?.readerState?.(id,created));
   function accountId(req){
     const key=cookies(req)[sid],entry=sessions.get(key);
-    if(entry&&entry.expires>Date.now())return entry.id;
+    if(entry&&entry.expires>Date.now()&&!blocked(entry.id,entry.created))return entry.id;
     sessions.delete(key);
   }
   function device(req){
@@ -48,6 +49,7 @@ function auth(origin,provider,store){
   }
   // Sessions identify accounts. The studio independently requires a live member record.
   function issue(req,res,id){
+    check(!blocked(id),'账号已停用，可通过页脚邮箱申诉。',403);
     guests.delete(cookies(req)[reader]);
     sessions.delete(cookies(req)[sid]);trim(sessions);
     const key=token(),created=Date.now();

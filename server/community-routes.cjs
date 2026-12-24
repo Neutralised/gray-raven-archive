@@ -16,6 +16,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   const {policy}=accounts;
   const restricted=!!branding?.ownerOnly;
   const restriction='本站仅限站长管理，公众注册及互动暂未开放。';
+  if(phones)flags+=' data-phone-enabled';
   if(phones&&!restricted)flags+=' data-phone-signup';
   if(recovery)flags+=' data-verification';
   if(previewMail)flags+=' data-mail-preview';
@@ -106,6 +107,10 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(restricted&&post){
         check(!['join','invite','link','login','phone-code','mail-code','reset','like','comment','apply'].includes(key),restriction);
       }
+      if(post&&a&&['comment','like','apply','profile','avatar','bind-phone-code','bind-phone','link'].includes(key)){
+        check(store.extension.readerState?.(a.id)!=='limited','账号互动已受限，可通过页脚邮箱申诉。',403);
+      }
+      if(post&&key==='like'&&input.liked===true)check(policy.current().comments==='members','互动已暂停。',403);
       if(phones&&post&&['bind-phone-code','bind-phone'].includes(key)){
         check(a&&(!restricted||a.id==='1'),'请先登录。',401);
         const session=login.list(req).find(s=>s.current);
