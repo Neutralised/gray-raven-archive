@@ -47,6 +47,9 @@ async function test(){
     await call(user,'logout',{});await call(user,'login',{handle:'fieldtest',password:secret+'wrong'},401);
     await call(admin,'/api/change',{action:'save',targets:[{id:'new-note',version:0}],data:{...seed[1],id:'new-note',body:secret}});
     await stop();await start(true);await login();
+    const {probe}=require('../tools/site-probe.cjs');
+    await probe('health',{origin,port,ownerOnly:true});
+    await assert.rejects(probe('health',{origin,port,ownerOnly:false}));
     for(const key of ['join','login','comment','like','apply','invite'])await call(admin,key,{},403);
     const policy=await (await admin.get(origin+'/account/settings')).json();assert.equal(policy.registration,'closed');assert.equal(policy.comments,'closed');
     await call(admin,'settings',{...policy,registration:'open'},403);
