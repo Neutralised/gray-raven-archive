@@ -2,6 +2,15 @@ import {sheet} from '/shared/sheet.js';
 const root=document.getElementById('gray-archive-preview');
 const one=s=>root.querySelector(s),account=one('[data-account]');
 const studio=root.hasAttribute('data-author');
+const brand=one('.ga-wordmark span').textContent;
+const notice=one('[data-notice]');
+if(notice)notice.onclick=()=>sheet(root,{title:'使用与隐私说明',caption:brand+' · 个人博客',cancel:'关闭',
+  content:`<div class="gu-notice">
+    <h3>阅读与使用</h3><p>公开文章可直接阅读。请尊重作者署名和版权。请勿发布违法、侵权、骚扰信息或他人隐私。评论和回复会自动审核，站长可隐藏违规内容。</p>
+    <h3>账号与互动</h3><p>登录使用会话 Cookie。站点保存账号资料、密码校验信息或已绑定的 GitHub 标识，以及评论、点赞和举报记录。昵称、头像与发言会向有阅读权限的人展示，点赞会通知对方。</p>
+    <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，删除后的数据可能短期保留在轮换备份中。</p>
+    <h3>联系与举报</h3><p>可在评论旁举报，或附上相关链接发送邮件。如需查询、更正、删除个人信息或注销账号，请联系站长核实处理。</p><a></a>
+  </div>`,setup:form=>{const a=form.querySelector('.gu-notice a');a.textContent=notice.dataset.notice;a.href='mailto:'+a.textContent}});
 const accounts=root.hasAttribute('data-accounts'),simulated=root.hasAttribute('data-simulated');
 const endpoint=new URL('../',import.meta.url);
 const signinFeedback={restricted:'当前仅站长可使用 GitHub 登录，其他账号请使用站内密码。',unbound:'这个 GitHub 账号尚未绑定。请先登录站内账号，再从个人主页绑定。',conflict:'该身份已绑定其他账号，原有绑定保持不变。',expired:'授权已取消或失效，请重试。'};
@@ -121,7 +130,7 @@ async function sign(join,returnView,resetDone=false){
     join?'创建站内账号，注册后可在个人主页完善资料。':'使用站内账号或已绑定的 GitHub 账号登录。';
   if(accounts&&!join&&root.dataset.github==='owner')caption='请使用站内账号和密码登录。GitHub 登录暂时仅对站长开放。';
   if(resetDone)caption='密码已重置，所有设备已退出。请使用站内账号和新密码登录。';
-  const result=await sheet(root,{title:join?'注册账号':'登录灰域档案',caption,
+  const result=await sheet(root,{title:join?'注册账号':'登录'+brand,caption,
     content:`<input aria-label="账号" name="handle" aria-description="3 至 32 位英文字母、数字、下划线或短横线" placeholder="账号 · 3–32 位字母、数字、_、-" autocomplete="username" required maxlength="32" autofocus>
     ${join?'<input aria-label="昵称" name="name" placeholder="公开昵称" required maxlength="16">'+inviteField():''}
     <input type="password" aria-label="密码" name="password" autocomplete="${join?'new-password':'current-password'}" placeholder="${accounts&&!simulated?'密码':'测试密码'} · 至少 ${min} 位" required minlength="${min}" maxlength="128">
@@ -214,7 +223,7 @@ async function refresh(position,move=false){
   if(!position||position instanceof Event)position=saved?{at:saved,filter:list?.dataset.filter||history.state?.activity?.filter||'0'}:{};
   if(list&&!list.childElementCount)list.textContent='正在读取…';
   if(view==='moderation'&&user.role!=='owner'){list.textContent='仅站长可查看举报记录。';return}
-  document.title=views[view]+' · 灰域档案';
+  document.title=views[view]+' · '+brand;
   try{
     if(view==='settings'){
       if(user.role!=='owner'){settings.textContent='仅站长可以管理站点设置。';return}

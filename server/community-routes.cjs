@@ -11,7 +11,7 @@ const field=(value,max)=>{
 function nickname(value){
   const name=field(value,16);check(!assess(name),'请换一个适合公开展示的昵称。',422);return name;
 }
-function community(store,login,{prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
+function community(store,login,{branding,prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
   const {accounts,comments,identity,recovery}=store.extension;
   const {policy}=accounts;
   if(recovery)flags+=' data-verification';
@@ -43,7 +43,8 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
   const menu='<div class="gu-account" data-account></div>';
   const head=`<link rel="stylesheet" href="${prefix}community/account.css"><script type="module" src="${prefix}community/account.js"></script></head>`;
   const panels=read('community/panels.html').toString();
-  const maintenance=read('community/maintenance.html');
+  const {brand,footer,links}=require('./public-identity.cjs').publicIdentity(branding);
+  const maintenance=read('community/maintenance.html').toString().replace('</main>',()=>`</main>${links?`<footer>${brand}　${links}</footer>`:''}`);
   return {
     loginPage:'/#login',site,
     before(req,res,route,send){
@@ -62,11 +63,12 @@ function community(store,login,{prefix='/account/',flags='',sample,site,trustPro
       const access='data-registration="'+p.registration+'" data-discussion="'+p.comments+'" data-applications="'+p.applications+'" data-github="'+p.github+'"';
       return html.replace('</head>',head).replace('<!-- workspace -->',menu).replace('data-site ', 'data-site '+access+' ')
         .replace('data-public ',`data-public data-community ${flags} data-editable="${ids||''}" `)
+        .replace(/<footer class="ga-wrap ga-footer"><span>[^<]*(?:<!-- account -->)?[^<]*<\/span>/,match=>match+footer)
         .replace('</main>',panels+'</main>')
         .replace('<footer class="ga-end">','<section class="gu-comments" hidden aria-label="文章评论"></section><footer class="ga-end">');
     },
     studio(html){
-      return html.replace('</head>',head).replace('data-author ', 'data-author '+flags+' ').replace('<button id="manage-toggle"',menu+'<button hidden id="manage-toggle"')
+      return html.replaceAll('灰域档案',()=>brand).replace('</head>',head).replace('data-author ', 'data-author '+flags+' ').replace('<button id="manage-toggle"',menu+'<button hidden id="manage-toggle"')
         .replaceAll('GitHub 数字 ID','站内编号')
         .replace('按站内编号授权。','按个人主页上的站内编号授权。')
         .replace('<button class="aw-btn" id="logout"','<button hidden class="aw-btn" id="logout"');

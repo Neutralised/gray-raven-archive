@@ -39,9 +39,9 @@ function mailGateway(env,request=fetch){
     }finally{active--}
   }
   return {provider:resend?'Resend':'HTTPS',
-    test:email=>deliver(address(email),'灰域档案 · 邮件配置测试','这是一封站长主动发出的配置测试邮件，无需回复。'),
+    test:email=>deliver(address(email),(env.GRAY_TITLE||'灰域档案')+' · 邮件配置测试','这是一封站长主动发出的配置测试邮件，无需回复。'),
     send({email,code,purpose}){
-      return deliver(email,'灰域档案 · '+purposes[purpose],
+      return deliver(email,(env.GRAY_TITLE||'灰域档案')+' · '+purposes[purpose],
         '你正在'+purposes[purpose]+'。验证码为 '+code+'，10 分钟内有效。请勿转发或向他人提供验证码。如非本人操作，请忽略本邮件。');
     }};
 }

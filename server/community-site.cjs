@@ -23,7 +23,7 @@ function siteStore(options){
 function createSite(options,provider){
   const {trustProxy=false}=options;
   return createServer(siteStore(options),provider,
-    (store,login)=>community(store,login,{trustProxy,previewMail:options.previewMail,flags:'data-accounts '+(options.flags||'')}));
+    (store,login)=>community(store,login,{branding:options,trustProxy,previewMail:options.previewMail,flags:'data-accounts '+(options.flags||'')}));
 }
 // The CLI and the listening server must agree on the data location and configuration.
 // Parsing never starts a listener, opens a database or contacts a provider.
@@ -46,13 +46,13 @@ function deployment(env){
   check(['default','dev'].includes(sitePreset),'GRAY_SITE_PRESET 仅支持 default 或 dev',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
   return {port,host,filename,sitePreset,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
-    title:env.GRAY_TITLE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
+    title:env.GRAY_TITLE,icp:env.GRAY_ICP,contact:env.GRAY_PUBLIC_EMAIL,police:env.GRAY_POLICE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){
   const options=deployment(process.env);
   fs.mkdirSync(path.dirname(options.filename),{recursive:true,mode:0o700});
   const server=createSite(options);
-  server.listen(options.port,options.host,()=>console.log('灰域档案 · 社区 '+options.origin));
+  server.listen(options.port,options.host,()=>console.log((options.title||'灰域档案')+' · 社区 '+options.origin));
   process.once('SIGINT',()=>server.close());process.once('SIGTERM',()=>server.close());
 }
 module.exports={createSite,siteStore,deployment};

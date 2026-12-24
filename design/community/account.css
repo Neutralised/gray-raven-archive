@@ -278,3 +278,27 @@ html[data-palette=dark] #gray-archive-preview:has(.gu-account) {
 }
 #gray-archive-preview[data-community] .ga-metadata .gu-like {min-width:90px;justify-content:center}
 @media (pointer:coarse){#gray-archive-preview[data-community] .ga-metadata:not(:has(.gu-like))::after {height:44px}}
+
+/* Keep the regulatory link centered independently of the two edge labels. */
+#gray-archive-preview[data-community] .ga-footer:has(.gu-filing) {
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;letter-spacing:.03em;font-size:13px;
+  & > a {justify-self:end}
+  & .gu-filing {display:grid;grid-template-columns:auto auto;justify-items:center;align-items:center;gap:0 18px}
+  & .gu-filing > a[target] {grid-column:1/-1;color:var(--ga-control-accent);font-size:14px;letter-spacing:.05em}
+  & .gu-filing :is(button,a) {display:inline-flex;align-items:center;min-height:34px;color:inherit}
+  & button {padding:0;border:0;background:none;font:inherit;cursor:pointer}
+  & button:hover {text-decoration:underline}
+}
+#gray-archive-preview .gu-notice {
+  color:var(--ga-ink);font:500 15px/1.8 var(--ga-sans);overflow-wrap:anywhere;
+  & h3 {margin:14px 0 3px;font:700 16px/1.5 var(--ga-sans)}
+  & p {margin:0}
+  & a {color:var(--ga-control-accent);text-decoration:underline}
+}
+@media(max-width:680px){
+  #gray-archive-preview[data-community] .ga-footer:has(.gu-filing) {
+    grid-template-columns:1fr auto;gap:4px;
+    & .gu-filing {grid-column:1/-1;grid-row:2;justify-content:center;border-top:1px solid var(--ga-line);padding-top:5px}
+    & .gu-filing :is(button,a) {min-height:44px}
+  }
+}

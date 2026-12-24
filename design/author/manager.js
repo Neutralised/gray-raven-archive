@@ -28,7 +28,7 @@ function mountManager(library,editor){
     root.toggleAttribute('data-manage',managing);
     el('manage-toggle').textContent=managing?'写作台':'文章管理';
     el('manage-toggle').disabled=managing&&!editor.active();
-    document.title=(managing?'文章管理':'写作台')+' · 灰域档案';
+    document.title=(managing?'文章管理':'写作台')+' · '+root.querySelector('.ga-wordmark span').textContent;
     if(managing)render();
     else if(!initial)editor.status(online?'工作稿自动保存':'本地编辑 · 修改后自动保存');
     if(changed||initial){

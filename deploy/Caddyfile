@@ -1,0 +1,16 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+www.neuze.icu {
+	redir https://neuze.icu{uri} permanent
+}
+
+neuze.icu {
+	reverse_proxy 127.0.0.1:18788 {
+		header_up X-Real-IP {remote_host}
+	}
+}
