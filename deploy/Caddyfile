@@ -1,16 +1,69 @@
 {
 	admin off
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+			}
+		}
+	}
 	servers {
 		protocols h1 h2
 	}
 }
 
-www.neuze.icu {
+# Never write raw URLs, cookies, authorization headers or response redirects.
+(audit) {
+	log {
+		output file /var/lib/gray-edge/access/{args[0]}.json {
+			mode 0600
+			roll_interval 24h
+			roll_size 64MiB
+			roll_keep 1000000
+			roll_keep_for 4560h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri delete
+				request>tls delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+	map {path} {section} {
+		~^/posts/ article
+		~^/auth/ auth
+		~^/account/ account
+		~^/api/ api
+		~^/studio/ studio
+		/ home
+		default other
+	}
+	log_append section {section}
+	log_append request_id {http.request.uuid}
+	log_append destination_ip {http.request.local.host}
+	log_append destination_port {http.request.local.port}
+}
+
+http://neuze.icu, http://www.neuze.icu {
+	import audit http
+	redir https://neuze.icu{uri} 308
+}
+
+https://www.neuze.icu {
+	import audit www
 	redir https://neuze.icu{uri} permanent
 }
 
-neuze.icu {
+https://neuze.icu {
+	import audit blog
 	reverse_proxy 127.0.0.1:18788 {
 		header_up X-Real-IP {remote_host}
+		header_up X-Gray-Request {http.request.uuid}
 	}
 }

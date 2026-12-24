@@ -5,6 +5,7 @@ const {check,openStore}=require('./store.cjs');
 const {uploadImage}=require('./images.cjs');
 const {reading,credential}=require('./reading.cjs');
 const {auth,github}=require('./auth.cjs');
+const {describe}=require('./audit.cjs');
 const {personalize,read,isThemeAsset,isReaderBundle}=require('../theme/render.cjs');
 const {delivery,mime}=require('./http-assets.cjs');
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
@@ -71,10 +72,12 @@ function createServer(options,provider=github(options),setup){
       const url=new URL(req.url,origin),route=url.pathname;
       check(url.origin===origin);
       const post=req.method==='POST';
+      store.extension?.audit?.begin(req,res,route,login.accountId(req));
       check(post||req.method==='GET'||req.method==='HEAD','不支持的请求方法',405);
       if(extension?.before?.(req,res,route,send))return;
       if(extension?.handles(route)){
         const input=post?await body(req,origin):null;
+        describe(req.audit,route,input);
         return await extension.handle({req,res,url,route,post,input,json,go,send,canRead:info=>access.allowed(req,info)});
       }
       if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
@@ -82,6 +85,7 @@ function createServer(options,provider=github(options),setup){
       if(!post&&route==='/auth/callback'){await login.finish(req,res,url.searchParams);return go('/studio/')}
       if(route.startsWith('/api/')){
         const input=post?await body(req,origin):null;
+        describe(req.audit,route,input);
         if(route.startsWith('/api/read/'))return await access.handle({req,res,route,post,input,json,send});
         const user=login.current(req);check(user,'请重新登录后再试',401);
         if(!post&&route==='/api/library')return json(store.list(user));
@@ -159,6 +163,12 @@ function createServer(options,provider=github(options),setup){
       else send('error.txt',message,error.status||500);
     }
   });
+  if(store.extension?.audit){
+    const timer=setInterval(()=>{
+      try{store.extension.audit.prune()}catch{console.error('Audit retention job failed')}
+    },86400000);
+    timer.unref();server.on('close',()=>clearInterval(timer));
+  }
   server.on('close',store.close);
   return server;
 }

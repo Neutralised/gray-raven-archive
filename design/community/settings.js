@@ -69,8 +69,9 @@ export function render(target,saved,{api,root,sheet,button,node,refresh}){
     heading.prepend(node('small','0'+(i+1)));group.append(heading,body);
     for(const [key,label,description,choices] of rows){
       const row=node('div','','gu-policy-row'),text=node('div'),options=node('div','','gu-policy-options');
-      const disabled=demo&&key==='maintenance';
-      text.append(node('strong',label),node('p',disabled?'体验站保留身份切换入口，维护模式仅在正式服务可用。':description));
+      const restricted=root.hasAttribute('data-owner-only')&&['registration','applications','comments','github'].includes(key);
+      const disabled=restricted||demo&&key==='maintenance';
+      text.append(node('strong',label),node('p',restricted?'当前部署仅允许站长管理，公众互动暂未开放。':disabled?'体验站保留身份切换入口，维护模式仅在正式服务可用。':description));
       options.setAttribute('role','radiogroup');options.setAttribute('aria-label',label);
       for(const [value,name] of choices){
         const item=node('label'),input=node('input');input.type='radio';input.name=key;input.value=String(value);

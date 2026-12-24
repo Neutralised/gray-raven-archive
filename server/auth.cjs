@@ -51,6 +51,7 @@ function auth(origin,provider,store){
     guests.delete(cookies(req)[reader]);
     sessions.delete(cookies(req)[sid]);trim(sessions);
     const key=token(),created=Date.now();
+    if(req.audit)req.audit.actor=id;
     sessions.set(key,{id,created,device:device(req),ref:token(),expires:created+28800000});
     res.setHeader('Set-Cookie',[cookie(nonce,'',0),cookie(sid,key,28800)]);
   }

@@ -14,6 +14,8 @@ function nickname(value){
 function community(store,login,{branding,prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
   const {accounts,comments,identity,recovery}=store.extension;
   const {policy}=accounts;
+  const restricted=!!branding?.ownerOnly;
+  const restriction='本站仅限站长管理，公众注册及互动暂未开放。';
   if(recovery)flags+=' data-verification';
   if(previewMail)flags+=' data-mail-preview';
   const limit=limiter(),auth=passwords(accounts,identity,limit);
@@ -62,7 +64,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       const p=policy.current();
       const access='data-registration="'+p.registration+'" data-discussion="'+p.comments+'" data-applications="'+p.applications+'" data-github="'+p.github+'"';
       return html.replace('</head>',head).replace('<!-- workspace -->',menu).replace('data-site ', 'data-site '+access+' ')
-        .replace('data-public ',`data-public data-community ${flags} data-editable="${ids||''}" `)
+        .replace('data-public ',`data-public data-community ${restricted?'data-owner-only ':''}${flags} data-editable="${ids||''}" `)
         .replace(/<footer class="ga-wrap ga-footer"><span>[^<]*(?:<!-- account -->)?[^<]*<\/span>/,match=>match+footer)
         .replace('</main>',panels+'</main>')
         .replace('<footer class="ga-end">','<section class="gu-comments" hidden aria-label="文章评论"></section><footer class="ga-end">');
@@ -84,6 +86,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         }
         check(route==='/auth/callback','找不到该页面',404);
         try{await login.finish(req,res,url.searchParams)}catch(error){
+          if(req.audit)req.audit.failure=error.status||500;
           const reason=error.status===403?(policy.current().github==='owner'?'restricted':'unbound'):error.status===409?'conflict':'expired';
           return go('/?signin='+reason+(login.accountId(req)?'#me':'#login'));
         }
@@ -98,6 +101,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       }
       const a=accounts.account(login.accountId(req));
       if(!post&&key==='session')return json(session(a));
+      if(restricted&&post){
+        check(!['join','invite','link','login','mail-code','reset','like','comment','apply'].includes(key),restriction);
+      }
       const params=Object.fromEntries(url.searchParams);
       if(!post&&key==='likes')return json(comments.rating(params.post,a,canRead));
       if(!post&&key==='comments'){
@@ -117,6 +123,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(post&&recovery&&key==='reset'){
         limit('reset:'+address(req),12);
         const id=await auth.reset(recovery.verify('reset',input),input.next);
+        if(req.audit)req.audit.actor=id;
         login.revoke(id);return json({ok:true});
       }
       if(post&&(key==='join'||key==='login')){
@@ -171,7 +178,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(key==='like')return json(comments.like(a,input,canRead));
       if(key==='comment'){
         check(policy.current().comments==='members','暂时停止评论和回复。');
-        return json(comments.add(a.id,input,canRead));
+        const result=comments.add(a.id,input,canRead);
+        if(req.audit)req.audit.target=input.post+'#'+result.no;
+        return json(result);
       }
       if(key==='remove')return json(comments.remove(a,input,canRead));
       if(key==='report')return json(comments.report(a,input,canRead));

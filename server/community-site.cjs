@@ -13,9 +13,21 @@ function siteStore(options){
   const {ownerGitHub,ownerName='站长'}=options;
   const addon={id:options.databaseId||siteId,open(store,fresh){
     const accounts=openCommunity(store,fresh,options.sitePreset);
+    // Keep existing preferences intact while the public rollout is restricted.
+    if(options.ownerOnly){
+      const policy=accounts.policy;
+      const limits={registration:'closed',applications:false,comments:'closed',github:'owner'};
+      accounts.policy={...policy,current:()=>({...policy.current(),...limits}),save(input){
+        check(Object.keys(limits).every(k=>input[k]===limits[k]),'当前部署仅允许站长管理。');
+        const prior=policy.current();
+        const next=policy.save({...input,...Object.fromEntries(Object.keys(limits).map(k=>[k,prior[k]]))});
+        return {...next,...limits};
+      }};
+    }
     const identity=openIdentity(store,accounts,fresh,ownerGitHub,ownerName);
     const recovery=openRecovery(store,accounts,options.mailer,options.clock);
-    return {accounts,identity,recovery,comments:discussion(store,accounts,'1'),
+    const audit=require('./audit.cjs').openAudit(store,options.trustProxy);
+    return {accounts,identity,recovery,audit,comments:discussion(store,accounts,'1',audit),
       onMemberChange:accounts.onMemberChange,ownerName:()=>accounts.account('1').name};
   }};
   return {...options,owner:'1',ownerName,team:true,addon};
@@ -42,10 +54,11 @@ function deployment(env){
   const host=env.GRAY_LISTEN||'127.0.0.1';
   check(['127.0.0.1','0.0.0.0'].includes(host),'GRAY_LISTEN 仅支持本机回环或容器监听地址',400);
   check(host==='127.0.0.1'||env.GRAY_TRUST_PROXY!=='1','容器监听时请关闭本机反代信任',400);
+  check(['0','1',undefined].includes(env.GRAY_OWNER_ONLY),'GRAY_OWNER_ONLY 仅接受 0 或 1',400);
   const sitePreset=env.GRAY_SITE_PRESET||'default';
   check(['default','dev'].includes(sitePreset),'GRAY_SITE_PRESET 仅支持 default 或 dev',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
-  return {port,host,filename,sitePreset,origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+  return {port,host,filename,sitePreset,ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
     title:env.GRAY_TITLE,icp:env.GRAY_ICP,contact:env.GRAY_PUBLIC_EMAIL,police:env.GRAY_POLICE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){

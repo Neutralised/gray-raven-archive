@@ -4,7 +4,7 @@ const {check}=require('../server/store.cjs');
 const {windowOf,filterIndex}=require('../server/window.cjs');
 const {assess,normalize}=require('./comment-policy.cjs');
 const reasons=['攻击或骚扰','危险内容','泄露隐私','广告或垃圾信息','其他'];
-function discussion(store,{notify},owner){
+function discussion(store,{notify},owner,audit){
   const {one,query,run,atomic}=store;
   store.db.exec("CREATE INDEX IF NOT EXISTS hidden_comments ON comments(no) WHERE state='hidden'; CREATE INDEX IF NOT EXISTS by_reply ON comments(account,reply IS NOT NULL,no DESC)");
   // Zero identifies the article. Positive IDs identify comments and replies.
@@ -158,6 +158,7 @@ function discussion(store,{notify},owner){
     authorize(c.post,canRead);
     check(a.id!==c.id);check(reasons.includes(reason),'请选择举报原因。',400);
     check(run('INSERT OR IGNORE INTO reports(no,account,reason,created) VALUES(?,?,?,?)',no,a.id,reason,Date.now()).changes,'已经收到你的举报。',409);
+    audit?.preserve(c,a.id,'report');
     if(assess(c.text))run("UPDATE comments SET state='hidden' WHERE no=?",no);
     return {ok:true};
   }
@@ -192,6 +193,7 @@ function discussion(store,{notify},owner){
     const allowed={published:['hide','keep'],hidden:['restore']};
     check(allowed[c.state]?.includes(action),'状态已变化，请刷新重试。',409);
     if(action==='restore')check(!assess(c.text),'该评论仍未通过自动审核。',422);
+    audit?.preserve(c,a.id,action);
     const resolved=run('UPDATE reports SET resolved=? WHERE no=? AND resolved IS NULL',Date.now(),no).changes;
     check(action!=='keep'||resolved,'状态已变化，请刷新重试。',409);
     run('UPDATE comments SET state=? WHERE no=?',action==='hide'?'hidden':'published',no);
@@ -200,10 +202,11 @@ function discussion(store,{notify},owner){
   function remove(a,{no},canRead){
     const c=get(no);check(c&&(a.id===owner||a.id===c.id));
     if(live(c))authorize(c.post,canRead);
+    audit?.preserve(c,a.id,'remove');
     run('DELETE FROM comments WHERE no=?',no);return {ok:true};
   }
   return {rating,like,add:(id,input,canRead)=>atomic(()=>add(id,input,false,canRead)),seed:(id,input)=>add(id,input,true),thread,readNotes,review,
-    report:(a,input,canRead)=>atomic(()=>report(a,input,canRead)),decide:(a,input,canRead)=>atomic(()=>decide(a,input,canRead)),remove,
+    report:(a,input,canRead)=>atomic(()=>report(a,input,canRead)),decide:(a,input,canRead)=>atomic(()=>decide(a,input,canRead)),remove:(a,input,canRead)=>atomic(()=>remove(a,input,canRead)),
     count:a=>one('SELECT COUNT(*) AS n FROM comments WHERE account=?',a.id).n,
     history,reported:()=>reportCounts()[1]};
 }

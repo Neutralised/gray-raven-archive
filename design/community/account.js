@@ -6,10 +6,10 @@ const brand=one('.ga-wordmark span').textContent;
 const notice=one('[data-notice]');
 if(notice)notice.onclick=()=>sheet(root,{title:'使用与隐私说明',caption:brand+' · 个人博客',cancel:'关闭',
   content:`<div class="gu-notice">
-    <h3>阅读与使用</h3><p>公开文章可直接阅读。请尊重作者署名和版权。请勿发布违法、侵权、骚扰信息或他人隐私。评论和回复会自动审核，站长可隐藏违规内容。</p>
+    <h3>阅读与使用</h3><p>公开文章可直接阅读。请尊重作者署名和版权。请勿发布违法、侵权、骚扰信息或他人隐私。${root.hasAttribute('data-owner-only')?'当前仅站长发布文章，公众注册、投稿、评论、回复和点赞暂未开放。':'评论和回复会自动审核，站长可隐藏违规内容。'}</p>
     <h3>账号与互动</h3><p>登录使用会话 Cookie。站点保存账号资料、密码校验信息或已绑定的 GitHub 标识，以及评论、点赞和举报记录。昵称、头像与发言会向有阅读权限的人展示，点赞会通知对方。</p>
-    <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，删除后的数据可能短期保留在轮换备份中。</p>
-    <h3>联系与举报</h3><p>可在评论旁举报，或附上相关链接发送邮件。如需查询、更正、删除个人信息或注销账号，请联系站长核实处理。</p><a></a>
+    <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。为保障安全，本站记录访问时间、网络地址和端口、请求标识、操作类型、结果及相关账号编号。举报和处置时会保留涉及的评论及处理记录。上述安全记录按 190 天轮换，备份可能延后清除。安全日志不记录密码、登录凭据或完整查询参数。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，删除后的数据可能短期保留在轮换备份中。</p>
+    <h3>联系与举报</h3><p>请附上相关链接发送举报邮件。如需查询、更正、删除个人信息或注销账号，请联系站长核实处理。</p><a></a>
   </div>`,setup:form=>{const a=form.querySelector('.gu-notice a');a.textContent=notice.dataset.notice;a.href='mailto:'+a.textContent}});
 const accounts=root.hasAttribute('data-accounts'),simulated=root.hasAttribute('data-simulated');
 const endpoint=new URL('../',import.meta.url);
@@ -120,6 +120,13 @@ function inviteField(){
   return root.dataset.registration==='invite'?'<input aria-label="邀请码" name="invite" placeholder="一次性邀请码" required maxlength="20" autocomplete="off">':'';
 }
 async function sign(join,returnView,resetDone=false){
+  if(root.hasAttribute('data-owner-only')){
+    const confirmed=await sheet(root,{title:'登录'+brand,caption:signinError||'当前仅限站长通过 GitHub 登录。',
+      confirm:'使用 GitHub 登录',submit:()=>true});
+    if(confirmed)location.assign('/auth/login');
+    else if(returnView)one('.ga-brand').click();
+    return;
+  }
   if(join&&verified){
     if(await verify('join'))location.replace('/#me');
     return;
@@ -295,7 +302,7 @@ if(!studio){
     observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
     one('.ga-metadata .gu-like')?.remove();
     if(!article||(article.locked&&!article.unlocked))return;
-    Promise.all([ready,api('likes?post='+encodeURIComponent(article.slug))]).then(([,state])=>{
+    if(!root.hasAttribute('data-owner-only'))Promise.all([ready,api('likes?post='+encodeURIComponent(article.slug))]).then(([,state])=>{
       if(version===serial)one('.ga-metadata').append(likeButton(article.slug,state));
     }).catch(e=>{if(version===serial&&!article.locked)report(e)});
     box.hidden=false;
