@@ -59,6 +59,11 @@ function provision(options,seed,snapshot){
       try{source.prepare('VACUUM INTO ?').run(file)}finally{source.close()}
     }
     render(options,file,seed);
+    // Restoring a backup must not re-arm a publication cancelled after the snapshot.
+    if(snapshot){
+      const restored=new DatabaseSync(file);
+      try{restored.exec('DELETE FROM publication_queue')}finally{restored.close()}
+    }
     const after=inspect(file,options);
     check(after.every((value,i)=>value===before[i]),'文章、账号或评论数量不一致，已中止操作。');
     // Publish the closed database and any SQLite sidecars together on the same filesystem.

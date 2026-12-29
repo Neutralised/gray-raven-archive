@@ -48,7 +48,12 @@
     showPane('edit');expandFields(true);
     field.focus();
   }
-  let edits=0,pending=Promise.resolve();
+  let edits=0,pending=Promise.resolve(),retry=0,retryTimer;
+  function resumeDraft(){
+    if(!retry||!dirty)return;
+    clearTimeout(retryTimer);clearTimeout(timer);persist();
+  }
+  if(online)window.addEventListener('online',resumeDraft);
   function persist(publish=false) {
     if(!active)return false;
     const working=collect();
@@ -59,6 +64,7 @@
     }
     if(publish&&!working.title.trim()){status('请先填写文章标题',true);revealField(el('title'));return false}
     if(online){
+      clearTimeout(retryTimer);
       const stamp=edits,action=publish?(library.author?'submit':'publish'):'save';
       status(publish?'正在提交…':'正在保存…');
       pending=pending.then(async()=>{
@@ -71,7 +77,7 @@
           await online.change(action,[working.id],null,working,{confirmPublic});
           if(active===working.id&&edits===stamp){
             if(working.style==='custom')image=library.rows.get(active)?.working.image||image;
-            dirty=false;
+            dirty=false;retry=0;clearTimeout(retryTimer);
             if(!library.rows.has(active)){
               afterReview(active,'已发布至本站');return true;
             }
@@ -79,7 +85,16 @@
             status(publish?(library.author?'已提交审核':'已发布至本站'):'工作稿已保存');
           }
           return true;
-        }catch(e){dirty=true;status(e.message,true);return false}
+        }catch(e){
+          if(active!==working.id||edits!==stamp)return false;
+          dirty=true;
+          if(e.network&&!publish){
+            const seconds=Math.min(60,3*2**Math.min(5,retry++));
+            status(`连接中断 · 请勿关闭页面，${seconds} 秒后重试保存`,true);
+            clearTimeout(retryTimer);retryTimer=setTimeout(resumeDraft,seconds*1000);
+          }else{retry=0;status(e.message,true)}
+          return false;
+        }
       });
       return pending;
     }
@@ -108,7 +123,7 @@
     })();
   }
   function schedule() {
-    dirty=true;edits++;
+    dirty=true;edits++;retry=0;clearTimeout(retryTimer);
     if(online)online.refresh(library.rows.get(active),dirty);
     else if(library.rows.get(active)?.preview)el('visibility').textContent='正在修改，预览仍展示上次版本';
     status(online?'正在编辑 · 稍后自动保存':'正在编辑 · 仅本地');
@@ -155,7 +170,7 @@
   }
   function open(data) {
     revision++;
-    clearTimeout(timer);dirty=false;
+    clearTimeout(timer);clearTimeout(retryTimer);retry=0;dirty=false;
     active=data?.id;
     try {history.replaceState({...history.state,article:active},'')}catch { /* file preview */ }
     if(!data){refreshList();return}

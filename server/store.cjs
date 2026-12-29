@@ -74,6 +74,8 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY, role TEXT, name TEXT);
     CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS article_access(id TEXT PRIMARY KEY,draft TEXT,live TEXT,stamp TEXT);
+    CREATE TABLE IF NOT EXISTS publication_queue(id TEXT PRIMARY KEY,version INTEGER NOT NULL,due INTEGER NOT NULL,failed INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS next_publication ON publication_queue(failed,due);
     CREATE TABLE IF NOT EXISTS history(id TEXT, version INTEGER, data TEXT, PRIMARY KEY(id,version));
     CREATE TABLE IF NOT EXISTS media(name TEXT, creator TEXT, src TEXT, PRIMARY KEY(name,creator));
     CREATE TABLE IF NOT EXISTS events(time TEXT, actor TEXT, action TEXT, target TEXT);
@@ -156,9 +158,10 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   function access(user,id){const row=get(id);check(row&&canSee(user,row));return row}
   function visible(user,rows){
     const flags=db.prepare('SELECT draft IS NOT NULL AS locked,live IS NOT NULL AS published,draft IS NOT live AS changed FROM article_access WHERE id=?');
+    const plans=user.role==='owner'?db.prepare('SELECT due,failed FROM publication_queue WHERE id=?'):null;
     return rows.filter(row=>row&&canSee(user,row)).map(({owner,...row})=>{
       const info=flags.get(row.working.id);
-      return {...row,mine:owner===user.id,protected:!!info?.locked,liveProtected:!!info?.published,accessChanged:!!(row.preview&&info?.changed)};
+      return {...row,plan:plans?.get(row.working.id),mine:owner===user.id,protected:!!info?.locked,liveProtected:!!info?.published,accessChanged:!!(row.preview&&info?.changed)};
     });
   }
   function list(user){
@@ -205,14 +208,30 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
         const w=row.working;
         if(['publish','submit'].includes(action))check(w.title.trim(),'请先填写文章标题',400);
         if(old?.preview&&['publish','withdraw','purge'].includes(action))extension?.audit?.publication(user.id,action,old);
+        const scheduled=one('SELECT * FROM publication_queue WHERE id=?',id);
+        if(scheduled)run('DELETE FROM publication_queue WHERE id=?',id);
         switch(action){
+          case 'schedule':{
+            check(admin&&targets.length===1);
+            check(w.title.trim()&&!row.review,'请先填写标题并完成审核。',400);
+            check(!access.live||access.draft,'解除保护需要手动确认发布。',409);
+            const now=Date.now();
+            check(Number.isSafeInteger(value)&&value>now&&value<=now+365*86400000,'请设置未来一年内的发布时间。',400);
+            run('INSERT INTO publication_queue(id,version,due) VALUES(?,?,?)',id,version+1,value);
+            break;
+          }
+          case 'unschedule':check(admin&&scheduled&&targets.length===1,'当前没有发布计划。',409);break;
           case 'protection':{
             check((admin||own)&&targets.length===1);
             check(value==='public'||(value==='password'&&credential),'请设置阅读密码',400);
             access.draft=value==='public'?null:credential;
             row.review=false;break;
           }
-          case 'save':check(data);break;
+          case 'save':
+            check(data);
+            if(scheduled&&JSON.stringify(old.working)===JSON.stringify(w))
+              run('INSERT INTO publication_queue VALUES(?,?,?,?)',id,version+1,scheduled.due,scheduled.failed);
+            break;
           case 'submit':check(team&&own&&!admin);row.review=true;break;
           case 'return':check(row.review&&(own||admin||canReview(user,row)));row.review=false;break;
           case 'publish':
@@ -256,6 +275,18 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     });
     return {storage:quota.usage(user.id),items:visible(user,targets.map(t=>get(t.id)))};
   }
+  // One due item per tick. Reuse publication checks and the atomic public rebuild.
+  function publishDue(now=Date.now()){
+    const job=one('SELECT * FROM publication_queue WHERE failed=0 AND due<=? ORDER BY due LIMIT 1',now);
+    if(!job||extension?.accounts?.policy.current().maintenance)return;
+    try{
+      check(now-job.due<86400000,'计划已过期。',409);
+      change(member(owner),{action:'publish',targets:[{id:job.id,version:job.version}]});
+    }catch{
+      run('UPDATE publication_queue SET failed=1 WHERE id=? AND version=?',job.id,job.version);
+      log(member(owner),'schedule-failed',job.id);
+    }
+  }
   // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
   function discussionIndex(){
     const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title,
@@ -265,7 +296,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
     return new Map(rows.map(row=>[row.id,row]));
   }
-  return {member,list,change,changeMember,published,discussionIndex,extension,storage:quota.usage,protectedPost,
+  return {member,list,change,publishDue,changeMember,published,discussionIndex,extension,storage:quota.usage,protectedPost,
     async blurredCover(id){
       const row=get(id);
       check(row&&!row.deleted&&row.preview&&policy(id).live,'图片不存在',404);
@@ -282,9 +313,35 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     },
     editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
     hasAlbum:id=>albums.has(id),redirect:route=>redirects.get(route),site:()=>site,close:()=>db.close(),
-    history(user,id){
+    history(user,id,version){
       const row=access(user,id);check(row.owner===user.id||user.role==='owner');
+      if(version!=null){
+        check(/^[1-9]\d{0,14}$/.test(version),'无效版本',400);
+        const item=one('SELECT data FROM history WHERE id=? AND version=?',id,Number(version));
+        check(item,'该版本已不在历史记录中。',404);
+        const {image,...previous}=JSON.parse(item.data);
+        return {previous,coverChanged:image?.src!==row.working.image?.src,currentVersion:row.version};
+      }
       return query('SELECT version,json_extract(data,\'$.title\') AS title FROM history WHERE id=? ORDER BY version DESC',id);
+    },
+    mediaList(user,before){
+      check(!before||/^[1-9]\d{0,14}$/.test(before),'无效页码',400);
+      const rows=query(`SELECT m.rowid AS cursor,m.name,u.bytes FROM media m JOIN image_usage u
+        ON u.account=m.creator AND u.kind='media' AND u.ref=m.name AND u.slot=''
+        WHERE m.creator=? AND m.rowid<? ORDER BY m.rowid DESC LIMIT 13`,user.id,before||Number.MAX_SAFE_INTEGER);
+      return {items:rows.slice(0,12),more:rows.length>12};
+    },
+    removeMedia(user,name){
+      check(typeof name==='string'&&/^[a-f0-9]{64}\.(png|jpg|webp)$/.test(name),'无效图片',400);
+      atomic(()=>{
+        check(one('SELECT 1 FROM media WHERE creator=? AND name=?',user.id,name),'图片不存在。',404);
+        const ref='/media/'+name;
+        check(!one('SELECT 1 FROM articles WHERE instr(data,?) LIMIT 1',ref)&&!one('SELECT 1 FROM history WHERE instr(data,?) LIMIT 1',ref),
+          '工作稿、已发布文章、回收站或历史版本仍在使用这张图片。',409);
+        run('DELETE FROM media WHERE creator=? AND name=?',user.id,name);
+        run("DELETE FROM image_usage WHERE account=? AND kind='media' AND ref=?",user.id,name);
+      });
+      return {storage:quota.usage(user.id)};
     },
     upload(user,image){
       const img=picture(image);check(img,'请选择图片',400);

@@ -9,7 +9,7 @@ const {describe}=require('./audit.cjs');
 const {personalize,read,isThemeAsset,isReaderBundle}=require('../theme/render.cjs');
 const {delivery,mime}=require('./http-assets.cjs');
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
-  'author/online.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
+  'author/online.js','author/compare.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
 function studio(){
   return require('../tools/build-author.cjs').build()
     .replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
@@ -18,7 +18,7 @@ function studio(){
     .replace('</head>','  <link rel="stylesheet" href="/shared/sheet.css">\n  <script defer src="/shared/dialog.js"></script>\n</head>')
     .replace('<script defer src="author/editor.js">','<script defer src="author/online.js"></script>\n  <script defer src="author/editor.js">')
     .replace('<main class="ga-wrap aw-main">',()=>'<main class="ga-wrap aw-main">'+read('author/online.html').toString())
-    .replace('<button id="publish"','<button id="protection" class="aw-btn" aria-haspopup="dialog">阅读权限 · 公开</button><button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
+    .replace('<button id="publish"','<button id="schedule" class="aw-btn" aria-haspopup="dialog" hidden>定时发布</button><button id="protection" class="aw-btn" aria-haspopup="dialog">阅读权限 · 公开</button><button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
     .replace('placeholder="搜索标题、分类或标签"','placeholder="搜索标题、分类、标签或作者"')
     .replace('示例草稿 · 仅本地','正在载入文章…').replace('更新博客预览','发布文章').replace('已展示 <b>','已发布 <b>')
     .replace('<button data-filter="trash">','<button data-filter="review" hidden>待审核 <b></b></button><button data-filter="trash">')
@@ -88,8 +88,10 @@ function createServer(options,provider=github(options),setup){
         describe(req.audit,route,input);
         if(route.startsWith('/api/read/'))return await access.handle({req,res,route,post,input,json,send});
         const user=login.current(req);check(user,'请重新登录后再试',401);
+        if(post&&input?.studioUser!==undefined)check(input.studioUser===user.id,'登录账号已变化，请先导出草稿并刷新。',409);
+        if(route==='/api/media')return json(post?store.removeMedia(user,input.name):store.mediaList(user,url.searchParams.get('before')));
         if(!post&&route==='/api/library')return json(store.list(user));
-        if(!post&&route==='/api/history')return json(store.history(user,url.searchParams.get('id')));
+        if(!post&&route==='/api/history')return json(store.history(user,url.searchParams.get('id'),url.searchParams.get('version')));
         if(post&&route==='/api/logout'){login.logout(req,res);return json({ok:true})}
         if(post&&(route==='/api/change'||route==='/api/upload')){
           const upload=route==='/api/upload';
@@ -179,6 +181,10 @@ function createServer(options,provider=github(options),setup){
     const timer=setInterval(flush,60000);timer.unref();
     server.on('close',()=>{clearInterval(timer);flush()});
   }
+  const publisher=setInterval(()=>{
+    try{store.publishDue()}catch{console.error('Scheduled publication unavailable')}
+  },15000);
+  publisher.unref();server.on('close',()=>clearInterval(publisher));
   server.on('close',store.close);
   return server;
 }

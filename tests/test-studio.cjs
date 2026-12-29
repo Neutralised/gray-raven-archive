@@ -51,7 +51,7 @@ async function check(){
     await o.waitForSelector('#rendered img[src^="/studio/media/"]',{state:'attached'});
     await o.locator('#status').filter({hasText:'工作稿已保存'}).waitFor();
     await o.fill('#body','未公开的第二稿');await o.locator('#status').filter({hasText:'工作稿已保存'}).waitFor();
-    await o.click('#versions');await o.locator('#access-list button').first().click();await o.waitForFunction(()=>document.querySelector('#body').value.includes('琴弦'));
+    await o.click('#versions');await o.locator('#access-list button').first().click();await o.waitForSelector('.gs-diff');await o.getByText('恢复到工作稿',{exact:true}).click();await o.waitForFunction(()=>document.querySelector('#body').value.includes('琴弦'));
     await o.click('#logout');await o.waitForURL(origin+'/');assert.equal(await o.locator('[data-write]').count(),0);
     assert.deepEqual(errors,[]);console.log('Guest, owner, author and editor browser flows passed');
   }finally{await browser.close()}

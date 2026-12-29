@@ -109,7 +109,7 @@ function mountManager(library,editor){
       }
       info.append(thumb,copy);
       const badge=make('span',deleted?'已删除':!preview?'草稿':preview===w?'已展示':'有修改','am-status');
-      if(online){if(review)badge.textContent='待审核';else if(!deleted&&preview===w)badge.textContent='已发布'}
+      if(online){const plan=library.rows.get(w.id).plan;if(plan){badge.textContent=plan.failed?'排期失败':'已排期';badge.title=online.planLabel(plan)}else if(review)badge.textContent='待审核';else if(!deleted&&preview===w)badge.textContent='已发布'}
       badge.dataset.state=review?'review':deleted?'trash':!preview?'draft':preview===w?'live':'pending';
       const priority=deleted||online&&!library.admin?make('span',w.priority):button(w.priority?String(w.priority).padStart(2,'0'):'普通',()=>ask('priority',[w.id]),'priority');
       priority.classList.add('am-rank');if(w.priority)priority.classList.add('raised');
@@ -134,6 +134,8 @@ function mountManager(library,editor){
     el('operation-title').textContent=actions[action];
     const subject=ids.length===1?'《'+(first.title||'未命名草稿')+'》':'选中的 '+ids.length+' 篇文章';
     el('explain').textContent=subject+'。'+fields[action];
+    const plans=online&&ids.filter(id=>library.rows.get(id).plan).length;
+    if(plans)el('explain').textContent+=` 此操作将取消 ${plans} 篇文章的原排期。`;
     if(online&&action==='publish'){
       const rows=ids.map(id=>library.rows.get(id));
       const locked=rows.filter(r=>r.protected).length,release=rows.filter(r=>r.liveProtected&&!r.protected).length;
