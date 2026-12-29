@@ -16,7 +16,15 @@
   }
   let active, image=null, timer, revision=0, lastCover='', dirty=false;
   const formats={'image/jpeg':'jpg','image/webp':'webp','image/png':'png'};
+  function tabTitle(){
+    if(root.hasAttribute('data-manage'))return;
+    const row=library.rows.get(active);
+    const title=row?.protected||row?.liveProtected?'加密文章':el('title').value.trim()||'未命名草稿';
+    document.title=(dirty?'● ':'')+title+' · 写作台 · '+root.querySelector('.ga-wordmark span').textContent;
+  }
+  root.addEventListener('ga:workspace',tabTitle);
   function status(text,warning=false) {
+    tabTitle();
     el('status').textContent=text;
     el('status').parentNode.toggleAttribute('data-warning',warning);
   }
@@ -156,7 +164,7 @@
     if(notify&&online)online.refresh(library.rows.get(active),dirty);
     if(!online&&library.rows.get(active)?.preview)el('visibility').textContent='正在修改，预览仍展示上次版本';
     const message=online?'正在编辑 · 稍后自动保存':'正在编辑 · 仅本地';
-    if(el('status').textContent!==message)status(message);
+    if(el('status').textContent!==message)status(message);else if(document.activeElement===el('title'))tabTitle();
     clearTimeout(timer);
     timer=setTimeout(autosave,trailing&&!queued?0:online?3000:700);
     if(online)deadline??=setTimeout(autosave,15000);
@@ -256,7 +264,7 @@
     expandFields(true);
     refreshList();
     updateHeader();
-    showPane('edit');
+    showPane('edit');tabTitle();
     updateBody();
   }
   for (const field of [...textFields,'visible']) {

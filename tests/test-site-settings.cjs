@@ -37,6 +37,7 @@ async function run(){
     const owner=await visit(),visitor=await visit(),reader=await visit();
     const home=await visitor.goto(origin+'/');await visitor.waitForSelector('.gu-login');
     assert.equal(home.headers()['x-robots-tag'],'noindex, nofollow');
+    assert.match(await (await visitor.request.get(origin+'/robots.txt')).text(),/Disallow: \/\n/);
     assert.equal(await visitor.locator('.gu-login').count(),1);
     assert(!await visitor.evaluate(()=>performance.getEntriesByType('resource').some(r=>/settings\.(js|css)/.test(r.name))));
     await api(visitor,'operations',null,401);await api(visitor,'settings',null,401);await api(visitor,'join',{},403);
@@ -71,6 +72,7 @@ async function run(){
     const unused=await api(owner,'invite',{revision:current.revision});
     const paused=await api(owner,'settings',{...current,applications:false,comments:'closed',registration:'closed',indexing:true,github:'owner'});
     assert.equal((await visitor.request.get(origin+'/')).headers()['x-robots-tag'],undefined);
+    assert.match(await (await visitor.request.get(origin+'/sitemap.xml')).text(),/<urlset/);
     await api(reader,'apply',{withdraw:true});await api(reader,'apply',{text:'测试'},403);
     await api(reader,'comment',{post,reply:comment.no,text:'暂停后回复'},403);
     await reader.goto(origin+'/posts/'+post+'/#comment-'+comment.no);await reader.waitForSelector('#comment-'+comment.no);
@@ -78,7 +80,8 @@ async function run(){
     await reader.goto(origin+'/#me');await reader.waitForSelector('[data-security] .gu-line');assert(!await reader.locator('[data-apply]').isVisible());
     assert.equal(await reader.getByRole('button',{name:'绑定 GitHub'}).count(),0);
     const locked=await api(owner,'settings',{...paused,maintenance:true});
-    const maintenance=await visitor.goto(origin+'/');assert.equal(maintenance.status(),503);assert.equal(maintenance.headers()['retry-after'],'300');
+    const maintenance=await visitor.goto(origin+'/');assert.equal(maintenance.status(),503);
+    assert.equal((await visitor.request.get(origin+'/sitemap.xml')).status(),404);assert.equal(maintenance.headers()['retry-after'],'300');
     assert.match(maintenance.headers()['content-type'],/text\/html/);await visitor.waitForSelector('[data-community-maintenance]');
     if(screens)await visitor.screenshot({path:path.join(parent,'v14-maintenance.png')});
     await probe('health',options,null,()=>{});await api(reader,'me',null,503);

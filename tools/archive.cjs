@@ -29,7 +29,7 @@ if(command!=='export'){
     fs.mkdirSync(folder);
     // An offline snapshot has no reader service. Omit password-protected online articles entirely.
     const posts=store.published().filter(post=>!post.protected);
-    const snapshot=await require('../theme/render.cjs').buildStatic(posts,{title:env.GRAY_TITLE},path.join(data,'albums'));
+    const snapshot=await require('../theme/render.cjs').buildStatic(posts,{title:env.GRAY_TITLE,origin:env.GRAY_ORIGIN},path.join(data,'albums'));
     for(const [name,content] of snapshot){
       const file=path.join(folder,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,content,{flag:'wx'});

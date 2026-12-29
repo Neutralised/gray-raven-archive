@@ -16,6 +16,8 @@
       });
     }
     html.dataset.palette=palette;
+    const theme=document.querySelector('meta[name="theme-color"]');
+    if(theme)theme.content=dark?'#101923':'#eaf1f8';
     if(!picker)return;
     for(const item of items){
       item.setAttribute('aria-checked',String(item.value===mode));

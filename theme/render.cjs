@@ -34,10 +34,12 @@ function render(body,env){
     .replace(/<pre><code(?: class="language-([\w+-]+)")?>/g,(_,lang)=>`<pre data-language="${lang||'TEXT'}" data-filename="代码示例"><code>`)
     .replace(/<h2(?=[ >])/g,()=>{const close=section?'</section>':'';section=true;return close+'<section class="ga-chapter"><h2'})+(section?'</section>':'');
 }
-const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/appearance.js','shared/appearance.css','shared/covers.js',
+const meta=require('./page-meta.cjs');
+const files=['art/favicon.svg','art/apple-touch-icon.png','shared/missing.css','art/map-bg.webp','shared/proposal.css','shared/motion.css','shared/motion.js','shared/appearance.js','shared/appearance.css','shared/covers.js',
   'shared/dialog.js','shared/sheet.css','blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
   'shared/vendor/katex.min.css','shared/vendor/katex.LICENSE',...['katex/fonts','shared/vendor/fonts'].flatMap(dir=>fs.readdirSync(path.join(design,dir)).filter(n=>n.endsWith('.woff2')).map(n=>dir+'/'+n))];
 const assets=new Map(files.map(file=>[file,read(file)]));
+assets.set('favicon.ico',read('art/favicon.ico'));
 const {html:preview,workspace,links}=require('./site-template.cjs').build({production:true});
 const shell=preview.replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
   .replace(/<script defer src="shared\/(?:library|catalog)\.js"><\/script>/g,'')
@@ -60,13 +62,14 @@ const shell=preview.replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/
   .replace('  <footer class="ga-wrap ga-footer"><span>', '  <footer class="ga-wrap ga-footer"><span><!-- account -->');
 function personalize(html,user,ids){
   if(!user)return html.replace('<!-- account -->','<a href="/studio/">成员登录</a>　');
-  return html.replace('data-public ',`data-public data-editable="${ids}" `).replace('<!-- workspace -->',workspace.replaceAll('author-preview.html','/studio/'))
+  return html.replace(/(<div id="gray-archive-preview"[^>]*?data-public )/,`$1data-editable="${ids}" `).replace('<!-- workspace -->',workspace.replaceAll('author-preview.html','/studio/'))
     .replaceAll('<!-- shortcuts -->',links.replaceAll('author-preview.html','/studio/'));
 }
 function catalog(data){return 'const GrayPublic='+JSON.stringify(data).replaceAll('<','\\u003c')+';'}
 let online;
-function buildPublic(posts,{optimized=false,root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
+function buildPublic(posts,{optimized=false,origin,root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
   if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
+  const metadata=meta.publication(root,title,origin);
   const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
   if(optimized){
     online??=require('./reader-assets.cjs').readerAssets(shell,assets);
@@ -97,7 +100,8 @@ function buildPublic(posts,{optimized=false,root='/',title='灰域档案',redire
       const coverPath='art/protected/'+id+'.svg';
       articles[id].cover=root+coverPath;
       if(post.sealed)output.set(coverPath,post.blurred||require('./locked-cover.cjs').fallback(post));
-      output.set('posts/'+id+'/index.html',base.replace('data-public ',`data-public data-initial="${id}" `));
+      output.set('posts/'+id+'/index.html',base.replace(/(<div id="gray-archive-preview"[^>]*?data-public )/,`$1data-initial="${id}" `)
+        .replace('</head>',meta.icons(root)+'<meta name="robots" content="noindex"></head>'));
       for(const file of ['shared/sheet.js','blog/unlock.js'])if(!output.has(file))output.set(file,read(file));
       continue;
     }
@@ -111,14 +115,17 @@ function buildPublic(posts,{optimized=false,root='/',title='灰域档案',redire
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
     if(post.legacy)require('./legacy.cjs').publishLegacy(output,redirects,root,post.legacy,url);
     const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id,sleeve});
-    const page=base.replace('data-public ',`data-public data-initial="${id}" `)
+    const page=base.replace(/(<div id="gray-archive-preview"[^>]*?data-public )/,`$1data-initial="${id}" `)
+      .replace('</head>',()=>metadata.head(post.title,url,post.description||search[id]||post.title,visible&&cover)+'</head>')
       .replace(/<title>.*?<\/title>/,()=>`<title>${escape(post.title)} · ${escape(title)}</title>`)
       .replace('data-panel="home"','data-panel="home" hidden').replace('aria-label="文章阅读" hidden','aria-label="文章阅读"')
       .replace('id="ga-reading-title"></h1>',()=>`id="ga-reading-title">${escape(post.title)}</h1>`)
       .replace('data-reading-prose></div>',()=>`data-reading-prose>${text}</div>`);
     output.set('posts/'+id+'/index.html',page);
   }
-  output.set('index.html',base);
+  output.set('index.html',base.replace('</head>',()=>metadata.head(null,root,description)+'</head>'));
+  output.set('404.html',meta.missing(root,title));
+  metadata.index(output);
   output.set('search.json',JSON.stringify(search));
   output.set('catalog.js',catalog({title,root,articles}));
   return output;

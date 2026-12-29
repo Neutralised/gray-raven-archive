@@ -2,7 +2,7 @@ const path=require('node:path');
 const zlib=require('node:zlib');
 const {promisify}=require('node:util');
 const {createHash}=require('node:crypto');
-const types={'.svg':'image/svg+xml','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
+const types={'.ico':'image/x-icon','.xml':'application/xml; charset=utf-8','.svg':'image/svg+xml','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8',
   '.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'};
 const mime=file=>types[path.extname(file)]||'text/plain; charset=utf-8';
 const gzip=promisify(zlib.gzip),brotli=promisify(zlib.brotliCompress);

@@ -405,3 +405,23 @@ html[data-palette=dark] #gray-archive-preview {
   &[data-immersive] {background:var(--ga-paper)}
   &[data-immersive] .ga-reader .ga-reading-surface {box-shadow:none}
 }
+
+#gray-archive-preview .ga-skip {position:fixed;top:8px;left:8px;transform:translateY(-160%);z-index:100;background:#172432;color:white;padding:12px 18px;border:0}
+#gray-archive-preview .ga-skip:focus {transform:none}
+#gray-archive-preview .ga-reader .ga-chapter :is(h2,h3,h4) {position:relative}
+#gray-archive-preview .ga-copy-section {position:absolute;right:100%;top:0;min-width:28px;min-height:32px;border:0;background:transparent;color:var(--ga-blue);opacity:0;font:600 16px/1.3 var(--ga-mono);white-space:nowrap;cursor:pointer}
+#gray-archive-preview :is(h2,h3,h4):hover .ga-copy-section,#gray-archive-preview .ga-copy-section:focus-visible {opacity:1}
+#gray-archive-preview .ga-copy-section:empty::before {content:'#'}
+#gray-archive-preview .ga-copy-section:not(:empty) {right:0;background:var(--ga-paper,#fff);opacity:1;padding:4px;font-size:13px}
+@media(pointer:coarse),(max-width:870px){
+  #gray-archive-preview .ga-reader .ga-chapter :is(h2,h3,h4) {padding-right:36px}
+  #gray-archive-preview .ga-copy-section {right:0;opacity:.85;min-width:36px}
+}
+@media print {
+  html:has([data-public] .ga-reader:not([hidden])),body:has([data-public] .ga-reader:not([hidden])),#gray-archive-preview[data-public]:has(.ga-reader:not([hidden])),#gray-archive-preview[data-public]:has(.ga-reader:not([hidden])) :is(.ga-main,.ga-reader,.ga-spread,.ga-reading-surface,.ga-reading-prose){display:block!important;overflow:visible!important;max-width:none!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;background:white!important;box-shadow:none!important;contain:none!important}
+  #gray-archive-preview[data-public]:has(.ga-reader:not([hidden])) :is([hidden],.ga-sky,.ga-masthead,.ga-footer,.ga-index,.ga-breadcrumb,.ga-end,.gu-comments,.ga-copy,.ga-copy-section,.ga-skip,.ga-track-actions,.gu-like,dialog,iframe){display:none!important}
+  #gray-archive-preview[data-public] .ga-reading-surface * {color:#111!important;background-color:transparent!important;text-shadow:none!important;animation:none!important}
+  #gray-archive-preview[data-public] :is(h1,h2,h3,h4){break-after:avoid}
+  #gray-archive-preview[data-public] :is(figure,tr,.katex-display){break-inside:avoid}
+  #gray-archive-preview[data-public] :is(pre,code,.ga-line){white-space:pre-wrap!important;overflow-wrap:anywhere}
+}

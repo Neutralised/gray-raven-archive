@@ -63,7 +63,7 @@ function openStore(options){
   const db=new DatabaseSync(options.filename);
   try{return initialize(db,options)}catch(error){db.close();throw error}
 }
-function initialize(db,{owner,team=false,title,description,ownerName='站长',seed=[],addon,imageQuotaBytes=Number(process.env.GRAY_IMAGE_QUOTA_MIB??100)*1048576}){
+function initialize(db,{owner,origin,team=false,title,description,ownerName='站长',seed=[],addon,imageQuotaBytes=Number(process.env.GRAY_IMAGE_QUOTA_MIB??100)*1048576}){
   db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
   // Refuse to attach sample identities to a real archive, or to open a review DB as a public one.
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").get()){
@@ -139,7 +139,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       if(!fn())return;
       const links=new Map(),songs=new Set();
       function sleeve(id){songs.add(id);return '/art/albums/'+id+'.jpg'}
-      return {pages:buildPublic(published(),{optimized:true,title,description,redirects:links,sleeve}),links,songs};
+      return {pages:buildPublic(published(),{optimized:true,origin,title,description,redirects:links,sleeve}),links,songs};
     });
     if(next){site=next.pages;redirects=next.links;albums=next.songs}
   }

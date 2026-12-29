@@ -19,6 +19,13 @@ function* grayArticleText(content){
   };
   const pad = n => String(n).padStart(2, '0');
   const panel = $('.ga-reader');
+  if(root.hasAttribute('data-public')){
+    const skip=make('button','跳至正文','ga-skip');skip.type='button';root.prepend(skip);
+    skip.onclick=()=>{
+      const target=panel.hidden?$('.ga-main'):$('#ga-reading-title');
+      target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView();
+    };
+  }
   const paper = $('.ga-reading-surface', panel);
   const prose = $('[data-reading-prose]');
   const toggle = $('[data-contents-toggle]');
@@ -189,6 +196,12 @@ function* grayArticleText(content){
     focus?.focus({preventScroll:true});
     schedule();
   }
+  const feedbackTimers=new WeakMap();
+  function copyFeedback(button,label,done,original,announcement=label){
+    clearTimeout(feedbackTimers.get(button));
+    button.textContent=label;button.setAttribute('aria-label',announcement);
+    feedbackTimers.set(button,setTimeout(()=>{button.textContent=done;button.setAttribute('aria-label',original)},2200));
+  }
   function contents() {
     chapters = [];
     locations = [];
@@ -213,6 +226,19 @@ function* grayArticleText(content){
           link.prepend(make('span',pad(i+1)));
         } else link.className = 'ga-sub ' + heading.localName;
         heading.replaceChildren(anchor);
+        if(root.hasAttribute('data-public')){
+          const copy=make('button','','ga-copy-section');
+          copy.type='button';copy.title='复制章节链接';copy.setAttribute('aria-label','复制章节链接');
+          copy.setAttribute('aria-live','polite');
+          copy.onclick=async()=>{
+            if(copy.textContent)return;
+            const url=new URL(location.pathname,location.origin);
+            url.hash=encodeURIComponent(heading.id);
+            try{await navigator.clipboard.writeText(url.href);copyFeedback(copy,'已复制','',copy.title)}
+            catch{anchor.click();copyFeedback(copy,'请复制地址栏','',copy.title)}
+          };
+          heading.append(copy);
+        }
         item.append(link);
         locations.push({i, heading, link});
       }
@@ -252,9 +278,7 @@ function* grayArticleText(content){
     pre.replaceWith(wrap);
     fold.append(summary,pre);
     wrap.append(fold,copy);
-    let timer;
     copy.addEventListener('click', async () => {
-      clearTimeout(timer);
       let done = false;
       try { await navigator.clipboard.writeText(text); done = true; } catch {
         if (!fold.open) fold.open = true;
@@ -266,9 +290,7 @@ function* grayArticleText(content){
         try { done = document.execCommand('copy'); } catch { /* Keep the text selected. */ }
         if (done) selection.removeAllRanges();
       }
-      copy.textContent = done ? '已复制' : '已选中';
-      copy.setAttribute('aria-label', done ? '已复制代码' : '已选中代码，请手动复制');
-      timer = setTimeout(() => { copy.textContent = '复制'; copy.setAttribute('aria-label','复制 ' + pre.dataset.filename); },2200);
+      copyFeedback(copy,done?'已复制':'已选中','复制','复制 '+pre.dataset.filename,done?'已复制代码':'已选中代码，请手动复制');
     });
   }
   function setTime(node,date) {

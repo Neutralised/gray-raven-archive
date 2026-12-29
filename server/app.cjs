@@ -14,6 +14,7 @@ function studio(){
   return require('../theme/author-template.cjs').build({online:true})
     .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
     .replaceAll('site-preview.html','/')
+    .replace('<title>',require('../theme/page-meta.cjs').icons()+'<meta name="robots" content="noindex"><title>')
     .replace('</head>','  <link rel="stylesheet" href="/shared/sheet.css">\n  <script defer src="/shared/dialog.js"></script>\n</head>')
     .replace('<button id="publish"','<button id="schedule" class="aw-btn" aria-haspopup="dialog" hidden>定时发布</button><button id="protection" class="aw-btn" aria-haspopup="dialog">阅读权限 · 公开</button><button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
     .replace('placeholder="搜索标题、分类或标签"','placeholder="搜索标题、分类、标签或作者"')
@@ -89,7 +90,6 @@ function createServer(options,provider=github(options),setup){
         describe(req.audit,route,input);
         return await extension.handle({req,res,url,route,post,input,json,go,send,publicAsset,canRead:info=>access.allowed(req,info)});
       }
-      if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
       if(route==='/auth/login'||route==='/auth/callback'){
         check(req.method==='GET','请求方法不正确',405);
         if(route==='/auth/login')return go(login.start(res,req));
@@ -169,6 +169,7 @@ function createServer(options,provider=github(options),setup){
         // The public URL alone is insufficient. Posts can be withdrawn or locked at any time.
         if(isReaderBundle(file))return await deliver(req,res,file,content,'immutable');
         if(isThemeAsset(file))return await deliver(req,res,file,content,true);
+        if(file==='404.html')return send(file,content,404);
         if(file.endsWith('.html')){
           if(req.method==='GET'&&store.extension?.operations)res.once('finish',()=>{
             if(res.statusCode===200)store.extension.operations.record();
@@ -180,6 +181,7 @@ function createServer(options,provider=github(options),setup){
       }
       const thumbnail=/^art\/protected\/([a-z0-9-]{1,80})\.svg$/.exec(file);
       if(thumbnail)return send(file,await previewCover(thumbnail[1]));
+      if(req.headers.accept?.includes('text/html'))return send('404.html',store.site().get('404.html'),404);
       send('error.txt','找不到该页面',404);
     }catch(error){
       const message=error.status?error.message:'操作未完成，已保留原有版本，请重试';

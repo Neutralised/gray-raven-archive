@@ -20,7 +20,6 @@ const headers=`/*
   Cache-Control: ${fontPolicy}
 `+['/','/posts/*','/catalog.js','/search.json','/blog/*','/shared/*.js','/shared/*.css','/art/*','/media/*']
   .map(route=>route+'\n  Cache-Control: public, no-cache\n').join('');
-const missing='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>页面未找到</title><main><h1>页面未找到</h1><a href="/">回到首页</a></main></html>';
 function fromSite(file){
   const {DatabaseSync}=require('node:sqlite');
   const {siteId}=require('../server/community.cjs');
@@ -35,7 +34,7 @@ function fromSite(file){
   }finally{db.close()}
 }
 function allowed(file){
-  return isThemeAsset(file)||['index.html','404.html','_headers','catalog.js','search.json','blog/legacy.js'].includes(file)||
+  return isThemeAsset(file)||['index.html','404.html','robots.txt','sitemap.xml','_headers','catalog.js','search.json','blog/legacy.js'].includes(file)||
     /^(?:posts\/[a-z0-9-]{1,80}\/index\.html|art\/albums\/\d{1,18}\.jpg|media\/[a-f0-9]{64}\.(?:jpg|png|webp))$/.test(file)||
     (file.endsWith('/index.html')&&legacyPath(file)===file.slice(0,-10));
 }
@@ -58,7 +57,7 @@ function verify(dir){
     '发布文件不完整。');
   return files;
 }
-async function publish(kind,source,{folder=home,title=process.env.GRAY_TITLE,get,log=console.log}={}){
+async function publish(kind,source,{folder=home,title=process.env.GRAY_TITLE,origin=process.env.GRAY_ORIGIN,get,log=console.log}={}){
   check(['hexo','source','site'].includes(kind)&&source,'请选择 hexo 旧站目录、source 稿件工程或 site 社区数据库。');
   let posts;
   if(kind==='site')posts=fromSite(path.resolve(source));
@@ -73,8 +72,8 @@ async function publish(kind,source,{folder=home,title=process.env.GRAY_TITLE,get
     log(`稿件 · 排除 ${imported.skipped.length} 篇，${posts.filter(p=>!p.legacy).length} 篇没有旧址。`);
   }
   check(posts.every(p=>!p.protected&&!p.sealed),'仅可发布公开文章。');
-  const pages=await buildStatic(posts,{title},path.join(folder,'albums'),get);
-  pages.set('_headers',headers);pages.set('404.html',missing);
+  const pages=await buildStatic(posts,{title,origin},path.join(folder,'albums'),get);
+  pages.set('_headers',headers);
   const releases=path.join(folder,'releases');
   fs.mkdirSync(releases,{recursive:true,mode:0o700});
   const stage=fs.mkdtempSync(path.join(releases,'.building-'));
@@ -106,7 +105,6 @@ function preview(dir,port=8804){
     res.setHeader('Referrer-Policy','no-referrer');
     if(req.headers.host!=='127.0.0.1:'+port){res.writeHead(400);return res.end()}
     if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end()}
-    if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
     let file;
     try{file=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname).slice(1)}
     catch{res.writeHead(400);return res.end()}

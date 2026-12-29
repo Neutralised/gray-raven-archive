@@ -113,3 +113,7 @@ html[data-palette=dark] #gray-archive-preview {
 html[data-palette-change] #gray-archive-preview *,
 html[data-palette-change] #gray-archive-preview *::before,
 html[data-palette-change] #gray-archive-preview *::after {transition:none !important}
+
+#gray-archive-preview ::selection {background:#badfff;color:#102c41}
+html[data-palette=dark] #gray-archive-preview ::selection {background:#245582;color:#fff}
+#gray-archive-preview :is(pre,textarea,.ga-table-wrap,.katex-display,dialog,#ga-contents){scrollbar-color:#7295ae transparent}

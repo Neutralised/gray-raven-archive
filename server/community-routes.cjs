@@ -54,7 +54,11 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         return publicAsset(req,res,'community/police.png');
       }
       const p=policy.current();
-      if(!p.indexing||p.maintenance)res.setHeader('X-Robots-Tag','noindex, nofollow');
+      if(!p.indexing||p.maintenance){
+        res.setHeader('X-Robots-Tag','noindex, nofollow');
+        if(route==='/robots.txt'){send('robots.txt','User-agent: *\nDisallow: /\n',200);return true}
+        if(route==='/sitemap.xml'){send('error.txt','找不到该页面',404);return true}
+      }
       if(!p.maintenance||login.accountId(req)==='1')return false;
       if(identity&&(route==='/auth/login'||route==='/auth/callback'))return false;
       if(route===prefix+'logout'||route==='/api/logout')return false;
@@ -66,8 +70,8 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
     page(html,user,ids){
       const p=policy.current();
       const access='data-registration="'+p.registration+'" data-discussion="'+p.comments+'" data-applications="'+p.applications+'" data-github="'+p.github+'"';
-      return html.replace('</head>',head).replace('<!-- workspace -->',menu).replace('data-site ', 'data-site '+access+' ')
-        .replace('data-public ',`data-public data-community ${restricted?'data-owner-only ':''}${flags} data-editable="${ids||''}" `)
+      return html.replace('</head>',head).replace('<!-- workspace -->',menu)
+        .replace(/(<div id="gray-archive-preview"[^>]*?data-site )data-public /,(_,start)=>`${start}${access} data-public data-community ${restricted?'data-owner-only ':''}${flags} data-editable="${ids||''}" `)
         .replace(/<footer class="ga-wrap ga-footer"><span>[^<]*(?:<!-- account -->)?[^<]*<\/span>/,match=>match+footer)
         .replace('</main>',panels+'</main>')
         .replace('<footer class="ga-end">','<section class="gu-comments" hidden aria-label="文章评论"></section><footer class="ga-end">');
