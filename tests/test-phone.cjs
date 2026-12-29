@@ -41,7 +41,7 @@ async function offline(){
   outId='other';assert(!await api.verify(number,id,'123456'));
   client.sendSmsVerifyCode=()=>{throw Error(number)};await assert.rejects(api.send(number,id),e=>e.status===503&&!e.message.includes(number));
   const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE accounts(id INTEGER PRIMARY KEY);INSERT INTO accounts VALUES(2)');
-  const store={db,atomic:fn=>fn(),one:(s,...args)=>db.prepare(s).get(...args),run:(s,...args)=>db.prepare(s).run(...args)};
+  const store={db,atomic:fn=>{db.exec('BEGIN');try{const v=fn();db.exec('COMMIT');return v}catch(e){db.exec('ROLLBACK');throw e}},one:(s,...args)=>db.prepare(s).get(...args),run:(s,...args)=>db.prepare(s).run(...args)};
   let now=0,fail=true;const opts={key:randomBytes(32),gateway:{async send(){if(fail)throw Error('offline')},async verify(p,id,c){return c==='654321'}}};
   const start=()=>openPhones(store,opts,()=>now),a=start(),data={phone:number,invite:'abc',consent:'phone-v2',code:'654321'};
   await assert.rejects(a.issue({...data,consent:''},'ip'));await assert.rejects(a.issue(data,'ip'),/offline/);
@@ -57,7 +57,19 @@ async function offline(){
   for(let i=0;i<20;i++)await b.issue({...data,phone:String(13900000000+i),invite:'sample'+i},'ip'+i);
   await assert.rejects(start().issue(data,'other'),e=>e.status===429);
   now+=86400000;Object.assign(data,await b.issue(data,'ip'));
-  const duplicate=await b.verify(data);assert.throws(()=>duplicate('3'),e=>e.status===409);db.close();
+  const duplicate=await b.verify(data);assert.throws(()=>duplicate('3'),e=>e.status===409);
+  db.exec('INSERT INTO accounts VALUES(3)');now+=86400000;
+  const old={...data,phone:'13700000000'};
+  Object.assign(old,await b.issue(old,'ip','3'));b.bind('3',await b.verify(old,'3'));
+  now+=61000;Object.assign(old,await b.issue(old,'ip','3','change'));
+  for(let i=0;i<4;i++)await assert.rejects(b.verify({...old,code:'000000'},'3','change',true));
+  const proof=await b.verify(old,'3','change',true);
+  Object.assign(data,await b.issue(data,'ip','3','new'));
+  const taken=await b.verify(data,'3','new');
+  assert.throws(()=>b.replace('3',taken,()=>proof('3','proof')),e=>e.status===409);
+  assert(b.matches('3',old.phone));
+  for(let i=0;i<6;i++)await b.verify(old,'3','change',true);
+  proof('3','proof');await assert.rejects(b.verify(old,'3','change',true));db.close();
 }
 async function browserFlow(){
   const port=18931,origin=`http://127.0.0.1:${port}`,server=fixture(port),browser=await chromium.launch({channel:'msedge'});

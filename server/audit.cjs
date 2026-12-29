@@ -54,7 +54,7 @@ function openAudit({db,run,query},trustProxy){
 }
 function describe(event,route,input){
   if(!event||!input)return;
-  if(route==='/account/phone-action'&&['reset','change','close'].includes(input.purpose))event.operation+='.'+input.purpose;
+  if(['/account/phone-action','/account/phone-action-code'].includes(route)&&['reset','change','close'].includes(input.purpose))event.operation+='.'+input.purpose;
   if(route==='/api/change'){
     if(actions.has(input.action))event.operation+='.'+input.action;
     if(Array.isArray(input.targets))event.target=input.targets.slice(0,100).map(t=>t?.id).filter(v=>typeof v==='string'&&/^[a-z0-9-]{1,80}$/.test(v)).join(',');

@@ -35,9 +35,9 @@ function dashboard({db,query},phones){
     return id!=='1'&&!db.prepare('SELECT 1 FROM members WHERE id=?').get(id)&&
       !db.prepare("SELECT 1 FROM articles WHERE json_extract(data,'$.owner')=? LIMIT 1").get(id);
   }
-  return {list,change,eligible,close:id=>operate(db,id,'closed','request','confirm-'+id)};
+  return {list,change,eligible,close:id=>operate(db,id,'closed','request','confirm-'+id,undefined,true)};
 }
-function operate(db,id,state,reason,confirm,expected){
+function operate(db,id,state,reason,confirm,expected,self=false){
   check(typeof id==='string'&&/^[1-9]\d{0,14}$/.test(id)&&id!=='1','仅处理普通读者账号。');
   check(['normal','limited','blocked','closed','unbind'].includes(state),'未知操作。');
   check(['abuse','spam','privacy','danger','appeal','request'].includes(reason),'请指定处置事由。');
@@ -55,7 +55,11 @@ function operate(db,id,state,reason,confirm,expected){
     if(state==='unbind')check(run('DELETE FROM verified_phones WHERE account=?',id).changes,'该账号没有绑定号码。');
     if(state==='closed'){
       run(`INSERT INTO moderation_evidence(at,actor,action,no,author,published,post,generation,reply,body,reports)
-        SELECT ?,1,'close',no,account,at,post,generation,reply,text,'[]' FROM comments WHERE account=?`,Date.now(),id);
+        SELECT ?,?,'close',no,account,at,post,generation,reply,text,
+          (SELECT json_group_array(json_object('account',r.account,'reason',r.reason,'created',r.created,'resolved',r.resolved))
+           FROM reports r WHERE r.no=comments.no) FROM comments WHERE account=?`,Date.now(),self?id:1,id);
+      // Keep open reports actionable until moderation, then remove the closed reporter's row.
+      run('DELETE FROM reports WHERE account=? AND resolved IS NOT NULL',id);
       run('DELETE FROM notes WHERE id IN (SELECT note FROM likes WHERE account=?) OR no IN (SELECT no FROM comments WHERE account=?) OR recipient=?',id,id,id);
       run('DELETE FROM likes WHERE account=? OR no IN (SELECT no FROM comments WHERE account=?)',id,id);
       for(const table of ['comments','avatars','applications','github_accounts','verified_phones','submissions'])run(`DELETE FROM ${table} WHERE account=?`,id);
@@ -63,7 +67,7 @@ function operate(db,id,state,reason,confirm,expected){
       run("UPDATE accounts SET handle=?,name='已注销',digest=NULL,salt=NULL WHERE id=?",'@closed-'+id,id);
     }
     run('INSERT OR REPLACE INTO reader_controls VALUES(?,?,?,?)',id,state==='unbind'?'normal':state,Date.now(),reason);
-    run('INSERT INTO security_events(at,request,actor,operation,status,target) VALUES(?,?,NULL,?,200,?)',Date.now(),randomUUID(),'operator.'+state+'.'+reason,id);
+    if(!self)run('INSERT INTO security_events(at,request,actor,operation,status,target) VALUES(?,?,NULL,?,200,?)',Date.now(),randomUUID(),'operator.'+state+'.'+reason,id);
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error}
 }

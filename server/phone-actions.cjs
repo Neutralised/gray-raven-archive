@@ -50,7 +50,10 @@ function lifecycle({accounts,identity,phones,readers,readerState},login,auth,lim
     if(change){
       check(input.newPhone!==phone,'请填写不同的新号码。',400);
       const attach=await phones.verify(next,id,scope+':new');fresh();
-      proof(id,'proof');phones.replace(id,attach);
+      phones.replace(id,attach,()=>{
+        accounts.notify(id,'绑定手机已更换，其他设备已退出。如非本人操作，请立即联系站长。');
+        proof(id,'proof');
+      });
     }else if(reset){
       await auth.reset({saved,apply(salt,digest){fresh();proof(id,'proof');identity.changePassword(id,saved.digest,salt,digest)}},input.next);
     }else{

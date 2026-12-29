@@ -44,6 +44,11 @@ async function run(){
     await fill({code});await submit();await p.waitForURL('**/#me');
     assert.equal((await api(p,'security')).github,'42');await api(p,'github-registration',null,409);
     await other.goto(origin+'/auth/login');assert.equal((await api(other,'session')).id,'2');assert.equal(count('accounts'),2);
+    db.exec("INSERT INTO reader_controls VALUES(2,'limited',0,'spam')");
+    await api(p,'phone-action-code',{purpose:'change',password,phone,consent:'phone-v2'},403);
+    db.exec("UPDATE reader_controls SET state='blocked' WHERE account=2");
+    await other.goto(origin+'/auth/login');await other.getByText('账号已停用，可通过页脚邮箱申诉。').waitFor();
+    db.exec('DELETE FROM reader_controls WHERE account=2');await other.goto(origin+'/auth/login');
     await api(p,'logout',{});await p.goto(origin+'/#login');await click('忘记密码');await p.waitForSelector('[name=next]');await shot('reset');
     time+=61000;
     await fill({handle,phone});await send();await fill({code,next,repeat:next});await submit();await p.waitForSelector('dialog[open] [name=password]');
@@ -53,8 +58,14 @@ async function run(){
     await p.getByText('验证码无效或已过期，请重新获取。').waitFor();await fill({newCode:code});await submit();await p.getByText('手机已更换，其他设备已退出。').waitFor();
     time+=61000;await api(p,'logout',{});const n=sent;await api(p,'phone-action-code',{purpose:'reset',handle,phone,consent:'phone-v2'});assert.equal(sent,n);
     await api(p,'login',{handle,password:next});await p.reload();await click('注销账号');await shot('close');
+    db.exec(`INSERT INTO comments(account,post,generation,at,text,state) VALUES(2,'sample',1,1,'example','published');
+      INSERT INTO reports VALUES(1,1,'其他',1,NULL)`);
     await fill({phone:newPhone,password:next,confirm:'注销'});await send();await fill({code});await submit();await p.waitForURL(origin+'/');
     assert.equal(await api(p,'session'),null);assert.equal(count('verified_phones'),0);assert.equal(count('github_accounts'),1);
+    const evidence=db.prepare("SELECT actor,reports FROM moderation_evidence WHERE action='close'").get();
+    assert.equal(evidence.actor,2);assert.equal(JSON.parse(evidence.reports)[0].account,1);
+    assert.equal(db.prepare("SELECT count(*) n FROM security_events WHERE operation='operator.closed.request'").get().n,0);
+    assert.equal(db.prepare("SELECT actor FROM security_events WHERE operation='account.phone-action.close' AND status=200").get().actor,2);
     policy.save({...policy.current(),registration:'closed'});await other.goto(origin+'/auth/login');assert.equal(await api(other,'session'),null);
     console.log('OAuth enrollment, browser binding, recovery, rotation, closure and session revocation passed');
   }finally{await browser.close();server.close()}

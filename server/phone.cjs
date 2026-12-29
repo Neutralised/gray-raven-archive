@@ -58,15 +58,20 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
     const {recipient,invitation}=fields(input,scope),entry=pending.get(recipient);
     const invalid='验证码无效或已过期，请重新获取。';
     const current=()=>entry&&pending.get(recipient)===entry&&entry.expires>clock();
-    check(current()&&entry.githubRef===input.githubRef&&entry.invitation===invitation&&entry.challenge===input.challenge&&!entry.busy&&entry.left>0,invalid,400);
+    check(current()&&entry.githubRef===input.githubRef&&entry.invitation===invitation&&entry.challenge===input.challenge&&!entry.busy,invalid,400);
     check(typeof input.code==='string'&&/^\d{6}$/.test(input.code),invalid,400);
-    entry.left--;entry.busy=true;
     // PNVS consumes a correct code. Allow a second field to be corrected within this challenge only.
     const signature=retryProof&&tag('proof:'+entry.challenge+':'+input.code);
-    let ok;
-    try{ok=entry.proof?entry.proof===signature:await gateway.verify(input.phone,entry.challenge,input.code)}finally{entry.busy=false}
-    check(ok===true&&current(),invalid,400);
-    if(retryProof)entry.proof=signature;else entry.busy=true;
+    check(entry.left>0,invalid,400);
+    if(!entry.proof||entry.proof!==signature){
+      entry.left--;
+      check(!entry.proof,invalid,400);
+      entry.busy=true;
+      let ok;
+      try{ok=await gateway.verify(input.phone,entry.challenge,input.code)}finally{entry.busy=false}
+      check(ok===true&&current(),invalid,400);
+      if(retryProof){entry.proof=signature;entry.left=5}else entry.busy=true;
+    }
     return (id,mode)=>{
       check(current()&&(account?id===account:id!=='1'),invalid,400);pending.delete(recipient);
       if(mode==='proof')return;
@@ -85,6 +90,6 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
   }
   const fingerprint=id=>one('SELECT fingerprint FROM verified_phones WHERE account=?',id)?.fingerprint;
   const matches=(id,phone)=>!!id&&typeof phone==='string'&&fingerprint(id)===tag('phone:'+phone);
-  return {fields,issue,verify,linked,budget,fingerprint,matches,replace:(id,attach)=>atomic(()=>attach(id,'replace')),bind:(id,attach)=>atomic(()=>attach(id)),prune:()=>clean(clock())};
+  return {fields,issue,verify,linked,budget,fingerprint,matches,replace:(id,attach,finish)=>atomic(()=>{attach(id,'replace');finish()}),bind:(id,attach)=>atomic(()=>attach(id)),prune:()=>{const now=clock();clean(now);for(const [k,p] of pending)if(p.expires<=now)pending.delete(k)}};
 }
 module.exports={openPhones,configuration};

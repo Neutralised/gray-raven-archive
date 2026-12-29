@@ -195,6 +195,7 @@ function discussion(store,{notify},owner,audit){
     if(action==='restore')check(!assess(c.text),'该评论仍未通过自动审核。',422);
     audit?.preserve(c,a.id,action);
     const resolved=run('UPDATE reports SET resolved=? WHERE no=? AND resolved IS NULL',Date.now(),no).changes;
+    if(resolved)run("DELETE FROM reports WHERE no=? AND account IN (SELECT id FROM accounts WHERE handle LIKE '@closed-%')",no);
     check(action!=='keep'||resolved,'状态已变化，请刷新重试。',409);
     run('UPDATE comments SET state=? WHERE no=?',action==='hide'?'hidden':'published',no);
     return {ok:true};

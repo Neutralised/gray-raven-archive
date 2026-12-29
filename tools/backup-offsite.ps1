@@ -14,7 +14,11 @@ if(!$IsWindows){throw 'Requires Windows DPAPI'}
 $scope=[Security.Cryptography.DataProtectionScope]::CurrentUser
 function Write-NewFile([string]$Path,[byte[]]$Data){
   $stream=[IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
-  try{$stream.Write($Data);$stream.Flush($true)}finally{$stream.Dispose()}
+  $done=$false
+  try{$stream.Write($Data);$stream.Flush($true);$done=$true}finally{
+    $stream.Dispose()
+    if(!$done){[IO.File]::Delete($Path)}
+  }
 }
 if($PSCmdlet.ParameterSetName -eq 'Restore'){
   $plain=[Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($Archive),$null,$scope)
@@ -37,9 +41,21 @@ cat "$file"'
 foreach($arg in @('-T','-o','BatchMode=yes','-o','ConnectTimeout=10','-o','StrictHostKeyChecking=yes','-o',('UserKnownHostsFile="'+(Resolve-Path -LiteralPath $KnownHosts).Path+'"'),'-o','IdentitiesOnly=yes','-i',(Resolve-Path -LiteralPath $IdentityFile).Path,$Destination,$remote.Replace("`r",''))){$ssh.ArgumentList.Add($arg)}
 $process=[Diagnostics.Process]::Start($ssh);$bytes=[IO.MemoryStream]::new()
 try{
-  $copy=$process.StandardOutput.BaseStream.CopyToAsync($bytes)
-  if(!$process.WaitForExit(120000)){$process.Kill();throw 'Transfer timeout'}
-  $copy.GetAwaiter().GetResult() | Out-Null
+  $plain=$test=$null
+  $chunk=[byte[]]::new(65536);$timer=[Diagnostics.Stopwatch]::StartNew()
+  while($true){
+    $read=$process.StandardOutput.BaseStream.ReadAsync($chunk,0,$chunk.Length)
+    if(!$read.Wait([int][Math]::Max(0L,120000L-$timer.ElapsedMilliseconds))){
+      $process.Kill();$process.WaitForExit()
+      try{$read.GetAwaiter().GetResult() | Out-Null}catch{}
+      throw 'Transfer timeout'
+    }
+    $n=$read.Result
+    if(!$n){break}
+    if($bytes.Length+$n -gt 134217856){throw 'Snapshot too large'}
+    $bytes.Write($chunk,0,$n)
+  }
+  if(!$process.WaitForExit([int][Math]::Max(0L,120000L-$timer.ElapsedMilliseconds))){throw 'Transfer timeout'}
   if($process.ExitCode -ne 0){throw 'Transfer failed'}
   $bytes.Position=0;$header=''
   while(($c=$bytes.ReadByte()) -ne 10){if($c -lt 0 -or $header.Length -gt 128){throw 'Invalid snapshot header'};$header+=[char]$c}
@@ -51,12 +67,14 @@ try{
     $encrypted=[Security.Cryptography.ProtectedData]::Protect($plain,$null,$scope)
     $temp=Join-Path $dir ([guid]::NewGuid().ToString()+'.partial')
     Write-NewFile $temp $encrypted
-    [IO.File]::Move($temp,$target)
+    try{[IO.File]::Move($temp,$target)}finally{[IO.File]::Delete($temp)}
   }
   $test=[Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($target),$null,$scope)
   if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($test)) -ne $hash){throw 'Local restore check failed'}
   Write-Output $target
 }finally{
+  if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+  if($chunk){[Array]::Clear($chunk)}
   if($plain){[Array]::Clear($plain)};if($test){[Array]::Clear($test)}
   [Array]::Clear($bytes.GetBuffer());$bytes.Dispose();$process.Dispose()
 }
