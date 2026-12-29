@@ -23,7 +23,10 @@ async function exercise([phase,small]){
     else rail.querySelector(`[data-index="${small?0:12}"] a`).click();
     await wait(130);
   }
-  await wait(350);cancelAnimationFrame(raf);
+  await wait(350);
+  for(let n=0;n<60&&rail.querySelector('ol').getAnimations().length;n++)await wait(16);
+  if(rail.querySelector('ol').getAnimations().length)throw Error('outline did not settle');
+  cancelAnimationFrame(raf);
   return {frames:frames.length,over25ms:frames.filter(n=>n>25).length,maxMs:Math.round(Math.max(...frames))};
 }
 async function run(){
@@ -38,7 +41,11 @@ async function run(){
     await session.send('Performance.enable');
     const stats=async()=>Object.fromEntries((await session.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
     await page.goto(origin+'/#timeline');await page.waitForTimeout(600);await page.mouse.move(580,410);
-    for(const phase of ['wheel','select','step']){
+    for(const phase of ['wheel','select','select-warm','step']){
+      if(phase==='step'){
+        await page.evaluate(i=>document.querySelector(`[data-archive-window] [data-index="${i}"] a`).click(),small?0:12);
+        await page.waitForTimeout(400);
+      }
       const base=await stats();
       const frames=await page.evaluate(exercise,[phase,small]);
       const end=await stats();

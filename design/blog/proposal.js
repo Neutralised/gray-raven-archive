@@ -61,6 +61,7 @@
     root.dispatchEvent(new Event('ga:relock'));
   }
   function show(view, initial = false) {
+    if(view!=='archive')stopOutline?.();
     if(view!=='reading'){
       readVersion++;
       if(activePanel==='reading'&&articles[currentPost]?.locked){
@@ -91,10 +92,11 @@
       else root.querySelector('.ga-masthead').scrollIntoView({ block: 'start' });
     }
   }
-  let readVersion=0;
+  let readVersion=0,stopOutline;
   async function read(name, trigger, initial = false, section) {
     let article = articles[name];
     if (!Object.hasOwn(articles,name)) return;
+    stopOutline?.();
     const version=++readVersion;
     const comment=trigger?.dataset.comment;
     let rendered,lock;
@@ -196,6 +198,7 @@
   }
   function openSearch() {
     if (dialog.open) return;
+    stopOutline?.();
     searchInput.value = '';
     filterSearch();
     dialog.showModal();
@@ -421,12 +424,12 @@
       stride=half*2+parseFloat(style.columnGap);
       if(restoreLeft){viewport.scrollLeft=restoreLeft;restoreLeft=0}
       if(selected>=0)move(selected*stride,false);
-      transport.hidden=selected>=0||max<=0;
+      if(selected<0)transport.hidden=max<=0;
       sizeThumb();
       update();
     }
     function sizeThumb(){
-      if(track&&max>0&&!transport.hidden){
+      if(selected<0&&track&&max>0&&!transport.hidden){
         // Use the thumb's own width for percentage translations, even at the 3px minimum.
         const width=Math.max(3,track*view/(view+max));
         indicator.style.width=width+'px';
@@ -482,7 +485,7 @@
       event.preventDefault();
       const origin=event.target.closest('.ga-entry');
       if (origin && !key.startsWith('Page')) {
-        const index=key==='Home'?0:key==='End'?count-1:Number(origin.dataset.index)+(key==='ArrowRight'?1:-1);
+        const index=key==='Home'?0:key==='End'?count-1:(pending?.index??Number(origin.dataset.index))+(key==='ArrowRight'?1:-1);
         if(index<0||index>=count)return;
         if(selected>=0){select(index,true);return}
         const cell=integrated?illustrate(index):ensure(index);
@@ -497,14 +500,87 @@
       if(cell)illustrate(Number(cell.dataset.index));
     });
     // Only the archive uses a second step. Home cards remain ordinary article links.
-    let detail;
-    function select(index,keepFocus=false){
-      if(index<0||index>=count)return;
-      if(index===selected){move(index*stride);return}
+    let detail,pending,driver;
+    const effects=[];
+    const compact=matchMedia('(max-width:760px)');
+    function settle(replay=false){
+      const next=pending;
+      pending=driver=null;
+      for(const effect of effects)effect.cancel();
+      effects.length=0;
+      if(detail.inert){
+        detail.hidden=true;detail.inert=false;
+        detail.style.removeProperty('height');
+      }
+      if(replay&&next)select(next.index,next.focus);
+    }
+    function play(node,frames,duration,reverse=false){
+      const effect=node.animate(reverse?frames.reverse():frames,{duration,easing:'cubic-bezier(.2,.75,.24,1)',fill:'both'});
+      effects.push(effect);
+      return effect;
+    }
+    // The desktop rail keeps its stride. One anchor moves every card and connector.
+    // On narrow screens the stepped route flattens, so also track nearby rows.
+    function snapshot(index,fold){
+      const anchor=ensure(index),rect=anchor.getBoundingClientRect();
+      const rows=[],traces=[];
+      if(fold&&compact.matches)for(let i=Math.max(0,index-3);i<=Math.min(index+3,count-1);i++){
+        const cell=cells.get(i);
+        if(!cell)continue;
+        if(cell!==anchor)rows.push([cell,cell.getBoundingClientRect()]);
+        const trace=cell.querySelector('.ga-trace');
+        if(trace)traces.push(trace);
+      }
+      return {anchor,rect,rows,traces};
+    }
+    function transition({anchor,rect,rows,traces},fold,closing){
+      const end=anchor.getBoundingClientRect();
+      const dx=rect.left-end.left+(rect.width-end.width)/2,dy=rect.top-end.top;
+      const duration=fold?240:190;
+      const shifts=rows.filter(([cell])=>cell.isConnected).map(([cell,start])=>{
+        const now=cell.getBoundingClientRect();
+        return [cell,start.left-now.left+(start.width-now.width)/2-dx,start.top-now.top-dy];
+      });
+      // Translate the clipping window vertically so the selected card stays visible.
+      if(dy)play(viewport,[{transform:`translateY(${dy}px)`},{transform:'none'}],duration);
+      for(const [cell,x,y] of shifts)play(cell,[{transform:`translate(${x}px,${y}px)`},{transform:'none'}],duration);
+      // A flattened connector would cross the neighbouring title until rows align.
+      for(const trace of traces)play(trace,[{opacity:0},{opacity:0,offset:.93},{opacity:1}],duration);
+      // Home/End can cross thousands of entries. Don't fly through unloaded cells.
+      driver=play(rail,Math.abs(dx)>view*2?[{opacity:.45},{opacity:1}]:
+        [{transform:`translateX(${dx}px)`},{transform:'none'}],duration);
+      if(fold)play(detail,[{transform:compact.matches?'translateY(100%)':'translateX(100%)'},
+        {transform:'none'}],duration,closing);
+      play(detail.querySelector('.gs-summary'),[{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],160,closing);
+      driver.onfinish=e=>{if(driver===e.target)settle(true)};
+    }
+    // A negative index closes the outline. Only the latest destination survives.
+    function select(index,focus=false,instant=false){
+      if(index < -1||index>=count)return;
+      if(driver&&!instant){pending=index===selected?null:{index,focus};return}
+      if(driver)settle();
+      if(index===selected){if(index>=0)move(index*stride);return}
       ++readVersion;
-      const opening=selected<0;
+      const opening=selected<0,closing=index<0;
+      const before=!instant&&!reduce.matches&&!root.hasAttribute('data-still')&&rail.animate&&
+        snapshot(closing?selected:index,opening||closing);
+      const panelHeight=before&&closing?detail.offsetHeight:0;
       if(!opening)cells.get(selected).querySelector('a').setAttribute('aria-expanded','false');
-      selected=index;
+      if(closing){
+        const old=selected,link=ensure(old).querySelector('a');selected=-1;
+        if(before){detail.style.height=panelHeight+'px';detail.inert=true}
+        else detail.hidden=true;
+        route.removeAttribute('data-peek');
+        if(published)history.replaceState({...history.state,node:null},'');
+        if(focus)link.focus({preventScroll:true});
+        measure();move(old*stride+half+inset-view/2,false);update();
+      }else{
+        selected=index;
+        renderOutline(index,opening,focus);
+      }
+      if(before)transition(before,opening||closing,closing);
+    }
+    function renderOutline(index,opening,keepFocus){
       const [name,post]=records[index],link=illustrate(index).querySelector('a');
       link.setAttribute('aria-expanded','true');
       if(opening){detail.hidden=false;route.setAttribute('data-peek','')}
@@ -528,7 +604,7 @@
       };
       for(const b of detail.querySelectorAll('[data-by]'))b.disabled=!records[index+Number(b.dataset.by)];
       if(published)history.replaceState({...history.state,node:name},'');
-      if(opening)measure();else move(index*stride);
+      if(opening)measure();else {move(index*stride,false);update()}
       scroll.scrollTop=0;
       (keepFocus?link:title).focus({preventScroll:true});
       if(opening)route.scrollIntoView({block:'nearest'});
@@ -540,34 +616,36 @@
         <button aria-label="下一篇" data-by="1">→</button><button aria-label="关闭大纲">×</button></div>
         <div class="gs-outline-scroll"></div><a class="ga-primary">开始阅读<span class="ga-arrow" aria-hidden="true"></span></a>`;
       route.append(detail);
-      function close(focus=true){
-        if(selected<0)return;
-        ++readVersion;
-        const index=selected,link=ensure(index).querySelector('a');selected=-1;
-        link.setAttribute('aria-expanded','false');detail.hidden=true;route.removeAttribute('data-peek');
-        if(published)history.replaceState({...history.state,node:null},'');
-        if(focus)link.focus({preventScroll:true});
-        measure();move(index*stride+half+inset-viewport.clientWidth/2,false);
-      }
+      const close=(focus=true,instant=false)=>select(-1,focus,instant);
+      const step=by=>{
+        const index=(pending?.index>=0?pending.index:selected)+by;
+        if(index>=0)select(index);
+      };
+      stopOutline=()=>{if(driver)settle()};
+      const finish=()=>{if(driver)settle(true)};
+      reduce.addEventListener('change',finish);
+      new MutationObserver(finish).observe(root,{attributeFilter:['data-still']});
+      window.addEventListener('resize',finish);
       detail.querySelector('button:last-child').onclick=()=>close();
-      for(const b of detail.querySelectorAll('[data-by]'))b.onclick=()=>select(selected+Number(b.dataset.by));
+      for(const b of detail.querySelectorAll('[data-by]'))b.onclick=()=>step(Number(b.dataset.by));
       viewport.addEventListener('click',e=>{
         const cell=e.target.closest('.ga-card');
         if(!cell||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
         e.preventDefault();e.stopPropagation();select(Number(cell.parentNode.dataset.index));
       });
       root.addEventListener('click',e=>{
-        if(activePanel==='archive'&&e.target.closest('.ga-archive')&&!e.target.closest('.gs-outline,.ga-card,dialog,.ga-transport'))close(false);
+        if(activePanel==='archive'&&e.target.closest('.ga-archive')&&!e.target.closest('.gs-outline,.ga-card,dialog,.ga-transport'))close(false,!!e.target.closest('[data-mode]'));
       },true);
       document.addEventListener('keydown',e=>{
-        if(selected<0||activePanel!=='archive'||route.hidden||root.querySelector('dialog[open]')||e.defaultPrevented)return;
+        if(activePanel!=='archive'||route.hidden||e.defaultPrevented||root.querySelector('dialog[open]'))return;
+        if(selected<0){if(e.key==='Escape')pending=null;return}
         if(e.key==='Escape'){e.preventDefault();close()}
         if(detail.contains(e.target)&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
-          e.preventDefault();select(selected+(e.key==='ArrowLeft'?-1:1));
+          e.preventDefault();step(e.key==='ArrowLeft'?-1:1);
         }
       });
-      viewport.addEventListener('ga:locate',()=>close(false));
-      if(published&&history.state?.node)select(records.findIndex(([name])=>name===history.state.node));
+      viewport.addEventListener('ga:locate',()=>close(false,true));
+      if(published&&history.state?.node)select(records.findIndex(([name])=>name===history.state.node),false,true);
     }
     if(viewport.hasAttribute('data-archive-window')){
       viewport.addEventListener('ga:locate',event=>{
@@ -632,6 +710,7 @@
   // Keep the standalone design studies fully populated for comparison.
   if(!integrated)for(const view of ['home','archive','timeline','tags','covers'])prepare(view);
   function setMode(mode) {
+    if(mode!=='timeline')stopOutline?.();
     archiveList.hidden=mode==='timeline';
     archiveRoute.hidden=!archiveList.hidden;
     if(activePanel==='archive'){prepare('archive');refreshBackdrop()}

@@ -172,7 +172,7 @@ html[data-palette=dark] #gray-archive-preview[data-site] {
   & .ga-window {grid-area:1/1;container:track / inline-size}
   & .ga-transport {grid-area:2/1;align-self:end;margin:0 var(--ga-pad) 4svh}
   grid-template-rows:1fr auto;flex:1;
-  & .ga-timeline {--rise:clamp(90px,20svh,230px);padding-block:56px;--card:clamp(192px,19cqi,300px);--space:clamp(52px,6.4cqi,120px);padding-inline:var(--ga-pad)}
+  & .ga-timeline {--rise:clamp(90px,20svh,230px);padding-block:56px;--card:clamp(192px,19cqi,300px);--space:clamp(52px,6.4vw,120px);padding-inline:var(--ga-pad)}
   @media(max-height:680px){& .ga-timeline {--rise:62px;--cover:74px;padding-block:38px}}
   &[data-photo] {
     & .ga-card-content h3,& .ga-transport,& .ga-trace {color:white;text-shadow:0 1px 5px #001a2d,0 0 12px #001523}
@@ -181,17 +181,23 @@ html[data-palette=dark] #gray-archive-preview[data-site] {
   }
   &[data-peek] {grid-template-columns:minmax(0,1fr) var(--detail-width);overflow:clip;grid-template-rows:1fr}
   & .ga-window {contain:layout paint}
-  &[data-peek] .ga-transport {display:none}
+  &[data-peek] .ga-transport {position:absolute;grid-area:auto;inset:auto 0 0;visibility:hidden;opacity:0;pointer-events:none}
+  & .gs-outline[inert] {position:absolute;grid-area:auto;bottom:0;right:0;width:var(--detail-width);pointer-events:none;padding:12px calc(var(--detail-width)*.07) calc(var(--detail-width)*.07)}
   &[data-peek] .ga-card:not([aria-expanded=true],:hover,:focus-visible) {opacity:.76}
   &[data-peek] .ga-timeline {--card:clamp(192px,19vw,300px);--cover:clamp(76px,9vw,112px);padding-inline:calc((100cqi - var(--card))/2)}
-  & .gs-outline {contain:layout paint;grid-area:1/2;display:flex;flex-direction:column;align-self:stretch;min-height:0;overflow:hidden;background:linear-gradient(115deg,transparent 72%,#719eb514 72%),var(--ga-paper);border-left:6px solid #527288;box-shadow:-8px 0 24px #19324b22;padding:12px 7% 7%;animation:gs-reveal 340ms cubic-bezier(.32,.72,0,1)}
+  /* Let the moving panel cover the rail progressively, including the rightmost card. */
+  @media(width>760px){
+    &[data-peek] .ga-window {grid-column:1/-1;scroll-padding-right:var(--detail-width)}
+    &[data-peek] .ga-timeline {padding-inline:calc((100cqi - var(--detail-width) - var(--card))/2) calc((100cqi + var(--detail-width) - var(--card))/2)}
+  }
+  & .gs-outline {z-index:3;contain:layout paint;grid-area:1/2;display:flex;flex-direction:column;align-self:stretch;min-height:0;overflow:hidden;background:linear-gradient(115deg,transparent 72%,#719eb514 72%),var(--ga-paper);border-left:6px solid #527288;box-shadow:-8px 0 24px #19324b22;padding:12px 7% 7%}
   & .gs-outline button {border:0;background:none;cursor:pointer}
   & .gs-outline-nav {display:flex;gap:4px}
   & .gs-outline-nav button {width:44px;height:44px;color:var(--ga-ink);font-size:23px}
   & .gs-outline-nav button:last-child {margin-left:auto}
   & .gs-outline-nav button:disabled {opacity:.36;cursor:default}
   & .gs-outline-scroll {flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-direction:column;overscroll-behavior:contain;margin:10px 0 22px}
-  & .gs-summary {margin:auto 0;padding:4px;overflow-wrap:anywhere;animation:gs-copy 190ms ease-out}
+  & .gs-summary {margin:auto 0;padding:4px;overflow-wrap:anywhere}
   & .gs-summary time {color:var(--ga-steel);font:600 14px var(--ga-mono)}
   & .gs-summary h2 {margin:10px 0;font-size:clamp(23px,2.3cqi,36px);line-height:1.32;outline:none}
   & .gs-summary p {font-size:16px;line-height:1.85;color:var(--ga-soft-ink);margin-bottom:14px}
@@ -199,7 +205,7 @@ html[data-palette=dark] #gray-archive-preview[data-site] {
   & .gs-summary button span {font:14px var(--ga-mono);color:var(--ga-steel);margin-right:14px}
   & .gs-outline button:enabled:is(:hover,:focus-visible) {background:#669fca28;color:var(--ga-blue)}
   & .gs-summary button:is(:hover,:focus-visible) {transform:translateX(3px);box-shadow:inset 3px 0 var(--ga-blue)}
-  & .gs-outline .ga-primary {min-height:50px;font-size:17px;animation:gs-copy 417ms ease-out}
+  & .gs-outline .ga-primary {min-height:50px;font-size:17px}
   & .gs-outline .ga-primary::before {width:100%;transform:none;clip-path:none;background:linear-gradient(60deg,transparent 58%,#ffffff14 58% 72%,transparent 72%),linear-gradient(120deg,transparent 56%,#02091521 56% 69%,transparent 69%)}
   @media(max-width:760px){
     &[data-peek] {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(210px,36%) minmax(288px,1fr)}
@@ -207,13 +213,11 @@ html[data-palette=dark] #gray-archive-preview[data-site] {
     &[data-peek] .ga-trace {height:1px}
     &[data-peek] .ga-card::before,&[data-peek] .ga-card::after {width:26px;height:11px;left:calc(50% - 13px);top:-20px;--travel:-13px}
     &[data-peek] .ga-card::after {top:auto;bottom:-20px;--travel:13px}
-    & .gs-outline {grid-area:2/1;border:0;border-top:4px solid #458caa;padding:4px 5% 5%;animation-name:gs-rise}
+    & .gs-outline {grid-area:2/1;border:0;border-top:4px solid #458caa;padding:4px 5% 5%}
+    & .gs-outline[inert] {width:100%;padding:4px 5% 5%}
     & .gs-outline-scroll {margin:3px 0 12px}
   }
 }
-@keyframes gs-reveal {from{transform:translateX(100%);opacity:0}}
-@keyframes gs-rise {from{transform:translateY(75%);opacity:0}}
-@keyframes gs-copy {from{opacity:0;transform:translateY(6px)}}
 #gray-archive-preview:is([data-hold],:has(dialog[open])) .ga-card:is(a)::before,#gray-archive-preview:is([data-hold],:has(dialog[open])) .ga-card:is(a)::after {animation-play-state:paused!important}
 #gray-archive-preview[data-still] :is(.gs-outline,.gs-summary,.gs-outline a),#gray-archive-preview[data-still] .ga-card::before,#gray-archive-preview[data-still] .ga-card::after {animation:none!important}
 @media(prefers-reduced-motion:reduce){
@@ -227,15 +231,18 @@ html:has([data-site] .ga-archive:not([hidden]) [data-archive-route]:not([hidden]
   --detail-width:clamp(320px,38vw,560px);
   min-height:100dvh;
   & .ga-main {display:grid;grid-template-columns:minmax(0,1fr)}
-  & .ga-archive {position:relative;display:flex;flex-direction:column;width:100%;padding:0;min-height:0}
+  & .ga-archive {position:relative;overflow:clip;display:flex;flex-direction:column;width:100%;padding:0;min-height:0}
   & .ga-archive .ga-page-heading {margin:clamp(18px,4.5svh,64px) var(--ga-pad) 0;border:0;padding:0}
-  & .ga-archive:has([data-peek]) .ga-page-heading {position:absolute;z-index:2;inset:0 var(--detail-width) auto 0}
-  & .ga-archive:has([data-peek]) .ga-switch {display:none}
+  & .ga-archive:has([data-peek]) .ga-page-heading {position:absolute;z-index:2;inset:0 0 auto 0;pointer-events:none}
+  & .ga-archive:has([data-peek]) .ga-switch {visibility:hidden;opacity:0;pointer-events:none}
+  @media(prefers-reduced-motion:no-preference){
+    &:not([data-still]) .ga-archive :is(.ga-switch,.ga-transport) {transition:opacity 130ms,visibility 130ms}
+  }
   & .ga-archive:has([data-peek]) .ga-window {padding-top:88px}
   & .ga-footer {border:0}
   & .ga-masthead {background:color-mix(in srgb,var(--ga-paper) 55%,transparent)}
   @media(max-width:760px){
-    & .ga-archive:has([data-peek]) .ga-page-heading {display:none}
+    & .ga-archive:has([data-peek]) h1 {visibility:hidden}
     & .ga-archive:has([data-peek]) .ga-window {padding:0}
     & .ga-archive h1 {font-size:27px}
     & .ga-archive h1 small {display:none}
