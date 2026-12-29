@@ -10,6 +10,11 @@ async function test(){
   assert.equal(publicIdentity().footer,'');
   assert.throws(()=>publicIdentity({icp:'<script>'}));
   assert.throws(()=>publicIdentity({contact:'user@example.org"'}));
+  const icon=origin+'/account/community/police.png';
+  const first=await fetch(icon);assert.equal(first.headers.get('cache-control'),'public, no-cache');
+  const etag=first.headers.get('etag');assert(etag);await first.arrayBuffer();
+  assert.equal((await fetch(icon,{headers:{'If-None-Match':etag}})).status,304);
+  assert.equal((await fetch(origin+'/shared/sheet.js',{method:'POST'})).status,405);
   const browser=await chromium.launch({channel:'msedge'});
   try{
     for(const width of [1440,390,320]){

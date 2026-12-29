@@ -177,10 +177,13 @@ async function main(){
     fs.writeFileSync(path.join(next,'public','extra.txt'),'private');assert.throws(()=>verify(next),/清单外/);
     fs.appendFileSync(path.join(dir,'public','index.html'),'changed');assert.throws(()=>verify(dir),/不符/);
     server=createSite(options,{});await start(server);await transport('/blog/reader.js');
+    for(const url of ['/account/community/account.js','/account/community/account.css','/shared/sheet.js']){
+      await transport(url);assert.equal((await get(url)).headers['cache-control'],'public, no-cache');
+    }
     await readerCache(browser);
     assert.deepEqual(await searchPreview(browser,true),staticSearch);
     await browser.close();browser=null;
-    for(const route of ['/','/catalog.js','/search.json','/posts/public/','/account/session','/api/library','/posts/locked/','/art/protected/locked.svg']){
+    for(const route of ['/','/catalog.js','/search.json','/posts/public/','/account/session','/api/library','/api/article?id=public','/api/article-cover?id=public&v=1','/account/community/panels.html','/posts/locked/','/art/protected/locked.svg']){
       const reply=await get(route,'br','*');assert.match(reply.headers['cache-control'],/no-store/);assert(!reply.headers.etag);
       assert.notEqual(reply.status,304);if(route==='/')assert.equal(reply.headers['content-encoding'],'br');
     }

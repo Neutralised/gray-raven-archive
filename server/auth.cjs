@@ -27,7 +27,9 @@ function github({clientId,secret,origin},request=fetch){
     }
   };
 }
-function auth(origin,provider,store){
+function auth(origin,provider,store,{trustProxy=false,clock=Date.now}={}){
+  const limit=require('./identity.cjs').limiter(clock);
+  const {clientAddress}=require('./connection.cjs');
   const secure=origin.startsWith('https:');
   check(new URL(origin).origin===origin&&(secure||/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)),'仅支持 HTTPS 或本机回环地址',500);
   const sid=secure?'__Host-gray':'gray-local-'+new URL(origin).port,nonce=sid+'-login';
@@ -105,6 +107,7 @@ function auth(origin,provider,store){
       check(found||ref==='others','该登录已失效',404);
     },
     start(res,req,link=false){
+      limit('github:'+clientAddress(req,trustProxy),30);
       registrations.delete(cookies(req)[nonce]);trim(pending);
       const state=token(),verifier=token(),binding=token();
       const session=link&&sessions.get(cookies(req)[sid]);

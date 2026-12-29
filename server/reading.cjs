@@ -1,7 +1,7 @@
 // Online access is verified by this service. Static Hexo envelopes use a separate offline reader.
 const {randomBytes,scrypt,timingSafeEqual}=require('node:crypto');
 const derive=require('node:util').promisify(scrypt);
-const {isIP}=require('node:net');
+const {clientAddress}=require('./connection.cjs');
 const {check}=require('./store.cjs');
 const {limiter}=require('./identity.cjs');
 const {validId}=require('../theme/content.cjs');
@@ -31,8 +31,7 @@ function reading(store,login,{trustProxy=false,clock=Date.now}){
     const {live,stamp}=store.readingKey(id);
     if(post){
       check(!file,'请求方法不正确',405);
-      const peer=req.socket.remoteAddress,real=req.headers['x-real-ip'];
-      const ip=trustProxy&&peer==='127.0.0.1'&&typeof real==='string'&&isIP(real)?real:peer;
+      const ip=clientAddress(req,trustProxy);
       limit('read:'+ip,24);limit('post:'+ip+':'+id,8);
       const session=login.accountId(req);
       const {salt,hash}=JSON.parse(live);

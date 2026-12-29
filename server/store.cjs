@@ -2,10 +2,8 @@ const {randomUUID}=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
 const {imageData,hash,validId}=require('../theme/content.cjs');
 const {buildPublic,render}=require('../theme/render.cjs');
-function check(ok,message='无权执行该操作',status=403){
-  if(!ok)throw Object.assign(new Error(message),{status});
-}
-const validUser=id=>typeof id==='string' && /^[1-9]\d{0,15}$/.test(id);
+const {check}=require('../theme/check.cjs');
+const {validSubject:validUser}=require('./connection.cjs');
 function text(s,n){check(typeof s==='string'&&s.length<=n,'字段格式或长度不正确',400);return s}
 function tags(values){
   check(Array.isArray(values)&&values.length<=100,'标签格式或数量不正确',400);
@@ -85,7 +83,10 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   const one=(sql,...params)=>db.prepare(sql).get(...params);
   const quota=require('./quota.cjs').imageQuota({db,one,run,check},imageQuotaBytes);
   const get=id=>JSON.parse(one('SELECT data FROM articles WHERE id=?',id)?.data||'null');
-  const all=()=>query('SELECT data FROM articles').map(row=>JSON.parse(row.data));
+  // Match canSee without bringing entire JSON documents into the JS heap.
+  const scope=`(?='owner' OR json_extract(data,'$.owner')=? OR
+    (?='editor' AND json_extract(data,'$.review')=1 AND json_extract(data,'$.deleted')=0))`;
+  const viewer=user=>[user.role,user.id,user.role];
   // Access policy is independent of content history. Restoring a draft never restores an old password.
   const policy=id=>one('SELECT draft,live,stamp FROM article_access WHERE id=?',id)||{draft:null,live:null,stamp:null};
   function savePolicy(id,{draft,live,stamp}){
@@ -156,17 +157,36 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
     return true;
   });
   function access(user,id){const row=get(id);check(row&&canSee(user,row));return row}
-  function visible(user,rows){
-    const flags=db.prepare('SELECT draft IS NOT NULL AS locked,live IS NOT NULL AS published,draft IS NOT live AS changed FROM article_access WHERE id=?');
-    const plans=user.role==='owner'?db.prepare('SELECT due,failed FROM publication_queue WHERE id=?'):null;
-    return rows.filter(row=>row&&canSee(user,row)).map(({owner,...row})=>{
-      const info=flags.get(row.working.id);
-      return {...row,plan:plans?.get(row.working.id),mine:owner===user.id,protected:!!info?.locked,liveProtected:!!info?.published,accessChanged:!!(row.preview&&info?.changed)};
+  function summaries(user,ids){
+    const rows=query(`SELECT a.id, json_extract(data,'$.owner') AS owner,
+      json_extract(data,'$.byline') AS byline, json_extract(data,'$.version') AS version,
+      json_extract(data,'$.review') AS review, json_extract(data,'$.deleted') AS deleted,
+      json_type(data,'$.preview')='object' AS published,
+      json_extract(data,'$.preview')=json_extract(data,'$.working') AS synced,
+      json_extract(data,'$.working.title','$.working.category','$.working.tags',
+        '$.working.date','$.working.priority','$.working.style') AS fields,
+      p.draft IS NOT NULL AS locked,p.live IS NOT NULL AS live,p.draft IS NOT p.live AS changed,
+      q.due,q.failed FROM articles a LEFT JOIN article_access p USING(id)
+      LEFT JOIN publication_queue q ON q.id=a.id AND ?='owner'
+      WHERE ${scope} ${ids?`AND a.id IN (${ids.map(()=>'?').join(',')})`:''} ORDER BY a.rowid`,
+      user.role,...viewer(user),...(ids||[]));
+    return rows.map(r=>{
+      const [title,category,tags,date,priority,style]=JSON.parse(r.fields);
+      return {working:{id:r.id,title,category,tags,date,priority,style},preview:!!r.published,
+        synced:!!r.synced&&!r.changed,byline:r.byline,version:r.version,mine:r.owner===user.id,
+        review:!!r.review,deleted:!!r.deleted,protected:!!r.locked,liveProtected:!!r.live,
+        accessChanged:!!(r.published&&r.changed),plan:r.due?{due:r.due,failed:r.failed}:undefined};
     });
+  }
+  function detail(user,id){
+    check(validId(id),'无效文章标识',400);
+    const row=access(user,id);
+    check(!row.deleted,'文章已删除',404);
+    return {userId:user.id,version:row.version,working:row.working};
   }
   function list(user){
     const admin=team&&user.role==='owner';
-    return {user,team,storage:quota.usage(user.id),items:visible(user,all()),
+    return {user,team,storage:quota.usage(user.id),items:summaries(user),
       members:admin?query('SELECT * FROM members ORDER BY id'):[],
       events:user.role==='owner'?query('SELECT * FROM events ORDER BY rowid DESC LIMIT 25'):[]};
   }
@@ -273,7 +293,10 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       }
       return rebuild;
     });
-    return {storage:quota.usage(user.id),items:visible(user,targets.map(t=>get(t.id)))};
+    const items=summaries(user,targets.map(t=>t.id));
+    // Only the active editor needs the normalized draft, never the prior public body.
+    if(items.length===1&&(data!=null||action==='rollback'))items[0].working=get(items[0].working.id).working;
+    return {storage:quota.usage(user.id),items};
   }
   // One due item per tick. Reuse publication checks and the atomic public rebuild.
   function publishDue(now=Date.now()){
@@ -296,7 +319,15 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
     return new Map(rows.map(row=>[row.id,row]));
   }
-  return {member,list,change,publishDue,changeMember,published,discussionIndex,extension,storage:quota.usage,protectedPost,
+  return {member,list,detail,change,publishDue,changeMember,published,discussionIndex,extension,storage:quota.usage,protectedPost,
+    draftCover(user,id,version){
+      // Recycle-bin thumbnails follow list visibility. Deleted drafts cannot be opened for editing.
+      const row=one(`SELECT json_extract(data,'$.working.image') AS image FROM articles
+        WHERE id=? AND ${scope} AND CAST(json_extract(data,'$.version') AS TEXT)=?`,id,...viewer(user),version);
+      check(row?.image,'封面不可用，请刷新页面。',404);
+      const {ext,src}=JSON.parse(row.image);
+      return {file:'cover.'+ext,bytes:Buffer.from(src.split(',')[1],'base64')};
+    },
     async blurredCover(id){
       const row=get(id);
       check(row&&!row.deleted&&row.preview&&policy(id).live,'图片不存在',404);
@@ -311,7 +342,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       const row=validId(data.id)&&get(data.id);
       return row&&canSee(user,row)&&row.working.image?.src===data.image?.src;
     },
-    editable(user){return user.role==='owner'?'*':all().filter(r=>r.preview&&canSee(user,r)).map(r=>r.working.id).join(',')},
+    editable(user){return user.role==='owner'?'*':query(`SELECT id FROM articles WHERE ${scope} AND json_type(data,'$.preview')='object' AND json_extract(data,'$.deleted')=0`,...viewer(user)).map(r=>r.id).join(',')},
     hasAlbum:id=>albums.has(id),redirect:route=>redirects.get(route),site:()=>site,close:()=>db.close(),
     history(user,id,version){
       const row=access(user,id);check(row.owner===user.id||user.role==='owner');
@@ -350,7 +381,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
       return name;
     },
     image(user,name){
-      check(one('SELECT 1 FROM media WHERE name=? AND creator=?',name,user.id)||all().some(row=>canSee(user,row)&&mediaNames(row.working.body).includes(name)));
+      check(one('SELECT 1 FROM media WHERE name=? AND creator=?',name,user.id)||one(`SELECT 1 FROM articles WHERE ${scope} AND instr(json_extract(data,'$.working.body'),?) LIMIT 1`,...viewer(user),'/media/'+name));
       return Buffer.from(media(name).src.split(',')[1],'base64');
     }};
 }

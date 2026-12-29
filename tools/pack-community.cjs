@@ -11,7 +11,8 @@ function pack(){
     if(!/^(server|design|tools|theme)\/[\w./-]+$/.test(file)||/(^|\/)(\.|node_modules\/)|\.sqlite/.test(file))return false;
     return patterns.reduce((include,rule)=>path.posix.matchesGlob(file,rule.replace(/^!/,''))?rule.startsWith('!'):include,false);
   });
-  for(const name of ['server/community-site.cjs','tools/deploy-community.cjs','design/reading-preview.html','server/package-lock.json']){
+  for(const name of ['server/community-site.cjs','tools/deploy-community.cjs','design/reading-preview.html','server/package-lock.json',
+    'theme/author-template.cjs','theme/site-template.cjs','theme/covers-template.cjs','theme/http-assets.cjs','theme/migration.cjs']){
     if(!files.includes(name))throw Error('Missing '+name);
   }
   const folder=path.join(root,'.gray','releases');fs.mkdirSync(folder,{recursive:true});

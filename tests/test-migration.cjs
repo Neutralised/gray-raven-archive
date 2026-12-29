@@ -70,7 +70,7 @@ async function check(){
     assert(await page.locator('.ga-vinyl').isVisible());
     await page.unroute('**/art/albums/*.jpg');
     await send('/review/sample',{id:'1'});
-    const library=JSON.parse(await get('/api/library')),data=library.items[0].working;
+    const data=JSON.parse(await get('/api/article?id=notes')).working;
     assert.equal(data.id,'notes');assert(!data.legacy);assert.equal(data.body.split(player).length,3);
     assert.match(await get('/migration/'),/1 张音乐卡片/);
     // A cover uploaded immediately before an embed uses the regular media store.
@@ -86,7 +86,7 @@ async function check(){
     await page.click('#save');
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('工作稿已保存'));
     await page.goto(origin+'/migration/');
-    const saved=JSON.parse(await get('/api/library')).items[0];
+    const saved=JSON.parse(await get('/api/article?id=notes'));
     let version=saved.version;
     const change=(action,options={})=>send('/api/change',{action,targets:[{id:'notes',version:version++}],...options});
     await change('publish',{data:{...data,body:'## 新增\n\n'+saved.working.body}});

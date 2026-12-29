@@ -4,9 +4,10 @@ const path=require('node:path');
 const {createServer}=require('./app.cjs');
 const {openCommunity,siteId}=require('./community.cjs');
 const {openRecovery,mailGateway}=require('./recovery.cjs');
-const {openIdentity,validSubject}=require('./identity.cjs');
+const {openIdentity}=require('./identity.cjs');
+const {connection}=require('./connection.cjs');
 const {community}=require('./community-routes.cjs');
-const {discussion}=require('../tools/review-comments.cjs');
+const {discussion}=require('./discussion.cjs');
 const {check}=require('./store.cjs');
 // Keep the internal owner and the external GitHub subject separate, including at import time.
 function siteStore(options){
@@ -50,15 +51,7 @@ function createSite(options,provider){
 // The CLI and the listening server must agree on the data location and configuration.
 // Parsing never starts a listener, opens a database or contacts a provider.
 function deployment(env){
-  const origin=env.GRAY_ORIGIN,port=Number(env.PORT||8788);
-  check(Number.isInteger(port)&&port>0&&port<=65535,'PORT 需要是 1 至 65535 之间的整数',400);
-  check(origin&&URL.canParse(origin)&&new URL(origin).origin===origin&&
-    (origin.startsWith('https://')||origin==='http://127.0.0.1:'+port),'GRAY_ORIGIN 需要 HTTPS 根地址或匹配端口的本机地址，末尾不加斜线',400);
-  check(validSubject(env.GRAY_OWNER),'GRAY_OWNER 需要站长的 GitHub 数字 ID',400);
-  for(const key of ['GITHUB_CLIENT_ID','GITHUB_CLIENT_SECRET']){
-    check(env[key]&&!/^YOUR_|\s/.test(env[key]),'请配置 '+key,400);
-  }
-  check(['0','1',undefined].includes(env.GRAY_TRUST_PROXY),'GRAY_TRUST_PROXY 仅接受 0 或 1',400);
+  const {port,origin}=connection(env,8788);
   const imageQuotaBytes=Number(env.GRAY_IMAGE_QUOTA_MIB??100)*1048576;
   check(Number.isSafeInteger(imageQuotaBytes)&&imageQuotaBytes>0,'GRAY_IMAGE_QUOTA_MIB 需要有效的正数',400);
   const host=env.GRAY_LISTEN||'127.0.0.1';
@@ -68,7 +61,7 @@ function deployment(env){
   const sitePreset=env.GRAY_SITE_PRESET||'default';
   check(['default','dev'].includes(sitePreset),'GRAY_SITE_PRESET 仅支持 default 或 dev',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
-  return {port,host,filename,sitePreset,backups:require('../tools/rotate-backups.cjs').settings(env),phone:require('./phone.cjs').configuration(env),ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+  return {port,host,filename,sitePreset,backups:require('./backups.cjs').settings(env),phone:require('./phone.cjs').configuration(env),ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
     title:env.GRAY_TITLE,icp:env.GRAY_ICP,contact:env.GRAY_PUBLIC_EMAIL,police:env.GRAY_POLICE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){

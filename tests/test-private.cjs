@@ -21,6 +21,9 @@ const change=(user,action,id,version,data,value)=>store.change(user,{action,targ
 const data={...seed[1],id:'sample-private',body:'PRIVATE0123'};
 const id=data.id;
 change(author,'save',id,0,data);
+assert(!JSON.stringify(store.list(author)).includes(data.body));
+assert.equal(store.detail(author,id).working.body,data.body);
+fails(()=>store.detail(other,id));fails(()=>store.detail(editor,id));
 assert.equal(store.list(editor).items.length,0);assert.equal(store.list(other).items.length,0);
 for(const role of [editor,other])fails(()=>change(role,'save',id,1,data));
 fails(()=>change(author,'save',id,0,data),409);
@@ -33,7 +36,7 @@ const submission={...data,body:`## 小节\n\nPUBLIC0123 $x^2$ ![图](/media/${fi
 change(author,'submit',id,1,submission);
 assert(store.image(editor,file).length);assert.equal(store.list(editor).items.length,1);
 fails(()=>store.history(editor,id));fails(()=>change(editor,'trash',id,2));
-change(editor,'return',id,2);assert.equal(store.list(editor).items.length,0);
+assert.equal(store.detail(editor,id).version,2);change(editor,'return',id,2);fails(()=>store.detail(editor,id));assert.equal(store.list(editor).items.length,0);
 change(author,'submit',id,3);change(editor,'publish',id,4);
 assert(store.site().has('media/'+file));
 const page='posts/'+id+'/index.html';assert.match(store.site().get(page),/class="katex"/);
@@ -46,7 +49,7 @@ fails(()=>change(author,'trash',id,6));
 fails(()=>store.change(owner,{action:'trash',targets:[{id,version:6},{id:seed[0].id,version:22}]}),409);
 assert(store.site().has(page));assert.equal(store.list(author).items[0].version,6);
 change(owner,'priority',id,6,null,7);assert(!store.site().get('search.json').includes('PRIVATE0123'));
-change(author,'rollback',id,7,null,5);assert.equal(store.list(author).items[0].working.body,submission.body);
+change(author,'rollback',id,7,null,5);assert.equal(store.detail(author,id).working.body,submission.body);
 change(owner,'trash',id,8);assert(!store.site().has(page));assert(!store.site().has('media/'+file));
 change(owner,'restore',id,9);assert(store.site().has(page));store.close();
 const again=openStore({owner:'1',filename});assert(again.site().has(page));assert(!again.member('2'));again.close();
@@ -75,11 +78,17 @@ async function httpSession(){
   }
   try{
     assert.equal((await req('/api/library')).status,401);assert.equal((await req('/studio/author/editor.js')).status,401);
+    assert.equal((await fetch(origin+'/auth/login',{method:'HEAD',redirect:'manual'})).status,405);
+    assert.equal((await req('/shared/sheet.js','',{})).status,405);
     await login('777');const session=await login('1');
     assert.equal((await fetch(origin+'/api/logout',{method:'POST',headers:{cookie:session}})).status,403);
     assert.equal((await req('/api/members',session,{id:'2',name:'测试',role:'author'})).status,200);
     const user=await login('2');assert.equal((await req('/api/library',user)).status,200);
-    await req('/api/members',session,{id:'2',role:'revoke'});assert.equal((await req('/api/library',user)).status,401);
+    const route='/api/article?id='+seed[0].id;
+    assert.equal((await req(route,user)).status,403);
+    const detail=await req(route,session);assert.match(detail.headers.get('cache-control'),/no-store/);
+    assert.equal((await detail.json()).working.body,seed[0].body);
+    await req('/api/members',session,{id:'2',role:'revoke'});assert.equal((await req(route,user)).status,401);assert.equal((await req('/api/library',user)).status,401);
     await req('/api/logout',session,{});assert.equal((await req('/api/library',session)).status,401);
   }finally{server.close()}
 }

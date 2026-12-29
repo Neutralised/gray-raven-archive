@@ -1,9 +1,9 @@
-const {isIP}=require('node:net');
+const {clientAddress}=require('./connection.cjs');
 const {check}=require('./store.cjs');
 const {limiter,passwords}=require('./identity.cjs');
 const {croppedAvatar}=require('./images.cjs');
 const {read}=require('../theme/render.cjs');
-const {assess}=require('../tools/comment-policy.cjs');
+const {assess}=require('./comment-policy.cjs');
 const field=(value,max)=>{
   check(typeof value==='string'&&value.trim()&&value.length<=max,`请填写 1 至 ${max} 个字符`,400);
   return value.trim();
@@ -23,12 +23,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   if(previewMail)flags+=' data-mail-preview';
   const limit=limiter(branding?.clock),auth=passwords(accounts,identity,limit);
   const lifecycle=phones&&!restricted&&require('./phone-actions.cjs').lifecycle(store.extension,login,auth,limit);
-  function address(req){
-    const ip=req.socket.remoteAddress;
-    if(!trustProxy||ip!=='127.0.0.1')return ip;
-    const real=req.headers['x-real-ip'];
-    return typeof real==='string'&&isIP(real)?real:ip;
-  }
+  const address=req=>clientAddress(req,trustProxy);
   const role=a=>store.member(a.id)?.role||'reader';
   function session(a){
     if(!a)return null;
@@ -54,9 +49,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   const maintenance=read('community/maintenance.html').toString().replace('</main>',()=>`</main>${links?`<footer>${brand}　${links}</footer>`:''}`);
   return {
     loginPage:'/#login',site,
-    before(req,res,route,send){
+    before(req,res,route,send,publicAsset){
       if(branding?.police&&route==='/account/community/police.png'&&['GET','HEAD'].includes(req.method)){
-        send('police.png',read('community/police.png'));return true;
+        return publicAsset(req,res,'community/police.png');
       }
       const p=policy.current();
       if(!p.indexing||p.maintenance)res.setHeader('X-Robots-Tag','noindex, nofollow');
@@ -83,15 +78,12 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         .replace('按站内编号授权。','按个人主页上的站内编号授权。')
         .replace('<button class="aw-btn" id="logout"','<button hidden class="aw-btn" id="logout"');
     },
-    handles(route){return route.startsWith(prefix)||route.startsWith('/auth/')||route==='/shared/sheet.js'},
-    async handle({req,res,url,route,post,input,json,go,send,canRead}){
-      if(!post&&route.startsWith('/shared/'))return send(route,read(route.slice(1)));
+    handles(route){return route.startsWith(prefix)||route.startsWith('/auth/')},
+    async handle({req,res,url,route,post,input,json,go,send,publicAsset,canRead}){
       if(route.startsWith('/auth/')){
         if(!identity)return go('/#login');
         check(!post&&req.method==='GET','请求方法不正确',405);
-        if(route==='/auth/login'){
-          limit('github:'+address(req),30);return go(login.start(res,req));
-        }
+        if(route==='/auth/login')return go(login.start(res,req));
         check(route==='/auth/callback','找不到该页面',404);
         try{if(await login.finish(req,res,url.searchParams)==='register')return go('/?signin=register#login')}catch(error){
           if(req.audit)req.audit.failure=error.status||500;
@@ -101,7 +93,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         return go('/#me');
       }
       const key=route.slice(prefix.length);
-      if(!post&&assets.includes(key))return send(key,read(key));
+      if(!post&&assets.includes(key))return publicAsset(req,res,key);
       check(!key.startsWith('community/'),'找不到该页面',404);
       if(!post&&key.startsWith('avatars/')){
         const image=accounts.avatar(route);check(image,'头像已更新',404);

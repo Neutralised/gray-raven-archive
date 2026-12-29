@@ -4,11 +4,6 @@
 !server/community.sql
 !server/package*.json
 !theme/*.cjs
-!tools/build-author.cjs
-!tools/build-covers.cjs
-!tools/build-site.cjs
-!tools/review-comments.cjs
-!tools/comment-policy.cjs
 !tools/deploy-community.cjs
 !tools/site-probe.cjs
 !tools/assessment.cjs

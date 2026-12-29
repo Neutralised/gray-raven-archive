@@ -2,7 +2,7 @@
 const {randomBytes,scrypt,timingSafeEqual}=require('node:crypto');
 const derive=require('node:util').promisify(scrypt);
 const {check}=require('./store.cjs');
-const validSubject=id=>typeof id==='string'&&/^[1-9]\d{0,15}$/.test(id);
+const {validSubject}=require('./connection.cjs');
 function openIdentity({db,one,run,atomic},accounts,fresh,ownerGitHub,ownerName){
   check(validSubject(ownerGitHub),'请指定站长的 GitHub 数字 ID',400);
   if(fresh){

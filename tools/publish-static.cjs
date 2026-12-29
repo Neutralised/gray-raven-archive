@@ -2,14 +2,12 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const http=require('node:http');
-const {DatabaseSync}=require('node:sqlite');
-const {siteId}=require('../server/community.cjs');
-const {publishedPosts,check}=require('../server/store.cjs');
-const {delivery,fontPolicy}=require('../server/http-assets.cjs');
+const {check}=require('../theme/check.cjs');
+const {delivery,fontPolicy}=require('../theme/http-assets.cjs');
 const {hash,importHexo}=require('../theme/content.cjs');
 const {legacyPath}=require('../theme/legacy.cjs');
 const {buildStatic,isThemeAsset}=require('../theme/render.cjs');
-const {migrationSource}=require('./deploy-community.cjs');
+const {migrationSource}=require('../theme/migration.cjs');
 const home=path.resolve(__dirname,'../.gray');
 const headers=`/*
   X-Content-Type-Options: nosniff
@@ -24,6 +22,9 @@ const headers=`/*
   .map(route=>route+'\n  Cache-Control: public, no-cache\n').join('');
 const missing='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>页面未找到</title><main><h1>页面未找到</h1><a href="/">回到首页</a></main></html>';
 function fromSite(file){
+  const {DatabaseSync}=require('node:sqlite');
+  const {siteId}=require('../server/community.cjs');
+  const {publishedPosts}=require('../server/store.cjs');
   const db=new DatabaseSync(file,{readOnly:true});
   try{
     db.exec('PRAGMA busy_timeout=5000; BEGIN');

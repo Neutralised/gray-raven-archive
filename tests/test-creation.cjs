@@ -23,7 +23,7 @@ function checks(){
     change('schedule',due);store.publishDue(due+86400001);assert(row().plan.failed&&!row().preview);
     const policy=store.extension.accounts.policy;
     change('schedule',due);policy.save({...policy.current(),maintenance:true});store.publishDue(due);assert(!row().preview);
-    policy.save({...policy.current(),maintenance:false});store.publishDue(due);assert.equal(row().preview.body,'UniqueDraftBody4823079');assert(!row().plan);
+    policy.save({...policy.current(),maintenance:false});store.publishDue(due);assert(row().preview&&row().synced);assert.equal(store.detail(owner,id).working.body,'UniqueDraftBody4823079');assert(!row().plan);
     const version=row().version;store.publishDue(due+1);assert.equal(row().version,version);
     store.change(owner,{action:'protection',value:'password',targets:[{id,version}]},'test-only');
     change('schedule',due);store.publishDue(due);assert(row().liveProtected);assert(!store.site().get('posts/'+id+'/index.html').includes('UniqueDraftBody4823079'));

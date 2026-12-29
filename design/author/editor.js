@@ -55,7 +55,7 @@
   }
   if(online)window.addEventListener('online',resumeDraft);
   function persist(publish=false) {
-    if(!active)return false;
+    if(!active||online&&(root.inert||root.hasAttribute('data-manage')))return false;
     const working=collect();
     if(!el('priority').validity.valid || el('priority').value===''){
       status('优先级应为 0 至 99 的整数',true);
@@ -168,9 +168,25 @@
     } else updateHeader();
     schedule();
   }
+  // A manager selection is just an id. Never put a list projection into the form.
+  function select(data){
+    revision++;online.release(active);active=data?.id;refreshList();
+  }
+  async function enter(data){
+    if(!online||!data){open(data);return true}
+    if(root.inert)return false;
+    root.inert=true;revision++;
+    try{
+      const full=await online.detail(data.id);
+      open(full);return true;
+    }catch(error){
+      drafts.value=active;status(error.message,true);return false;
+    }finally{root.inert=false}
+  }
   function open(data) {
     revision++;
     clearTimeout(timer);clearTimeout(retryTimer);retry=0;dirty=false;
+    if(active!==data?.id)online?.release(active);
     active=data?.id;
     try {history.replaceState({...history.state,article:active},'')}catch { /* file preview */ }
     if(!data){refreshList();return}
@@ -240,7 +256,8 @@
     const id=drafts.value;
     if(!(online?await flush():flush())){drafts.value=active;return}
     if(!library.rows.has(id)){refreshList();return}
-    open(library.rows.get(id).working);
+    if(online){if(!await enter(library.rows.get(id).working))return}
+    else open(library.rows.get(id).working);
     if(!online)save();else status('已打开工作稿');
   };
   el('save').onclick=()=>{labels.flush();save()};
@@ -270,7 +287,7 @@
   });
   if(!online)window.addEventListener('pagehide',flush);
   document.addEventListener('keydown',event=>{
-    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();labels.flush();if(active)save()}
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s') {event.preventDefault();if(root.inert||root.hasAttribute('data-manage'))return;labels.flush();if(active)save()}
   });
   for (const tab of document.querySelectorAll('[data-pane-to]')) tab.onclick=()=>{
     if (tab.dataset.paneTo===root.dataset.pane) return;
@@ -345,21 +362,25 @@
   };
   function afterReview(id,message){
     const item=library.rows.get(id);
-    open((item||[...library.rows.values()].find(row=>!row.deleted))?.working);
-    if(!item)manager.show(true);
+    if(item)open(item.working);
+    else {select([...library.rows.values()].find(row=>!row.deleted)?.working);manager.show(true)}
     status(message);
   }
-  const editor={active:()=>active,open,flush,status,afterReview,dirty:()=>dirty};
+  const editor={active:()=>active,open,select,enter,flush,status,afterReview,dirty:()=>dirty};
   online?.setup(editor);
   const manager=mountManager(library,editor);
   const requested=history.state?.article||params.get('edit')||library.active;
   const current=library.rows.get(requested);
   const start=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
-  open(start?.working);
+  const managing=history.state?.managing??(location.hash==='#manage');
+  if(online&&managing)select(start?.working);
+  else if(online&&start){
+    if(!await enter(start.working)){select(start.working);manager.show(true,true);return}
+  }else open(start?.working);
   if(online)status(params.has('edit')&&!current?'没有此文章的编辑权限':start?'已连接 · 工作稿自动保存':'新建文章，开始写作');
   else if(library.unavailable)status('无法读取文章库，请先导出备份',true);
   else status(library.raw?'已恢复本机文章库':'示例文章 · 仅本地');
   const compose=online&&!start&&root.querySelector('[data-account]')&&location.hash!=='#manage';
-  manager.show(!compose&&(!start||(history.state?.managing??(location.hash==='#manage'))),true);
+  manager.show(!compose&&(!start||managing),true);
   if(compose)el('new').click();
 })();

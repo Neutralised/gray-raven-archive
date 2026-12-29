@@ -7,17 +7,14 @@ const {reading,credential}=require('./reading.cjs');
 const {auth,github}=require('./auth.cjs');
 const {describe}=require('./audit.cjs');
 const {personalize,read,isThemeAsset,isReaderBundle}=require('../theme/render.cjs');
-const {delivery,mime}=require('./http-assets.cjs');
+const {delivery,mime}=require('../theme/http-assets.cjs');
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
   'author/online.js','author/compare.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
 function studio(){
-  return require('../tools/build-author.cjs').build()
-    .replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
+  return require('../theme/author-template.cjs').build({online:true})
     .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
-    .replaceAll('site-preview.html','/').replace('  <script defer src="shared/catalog.js"></script>','  <link rel="stylesheet" href="author/online.css">')
+    .replaceAll('site-preview.html','/')
     .replace('</head>','  <link rel="stylesheet" href="/shared/sheet.css">\n  <script defer src="/shared/dialog.js"></script>\n</head>')
-    .replace('<script defer src="author/editor.js">','<script defer src="author/online.js"></script>\n  <script defer src="author/editor.js">')
-    .replace('<main class="ga-wrap aw-main">',()=>'<main class="ga-wrap aw-main">'+read('author/online.html').toString())
     .replace('<button id="publish"','<button id="schedule" class="aw-btn" aria-haspopup="dialog" hidden>定时发布</button><button id="protection" class="aw-btn" aria-haspopup="dialog">阅读权限 · 公开</button><button id="undo-review" class="aw-btn" hidden>退回</button><button id="publish"')
     .replace('placeholder="搜索标题、分类或标签"','placeholder="搜索标题、分类、标签或作者"')
     .replace('示例草稿 · 仅本地','正在载入文章…').replace('更新博客预览','发布文章').replace('已展示 <b>','已发布 <b>')
@@ -36,10 +33,16 @@ async function body(req,origin){
 }
 function createServer(options,provider=github(options),setup){
   const {origin}=options;
-  const store=openStore(options),login=auth(origin,provider,store);
+  const store=openStore(options),login=auth(origin,provider,store,options);
   const access=reading(store,login,options);
   const extension=setup?.(store,login);
   const deliver=delivery();
+  const resources=new Map();
+  // Callers supply only literal names or entries from the public asset allowlist.
+  function publicAsset(req,res,file){
+    if(!resources.has(file))resources.set(file,read(file));
+    return deliver(req,res,file,resources.get(file),true);
+  }
   const desk=extension?.studio?extension.studio(studio()):studio();
   const scripts=new Map(privateFiles.map(file=>[file,read(file)]));
   const album=options.album||require('../theme/album-art.cjs').albumCache(path.join(path.dirname(options.filename),'albums'));
@@ -74,15 +77,19 @@ function createServer(options,provider=github(options),setup){
       const post=req.method==='POST';
       store.extension?.audit?.begin(req,res,route,login.accountId(req));
       check(post||req.method==='GET'||req.method==='HEAD','不支持的请求方法',405);
-      if(extension?.before?.(req,res,route,send))return;
+      const handled=extension?.before?.(req,res,route,send,publicAsset);
+      if(handled)return await handled;
       if(extension?.handles(route)){
         const input=post?await body(req,origin):null;
         describe(req.audit,route,input);
-        return await extension.handle({req,res,url,route,post,input,json,go,send,canRead:info=>access.allowed(req,info)});
+        return await extension.handle({req,res,url,route,post,input,json,go,send,publicAsset,canRead:info=>access.allowed(req,info)});
       }
       if(!post&&route==='/favicon.ico'){res.writeHead(204);return res.end()}
-      if(!post&&route==='/auth/login')return go(login.start(res,req));
-      if(!post&&route==='/auth/callback'){await login.finish(req,res,url.searchParams);return go('/studio/')}
+      if(route==='/auth/login'||route==='/auth/callback'){
+        check(req.method==='GET','请求方法不正确',405);
+        if(route==='/auth/login')return go(login.start(res,req));
+        await login.finish(req,res,url.searchParams);return go('/studio/');
+      }
       if(route.startsWith('/api/')){
         const input=post?await body(req,origin):null;
         describe(req.audit,route,input);
@@ -91,6 +98,11 @@ function createServer(options,provider=github(options),setup){
         if(post&&input?.studioUser!==undefined)check(input.studioUser===user.id,'登录账号已变化，请先导出草稿并刷新。',409);
         if(route==='/api/media')return json(post?store.removeMedia(user,input.name):store.mediaList(user,url.searchParams.get('before')));
         if(!post&&route==='/api/library')return json(store.list(user));
+        if(!post&&route==='/api/article')return json(store.detail(user,url.searchParams.get('id')));
+        if(!post&&route==='/api/article-cover'){
+          const {file,bytes}=store.draftCover(user,url.searchParams.get('id'),url.searchParams.get('v'));
+          return send(file,bytes);
+        }
         if(!post&&route==='/api/history')return json(store.history(user,url.searchParams.get('id'),url.searchParams.get('version')));
         if(post&&route==='/api/logout'){login.logout(req,res);return json({ok:true})}
         if(post&&(route==='/api/change'||route==='/api/upload')){
@@ -138,7 +150,7 @@ function createServer(options,provider=github(options),setup){
         if(/^media\/[a-f0-9]{64}\.(png|webp|jpg)$/.test(file))return send(file,store.image(user,file.slice(6)));
         if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
       }
-      if(route==='/shared/sheet.js')return send(route,read(route.slice(1)));
+      if(route==='/shared/sheet.js')return await publicAsset(req,res,'shared/sheet.js');
       if(/^\/\d{4}\//.test(route)){
         let decoded;
         try{decoded=decodeURIComponent(route)}catch{check(false,'地址格式错误',400)}
@@ -190,10 +202,10 @@ function createServer(options,provider=github(options),setup){
 }
 if(require.main===module){
   const env=process.env;
-  const origin=env.GRAY_ORIGIN,port=Number(env.PORT||8787);
-  if(!origin||!env.GRAY_OWNER||!env.GITHUB_CLIENT_ID||!env.GITHUB_CLIENT_SECRET)throw Error('请先配置站点和 OAuth，见 docs/部署与协作.md');
+  const {origin,port}=require('./connection.cjs').connection(env,8787);
+  check([undefined,'0','1'].includes(env.GRAY_TEAM),'GRAY_TEAM 仅接受 0 或 1',400);
   const folder=path.resolve(env.GRAY_DATA||'.gray');fs.mkdirSync(folder,{recursive:true,mode:0o700});
-  createServer({origin,owner:env.GRAY_OWNER,ownerName:env.GRAY_NAME,title:env.GRAY_TITLE,team:env.GRAY_TEAM==='1',
+  createServer({origin,owner:env.GRAY_OWNER,ownerName:env.GRAY_NAME,title:env.GRAY_TITLE,team:env.GRAY_TEAM==='1',trustProxy:env.GRAY_TRUST_PROXY==='1',
     filename:path.join(folder,'archive.sqlite'),clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET})
     .listen(port,'127.0.0.1',()=>console.log('灰域档案 '+origin));
 }

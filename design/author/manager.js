@@ -73,6 +73,20 @@ function mountManager(library,editor){
     el('selection').textContent='已选 '+count+' 篇';
     for(const check of list.querySelectorAll('input'))check.checked=selected.has(check.value);
   }
+  // Keep private images only for the lifetime of this row in the current studio.
+  // A version change replaces the row object. Failed images are retried on redraw.
+  const thumbnails=new WeakMap();
+  function thumbnail(w){
+    const item=online&&w.style==='custom'&&library.rows.get(w.id);
+    if(item&&thumbnails.has(item))return thumbnails.get(item);
+    const img=new Image(100,46);img.alt='';img.loading='lazy';
+    if(item){
+      thumbnails.set(item,img);
+      img.onerror=()=>thumbnails.delete(item);
+      img.src=`/api/article-cover?id=${w.id}&v=${item.version}`;
+    }else img.src=GrayCovers.source(GrayLibrary.cover(w),{compact:true});
+    return img;
+  }
   function render(){
     selected.clear();
     const all=[...library.rows.values()];
@@ -104,9 +118,9 @@ function mountManager(library,editor){
       const check=make('input','');check.type='checkbox';check.value=w.id;check.setAttribute('aria-label','选择 '+title);
       check.onchange=()=>{if(check.checked)selected.add(w.id);else selected.delete(w.id);selection()};
       const info=make('div','','am-article');
-      const thumb=new Image(100,46);thumb.alt='';thumb.loading='lazy';thumb.src=GrayCovers.source(GrayLibrary.cover(w),{compact:true});
+      const thumb=thumbnail(w);
       const copy=make('div','');
-      const edit=()=>{editor.open(w);show(false)};
+      const edit=async()=>{if(!online)editor.open(w);else if(!await editor.enter(w))return;show(false)};
       copy.append(deleted?make('strong',title):button(title,edit,'open'),make('small',(byline?byline+' · ':'')+(w.tags.join('   /   ')||'未添加标签')));
       if(online&&!deleted){
         const item=library.rows.get(w.id);
@@ -180,7 +194,7 @@ function mountManager(library,editor){
       finally{el('apply').disabled=false}
       const current=library.rows.get(editor.active());
       const next=current&&!current.deleted?current:[...library.rows.values()].find(row=>!row.deleted);
-      dialog.close();editor.open(next?.working);show(true);
+      dialog.close();editor.select(next?.working);show(true);
       editor.status('已完成'+actions[operation]+' · '+targets.length+' 篇');return;
     }
     for(const id of targets){
@@ -228,7 +242,11 @@ function mountManager(library,editor){
   selectAll.onchange=()=>{selected=new Set(selectAll.checked?[...list.querySelectorAll('input')].map(c=>c.value):[]);selection()};
   el('unselect').onclick=()=>{selected.clear();selection()};
   el('query').oninput=group.onchange=el('order').onchange=render;
-  el('manage-toggle').onclick=async()=>{if(online?await editor.flush():editor.flush())show(panel.hidden)};
+  el('manage-toggle').onclick=async()=>{
+    if(online&&!panel.hidden){
+      if(await editor.enter(library.rows.get(editor.active())?.working))show(false);
+    }else if(online?await editor.flush():editor.flush())show(panel.hidden);
+  };
   el('delete').onclick=async()=>{if(online?await editor.flush():editor.flush())ask('trash',[editor.active()])};
   el('create').onclick=()=>{show(false);el('new').click()};
   return {show};

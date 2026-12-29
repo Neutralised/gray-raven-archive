@@ -54,7 +54,7 @@ async function run(){
     const visitor=await client(),mobile=await client(390),owner=await client(),reader=await client(),author=await client(),editor=await client();
     const g=visitor.page,o=owner.page,m=mobile.page;
     await owner.sample('1');await reader.sample('4');await author.sample('2');await editor.sample('3');
-    const record=await owner.get(post),name=record.working.body.match(/\/media\/([a-f0-9.]+webp)/)[1];
+    const record=await owner.request('/api/article?id='+post),name=record.working.body.match(/\/media\/([a-f0-9.]+webp)/)[1];
     const image=read+'/media/'+name,cover=read+'/cover';
     const publicImages=['/media/'+name,'/media/'+hash(record.working.image.src)+'.webp'];
     assert(!/salt|hash|valley-0617/.test(JSON.stringify(record)));

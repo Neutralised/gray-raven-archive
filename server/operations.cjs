@@ -1,5 +1,5 @@
 // Public HTML requests only. No visitor IDs, addresses, URLs or article names.
-const {summary}=require('../tools/rotate-backups.cjs');
+const {summary}=require('./backups.cjs');
 const minute=60000,day=1440*minute;
 function operations({db,one,run},options,phones){
   db.exec('CREATE TABLE IF NOT EXISTS page_counts(at INTEGER PRIMARY KEY,hits INTEGER NOT NULL)');

@@ -4,8 +4,8 @@ window.GrayStudio=(()=>{
   const roles={owner:'站长',editor:'编辑',author:'作者'};
   const library={rows:new Map(),terms:{category:[],tags:[]}};
   let busy=false;
-  async function api(route,input){
-    const response=await fetch('/api/'+route,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify({...input,studioUser:library.user?.id})}:{}).catch(()=>{throw Object.assign(Error('网络中断，请检查连接并重试。'),{network:true})});
+  async function api(route,input,signal){
+    const response=await fetch('/api/'+route,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify({...input,studioUser:library.user?.id})}:{signal}).catch(()=>{throw Object.assign(Error('网络中断，请检查连接并重试。'),{network:true})});
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'连接失败，请重试');
     return data;
@@ -15,14 +15,30 @@ window.GrayStudio=(()=>{
     const mib=n=>+(n/1048576).toFixed(2);
     el('storage').textContent='图片空间 '+(info.used&&mib(info.used)===0?'<0.01':mib(info.used))+' / '+mib(info.limit)+' MiB';
   }
+  function normalize(row){
+    row.preview=row.synced?row.working:row.preview||null;
+    return row;
+  }
+  function release(id){
+    const row=library.rows.get(id);
+    if(!row||row.working.body===undefined)return;
+    const {body,image,description,...summary}=row.working;
+    row.working=summary;
+    normalize(row);
+  }
+  async function detail(id){
+    const row=library.rows.get(id);
+    const item=await api('article?id='+encodeURIComponent(id),null,AbortSignal.timeout(15000));
+    if(item.userId!==library.user.id||item.version!==row.version||row!==library.rows.get(id))
+      throw Error('账号或文章版本已变化，请刷新后再打开。');
+    if(row.preview===row.working)row.preview=item.working;
+    return row.working=item.working;
+  }
   function apply(payload){
     storage(payload.storage);
     const {user,team,members,items}=payload;
     Object.assign(library,{user,team,members,admin:user.role==='owner',author:user.role==='author'});
-    library.rows=new Map(items.map(row=>{
-      if(!row.accessChanged&&JSON.stringify(row.preview)===JSON.stringify(row.working))row.preview=row.working;
-      return [row.working.id,row];
-    }));
+    library.rows=new Map(items.map(row=>[row.working.id,normalize(row)]));
   }
   async function load(){
     const main=document.querySelector('.aw-main');main.inert=true;
@@ -46,8 +62,9 @@ window.GrayStudio=(()=>{
       storage(usage);
       for(const id of ids)if(!items.some(row=>row.working.id===id))library.rows.delete(id);
       for(const row of items){
-        if(!row.accessChanged&&JSON.stringify(row.preview)===JSON.stringify(row.working))row.preview=row.working;
-        library.rows.set(row.working.id,row);
+        const id=row.working.id,previous=library.rows.get(id);
+        if(previous&&['schedule','unschedule','return','protection'].includes(action))row.working=previous.working;
+        library.rows.set(id,normalize(row));
       }
     }finally{busy=false}
   }
@@ -208,7 +225,7 @@ window.GrayStudio=(()=>{
       const image=new Image();image.src=src;await image.decode();
       const {name,storage:usage}=await api('upload',{image:{src}});
       storage(usage);
-      if(editor.active()!==id)return;
+      if(editor.active()!==id||el('gray-archive-preview').inert||el('gray-archive-preview').hasAttribute('data-manage'))return;
       insert(name);
     });
     function insert(name){
@@ -249,5 +266,5 @@ window.GrayStudio=(()=>{
     window.addEventListener('beforeunload',event=>{if(busy||editor.dirty()){event.preventDefault();event.returnValue=true}});
     window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
   }
-  return {load,setup,change,refresh,protection,accessLabel,confirmChange,planLabel,schedule,beijing};
+  return {load,detail,release,setup,change,refresh,protection,accessLabel,confirmChange,planLabel,schedule,beijing};
 })();

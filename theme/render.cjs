@@ -38,11 +38,8 @@ const files=['art/map-bg.webp','shared/proposal.css','shared/motion.css','shared
   'shared/dialog.js','shared/sheet.css','blog/site.css','blog/reader.css','blog/cover-preview.css','blog/cover-preview.js','blog/site.js','blog/reader.js','blog/proposal.js',
   'shared/vendor/katex.min.css','shared/vendor/katex.LICENSE',...['katex/fonts','shared/vendor/fonts'].flatMap(dir=>fs.readdirSync(path.join(design,dir)).filter(n=>n.endsWith('.woff2')).map(n=>dir+'/'+n))];
 const assets=new Map(files.map(file=>[file,read(file)]));
-const preview=require('../tools/build-site.cjs').build();
-const workspace=preview.match(/<div class="ga-workspace"[\s\S]*?<\/div>/)[0];
-const links=preview.match(/<div class="gs-shortcuts">[\s\S]*?<\/div>/)[0];
+const {html:preview,workspace,links}=require('./site-template.cjs').build({production:true});
 const shell=preview.replace(/<template id="ga-entry-layers"[\s\S]*?<\/template>/,'')
-  .replace(workspace,'<!-- workspace -->').replaceAll(links,'<!-- shortcuts -->')
   .replace(/<script defer src="shared\/(?:library|catalog)\.js"><\/script>/g,'')
   .replace('katex/katex.min.css','shared/vendor/katex.min.css')
   .replace(/<div class="ga-tag-picker"[\s\S]*?<\/div>/,'<div class="ga-tag-picker" aria-label="按标签筛选"></div>')
