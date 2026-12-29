@@ -11,7 +11,7 @@ function staticPng(bytes){
   }
   return false;
 }
-async function decode(src,avatar=false){
+async function decode(src,avatar=false,crop){
   const invalid=avatar?'请上传裁剪后的 256 × 256 PNG 头像':'请上传 2 MiB 以内的静态 PNG、JPEG 或 WebP 图片';
   check(typeof src==='string'&&src.length<=(avatar?400000:2800000),invalid,400);
   const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src);
@@ -26,6 +26,7 @@ async function decode(src,avatar=false){
     const image=sharp(input,{failOn:'warning',limitInputPixels:avatar?65536:16000000});
     const {format,width,height,pages}=await image.metadata();
     check(format===match[1]&&(!pages||pages===1)&&width<=8192&&height<=8192,invalid,400);
+    if(crop)check(format==='jpeg'&&width===crop[0]&&height===crop[1],'背景图片尺寸不符，请重新裁剪。',400);
     if(avatar)check(width===256&&height===256,invalid,400);
     // Decode the complete image, bake EXIF orientation into pixels, strip metadata and encode afresh.
     const bytes=await image.autoOrient().toFormat(format,format==='png'?{}:{quality:90}).toBuffer();
@@ -42,4 +43,9 @@ async function croppedAvatar(id,src,prefix){
   const data=await decode(src,true);
   return {data,url:prefix+'avatars/'+id+'/'+hash(data)+'.png'};
 }
-module.exports={uploadImage,croppedAvatar};
+async function croppedBackground({wide,tall}){
+  const landscape=await decode(wide,false,[1600,900]);
+  const portrait=await decode(tall,false,[900,1600]);
+  return {wide:landscape,tall:portrait,version:hash(hash(landscape)+hash(portrait))};
+}
+module.exports={uploadImage,croppedAvatar,croppedBackground};

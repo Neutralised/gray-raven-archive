@@ -77,8 +77,11 @@
       else link.removeAttribute('aria-current');
     }
     prepare(view);
+    if(view==='archive')refreshBackdrop();
     if(published && view!=='reading'){
-      if(!initial)history.pushState(null,'',published.root+(view==='home'?'':view==='author'?'#author/'+profile:'#'+view));
+      const timeline=view==='archive'&&!archiveList.hidden;
+      const node=timeline&&archiveRail.querySelector('[aria-expanded=true]')?.dataset.article;
+      if(!initial)history.pushState(node?{node}:null,'',published.root+(view==='home'?'':view==='author'?'#author/'+profile:timeline?'#timeline':'#'+view));
       document.title=published.title;
     }
     if (previous !== view) root.dispatchEvent(new CustomEvent('ga:view', {detail:{previous,view}}));
@@ -89,7 +92,7 @@
     }
   }
   let readVersion=0;
-  async function read(name, trigger, initial = false) {
+  async function read(name, trigger, initial = false, section) {
     let article = articles[name];
     if (!Object.hasOwn(articles,name)) return;
     const version=++readVersion;
@@ -171,7 +174,7 @@
       const index = entries.findIndex(([key]) => key === name);
       root.dispatchEvent(new CustomEvent('ga:article', {detail: {
         name, article, index, total: entries.length, older: entries[index+1], newer: entries[index-1],
-        origin: activePanel, trigger: readingEntry, initial, comment
+        origin: activePanel, trigger: readingEntry, initial, comment, section
       }}));
     }
     show('reading', initial);
@@ -274,6 +277,11 @@
   function card([name,post], index, records) {
     const item = element('li','','ga-entry');
     item.style.setProperty('--level',level(index));
+    const minor=i=>i%2===1&&!(records[i]?.[1].priority>0);
+    if(integrated){
+      item.toggleAttribute('data-minor',minor(index));
+      item.toggleAttribute('data-next-minor',minor(index+1));
+    }
     if (index < records.length - 1) {
       const change = level(index+1) - level(index);
       item.style.setProperty('--delta',change);
@@ -334,6 +342,10 @@
     function ensure(i){
       if(cells.has(i))return cells.get(i);
       const cell=card(records[i],i,records);
+      if(integrated&&viewport===archiveRail){
+        const link=cell.querySelector('a');
+        link.setAttribute('aria-expanded','false');link.setAttribute('aria-controls','ga-outline');
+      }
       cell.dataset.index=i;
       cell.setAttribute('aria-posinset',i+1);
       cell.setAttribute('aria-setsize',count);
@@ -358,14 +370,14 @@
     }
     // Measure a real card first. The container determines both width and gap.
     for(let i=0;i<(windowed?1:count);i++)ensure(i);
-    let low=-1,high=-1;
+    let low=-1,high=-1,selected=-1;
     function populate(left,view){
       const start=Math.max(0,Math.floor(left/stride)-2);
       const end=Math.min(count,Math.ceil((left+view)/stride)+2);
       if(start===low && end===high)return;
       low=start;high=end;
       for(const [i,cell] of cells){
-        if((i>=start && i<end) || cell.contains(document.activeElement))continue;
+        if((i>=start && i<end) || i===selected || cell.contains(document.activeElement))continue;
         if(windowed){cell.remove();cells.delete(i)}
         else {
           const image=cell.querySelector('img[src]');
@@ -380,7 +392,7 @@
     const indicator=route.querySelector('.ga-ruler i');
     const counter=route.querySelector('.ga-range');
     let stride=0;
-    let half=0;
+    let half=0,inset=4;
     let target=0;
     let raf=0;
     const pad=n => String(n).padStart(2,'0');
@@ -395,16 +407,19 @@
       viewport.toggleAttribute('data-at-end',next.disabled);
       indicator.style.left=(100*left/viewport.scrollWidth)+'%';
       indicator.style.width=(100*view/viewport.scrollWidth)+'%';
-      const start=Math.min(count,1+Math.ceil((left-4-half)/stride));
-      const end=Math.max(start,Math.min(count,1+Math.floor((left+view-4-half)/stride)));
+      const start=Math.min(count,1+Math.ceil((left-inset-half)/stride));
+      const end=Math.max(start,Math.min(count,1+Math.floor((left+view-inset-half)/stride)));
       const label=pad(start)+(start===end?'':'–'+pad(end))+' / '+pad(count);
       if (counter.textContent!==label) counter.textContent=label;
     }
     function measure() {
       if (!viewport.clientWidth || !count) return;
       half=rail.firstElementChild.getBoundingClientRect().width/2;
-      stride=half*2+parseFloat(getComputedStyle(rail).columnGap);
+      const style=getComputedStyle(rail);
+      inset=parseFloat(style.paddingLeft);
+      stride=half*2+parseFloat(style.columnGap);
       if(restoreLeft){viewport.scrollLeft=restoreLeft;restoreLeft=0}
+      if(selected>=0)move(selected*stride,false);
       route.querySelector('.ga-transport').hidden=viewport.scrollWidth<=viewport.clientWidth;
       update();
     }
@@ -455,9 +470,10 @@
       if (origin && !key.startsWith('Page')) {
         const index=key==='Home'?0:key==='End'?count-1:Number(origin.dataset.index)+(key==='ArrowRight'?1:-1);
         if(index<0||index>=count)return;
+        if(selected>=0){select(index,true);return}
         const cell=integrated?illustrate(index):ensure(index);
         cell.querySelector('a').focus({preventScroll:true});
-        move(index*stride-(viewport.clientWidth-2*half)/2+4);
+        move(index*stride+inset+half-viewport.clientWidth/2);
       } else if (key==='ArrowRight' || key==='ArrowLeft') shift(key==='ArrowRight'?1:-1);
       else if (key==='Home' || key==='End') move(key==='Home'?0:viewport.scrollWidth,false);
       else move(viewport.scrollLeft+(key==='PageDown'?1:-1)*viewport.clientWidth*.85);
@@ -466,6 +482,77 @@
       const cell=event.target.closest('.ga-entry');
       if(cell)illustrate(Number(cell.dataset.index));
     });
+    // Only the archive uses a second step. Home cards remain ordinary article links.
+    let detail;
+    function select(index,keepFocus=false){
+      if(index<0||index>=count)return;
+      ++readVersion;
+      const opening=selected<0;
+      if(!opening)cells.get(selected).querySelector('a').setAttribute('aria-expanded','false');
+      selected=index;
+      const [name,post]=records[index],link=illustrate(index).querySelector('a');
+      link.setAttribute('aria-expanded','true');
+      detail.hidden=false;route.setAttribute('data-peek','');
+      const title=element('h2',post.title),body=element('div','','gs-summary');
+      title.tabIndex=-1;title.id='gs-outline-title';
+      body.append(element('time',dateText(post.date)+'　'+post.tag),title);
+      if(post.lead)body.append(element('p',post.lead));
+      const template=published||post.markdown!=null?null:document.getElementById('ga-entry-'+name)?.content;
+      const outline=post.locked?[]:post.outline||Array.from(template?.querySelectorAll('.ga-chapter h2')||[],h=>h.textContent);
+      if(outline.length>1)for(const [i,label] of outline.slice(0,8).entries()){
+        const jump=element('button',label);jump.prepend(element('span',pad(i+1)));
+        jump.onclick=()=>read(name,link,false,i);body.append(jump);
+      }
+      detail.querySelector('.gs-outline-scroll').replaceChildren(body);
+      detail.querySelector('.gs-outline-scroll').scrollTop=0;
+      const action=detail.querySelector('a');
+      action.href=link.href;action.firstChild.textContent=post.locked?'解锁文章':'开始阅读';
+      action.onclick=e=>{
+        if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();read(name,link);
+      };
+      for(const b of detail.querySelectorAll('[data-by]'))b.disabled=!records[index+Number(b.dataset.by)];
+      if(published)history.replaceState({...history.state,node:name},'');
+      if(opening)measure();else move(index*stride);
+      (keepFocus?link:title).focus({preventScroll:true});
+      if(opening)route.scrollIntoView({block:'nearest'});
+    }
+    if(integrated&&viewport===archiveRail){
+      detail=element('aside','','gs-outline');detail.hidden=true;detail.id='ga-outline';
+      detail.setAttribute('aria-labelledby','gs-outline-title');
+      detail.innerHTML=`<div class="gs-outline-nav"><button aria-label="上一篇" data-by="-1">←</button>
+        <button aria-label="下一篇" data-by="1">→</button><button aria-label="关闭大纲">×</button></div>
+        <div class="gs-outline-scroll"></div><a class="ga-primary">开始阅读<span class="ga-arrow" aria-hidden="true"></span></a>`;
+      route.append(detail);
+      function close(focus=true){
+        if(selected<0)return;
+        ++readVersion;
+        const index=selected,link=ensure(index).querySelector('a');selected=-1;
+        link.setAttribute('aria-expanded','false');detail.hidden=true;route.removeAttribute('data-peek');
+        if(published)history.replaceState({...history.state,node:null},'');
+        if(focus)link.focus({preventScroll:true});
+        measure();move(index*stride+half+inset-viewport.clientWidth/2,false);
+      }
+      detail.querySelector('button:last-child').onclick=()=>close();
+      for(const b of detail.querySelectorAll('[data-by]'))b.onclick=()=>select(selected+Number(b.dataset.by));
+      viewport.addEventListener('click',e=>{
+        const cell=e.target.closest('.ga-card');
+        if(!cell||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();e.stopPropagation();select(Number(cell.parentNode.dataset.index));
+      });
+      root.addEventListener('click',e=>{
+        if(activePanel==='archive'&&e.target.closest('.ga-archive')&&!e.target.closest('.gs-outline,.ga-card,dialog,.ga-transport'))close(false);
+      },true);
+      document.addEventListener('keydown',e=>{
+        if(selected<0||activePanel!=='archive'||route.hidden||root.querySelector('dialog[open]')||e.defaultPrevented)return;
+        if(e.key==='Escape'){e.preventDefault();close()}
+        if(detail.contains(e.target)&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+          e.preventDefault();select(selected+(e.key==='ArrowLeft'?-1:1));
+        }
+      });
+      viewport.addEventListener('ga:locate',()=>close(false));
+      if(published&&history.state?.node)select(records.findIndex(([name])=>name===history.state.node));
+    }
     if(viewport.hasAttribute('data-archive-window')){
       viewport.addEventListener('ga:locate',event=>{
         const position=records.findIndex(([key])=>key===event.detail);
@@ -486,6 +573,22 @@
   }
   const homeRail=root.querySelector('[data-home-window]');
   const archiveRail=root.querySelector('[data-archive-window]');
+  const portrait=matchMedia('(orientation:portrait)');
+  let backdrop;
+  function refreshBackdrop(){
+    const {background,backgroundBase}=root.dataset;
+    if(!background||archiveRoute.hidden||activePanel!=='archive'){
+      if(!background){backdrop?.remove();backdrop=null;archiveRoute.removeAttribute('data-photo')}
+      return;
+    }
+    const src=backgroundBase+background+'/'+(portrait.matches?'tall':'wide')+'.jpg';
+    if(backdrop?.getAttribute('src')===src)return;
+    backdrop?.remove();archiveRoute.removeAttribute('data-photo');
+    const img=backdrop=new Image();img.alt='';img.className='gs-backdrop';
+    img.onload=()=>{if(img===backdrop){root.append(img);archiveRoute.setAttribute('data-photo','')}};
+    img.onerror=()=>{if(img===backdrop)backdrop=null};img.src=src;
+  }
+  portrait.addEventListener('change',refreshBackdrop);
   const saved=workspace && history.state?.bookmark;
   const ready=new Set();
   if(integrated)site=mountSite(root,entries,renderList,element);
@@ -514,11 +617,12 @@
   function setMode(mode) {
     archiveList.hidden=mode==='timeline';
     archiveRoute.hidden=!archiveList.hidden;
-    if(activePanel==='archive')prepare('archive');
+    if(activePanel==='archive'){prepare('archive');refreshBackdrop()}
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
   }
   for (const b of root.querySelectorAll('[data-mode]')) b.addEventListener('click',()=>{
     setMode(b.dataset.mode);
+    if(published)history.replaceState({...history.state,node:null},'',published.root+(archiveList.hidden?'#timeline':'#archive'));
     if (galleryView) galleryView.save();
     else window.openai?.setWidgetState?.({privateContent:{mode:b.dataset.mode}})?.catch(()=>{});
   });
@@ -588,7 +692,7 @@
   } else if (site) {
     const target=root.dataset.initial?'post/'+root.dataset.initial:location.hash.slice(1)||'home';
     if(published&&target.startsWith('author/'))showAuthor(target.slice(7),true);
-    else if(target==='timeline') {setMode('timeline');show('archive',true)}
+    else if(target==='timeline'||(target==='archive'&&history.state?.node)) {setMode('timeline');show('archive',true)}
     else if(target==='search') {show('home',true);openSearch()}
     else if(target.startsWith('post/') && Object.hasOwn(articles,target.slice(5))) read(target.slice(5),root.querySelector('.ga-primary'),true);
     else if(target.startsWith('ga-') && !published && articles.layers && root.querySelector('#ga-entry-layers').content.getElementById(target)) read('layers',root.querySelector('.ga-primary'),true);

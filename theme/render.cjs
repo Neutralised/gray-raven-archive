@@ -2,8 +2,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {hash,validId}=require('./content.cjs');
 const {seal}=require('./seal.cjs');
+const katex=require('../design/shared/vendor/katex.min.js');
 const markdown=require('../design/shared/markdown.js')({
-  markdownit:require('../design/shared/vendor/markdown-it.min.js'),katex:require('../design/shared/vendor/katex.min.js')
+  markdownit:require('../design/shared/vendor/markdown-it.min.js'),katex
 });
 const escape=markdown.utils.escapeHtml;
 const design=path.resolve(__dirname,'../design');
@@ -18,16 +19,39 @@ markdown.renderer.rules.image=(tokens,i,options,env)=>{
   return `<img loading="lazy" class="ga-local-art" src="${env.root}media/${match[1]}" alt="${alt}">`;
 };
 markdown.renderer.rules.table_open=()=>'<div class="ga-table-wrap"><table>';
+// Keep the catalog plain text. Resolve stand-alone math symbols without
+// flattening structural TeX commands (fractions, indices, etc.) into misleading text.
+function outlineText(token){
+  if(token.type==='formula')return token.content.replace(/\\[a-zA-Z]+/g,command=>{
+    try{
+      const html=katex.renderToString(command,{output:'html',trust:false,maxExpand:20});
+      const symbol=markdown.utils.unescapeAll(html.replace(/<[^>]*>/g,'')).trim();
+      if([...symbol].length===1)return symbol;
+    }catch{/* Not a standalone symbol. */}
+    return command;
+  });
+  return ['text','code_inline'].includes(token.type)?token.content:token.tag==='br'?' ':'';
+}
 function render(body,env){
   let section=false;
   const tokens=markdown.parse(body,env);
   if(env.search){
-    env.search[env.id]=tokens.map(t=>{
+    const lines=tokens.map(t=>{
       if(t.type==='music_open')return t.meta.title||'';
       if(t.type!=='inline')return t.content;
       return t.children.map(c=>['text','code_inline','formula'].includes(c.type)?c.content:
         ['softbreak','hardbreak'].includes(c.type)||c.tag==='br'?' ':'').join('');
-    }).filter(Boolean).join('\n');
+    });
+    env.search[env.id]=lines.filter(Boolean).join('\n');
+    if(env.article){
+      const outline=[];
+      for(const [i,t] of tokens.entries())if(t.type==='heading_open'&&t.tag==='h2'){
+        const label=tokens[i+1]?.children?.map(outlineText).join('').trim()||'第 '+(outline.length+1)+' 节';
+        outline.push(Array.from(label).slice(0,64).join(''));
+        if(outline.length===8)break;
+      }
+      if(outline.length>1)env.article.outline=outline;
+    }
   }
   if(env.legacy)require('./legacy.cjs').attachHeadings(tokens,env.legacy);
   return markdown.renderer.render(tokens,markdown.options,env)
@@ -114,7 +138,7 @@ function buildPublic(posts,{optimized=false,origin,root='/',title='灰域档案'
     articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
     if(post.legacy)require('./legacy.cjs').publishLegacy(output,redirects,root,post.legacy,url);
-    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id,sleeve});
+    const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id,sleeve,article:articles[id]});
     const page=base.replace(/(<div id="gray-archive-preview"[^>]*?data-public )/,`$1data-initial="${id}" `)
       .replace('</head>',()=>metadata.head(post.title,url,post.description||search[id]||post.title,visible&&cover)+'</head>')
       .replace(/<title>.*?<\/title>/,()=>`<title>${escape(post.title)} · ${escape(title)}</title>`)

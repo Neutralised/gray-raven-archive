@@ -382,6 +382,8 @@ function* grayArticleText(content){
     for (const pre of all('pre[data-language]',prose)) prepareCode(pre);
     neighbours(older,newer);
     contents();
+    const chapter=chapters[detail.section]?.section;
+    if(chapter)requestAnimationFrame(()=>{if(prose.contains(chapter)&&!panel.hidden)jump(chapter,false)});
     const startAt = location.hash.slice(1) || stage?.dataset.start;
     if (initial && startAt && featured) {
       let id = startAt;

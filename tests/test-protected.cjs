@@ -82,7 +82,11 @@ async function run(){
     await g.clock.install();
     await g.goto(origin+'/');await g.waitForSelector('.ga-primary');await shot(g,'home');
     assert(!await g.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('unlock.js')||r.name.includes('/api/read/'))));
-    await g.click('.ga-primary');await g.waitForSelector('[name=key]');await shot(g,'unlock');
+    await g.click('.ga-navigation [data-view=archive]');await g.click('[data-mode=timeline]');
+    await g.click('[data-archive-window] [data-article=valley]');
+    assert.equal(await g.locator('.gs-summary button').count(),0);
+    assert.doesNotMatch(await g.textContent('.gs-summary'),privateText);
+    await g.click('.gs-outline .ga-primary');await g.waitForSelector('[name=key]');await shot(g,'unlock');
     assert.doesNotMatch(await g.textContent('dialog[open]'),/15 分钟/);
     const submit='dialog[open] .gs-submit [type=submit]';
     await g.fill('[name=key]','wrong-key');await g.click(submit);await g.waitForSelector('.gs-error:has-text("不正确")');
@@ -94,7 +98,7 @@ async function run(){
     await visitor.request(cover);await visitor.request(image);await mobile.request(cover,null,403);
     await g.click('[data-back]');assert(!privateText.test(await g.locator('body').textContent()));
     assert.equal(await g.locator('.gc-banner,[data-reading-prose] img,.gu-comment').count(),0);
-    await g.click('.ga-primary');await g.waitForSelector('.ga-reader .katex');
+    await g.click('.gs-outline .ga-primary');await g.waitForSelector('.ga-reader .katex');
     assert(!await g.evaluate(()=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes('valley-0617'))));
     await m.goto(origin+'/posts/valley/#comment-7');await m.waitForSelector('[name=key]');await shot(m,'mobile');
     await m.fill('[name=key]',password);await m.click(submit);await m.waitForSelector('#comment-7[data-located]');await shot(m,'located');

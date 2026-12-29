@@ -129,6 +129,17 @@ export function render(target,saved,{api,root,sheet,button,node,refresh}){
       }
       row.append(text,options);body.append(row);if(key==='registration')body.append(invite);
     }
+    if(title==='站点访问'){
+      const row=node('div','','gu-policy-row'),text=node('div'),description=node('p');
+      const describe=()=>description.textContent=(root.dataset.background?'自选图片':'默认渐变与等高线')+' · 仅归档时间线使用，单独保存。';
+      describe();text.append(node('strong','时间线背景'),description);
+      row.append(text,button('更换背景',async()=>{
+        const {cropBackground}=await import('./crop.js');
+        const result=await cropBackground(root,{sheet,api});
+        if(result){root.dataset.background=result.version;describe()}
+      }));
+      body.append(row);
+    }
     panel.append(group);
   }
   if(root.hasAttribute('data-phone-enabled')){

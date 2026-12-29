@@ -1,7 +1,7 @@
 const {clientAddress}=require('./connection.cjs');
 const {check}=require('./store.cjs');
 const {limiter,passwords}=require('./identity.cjs');
-const {croppedAvatar}=require('./images.cjs');
+const {croppedAvatar,croppedBackground}=require('./images.cjs');
 const {read}=require('../theme/render.cjs');
 const {assess}=require('./comment-policy.cjs');
 const field=(value,max)=>{
@@ -71,7 +71,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       const p=policy.current();
       const access='data-registration="'+p.registration+'" data-discussion="'+p.comments+'" data-applications="'+p.applications+'" data-github="'+p.github+'"';
       return html.replace('</head>',head).replace('<!-- workspace -->',menu)
-        .replace(/(<div id="gray-archive-preview"[^>]*?data-site )data-public /,(_,start)=>`${start}${access} data-public data-community ${restricted?'data-owner-only ':''}${flags} data-editable="${ids||''}" `)
+        .replace(/(<div id="gray-archive-preview"[^>]*?data-site )data-public /,(_,start)=>`${start}${access} data-public data-community data-background="${accounts.backgroundVersion()}" data-background-base="${prefix}backgrounds/" ${restricted?'data-owner-only ':''}${flags} data-editable="${ids||''}" `)
         .replace(/<footer class="ga-wrap ga-footer"><span>[^<]*(?:<!-- account -->)?[^<]*<\/span>/,match=>match+footer)
         .replace('</main>',panels+'</main>')
         .replace('<footer class="ga-end">','<section class="gu-comments" hidden aria-label="文章评论"></section><footer class="ga-end">');
@@ -99,6 +99,11 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       const key=route.slice(prefix.length);
       if(!post&&assets.includes(key))return publicAsset(req,res,key);
       check(!key.startsWith('community/'),'找不到该页面',404);
+      const crop=/^backgrounds\/([a-f0-9]{64})\/(wide|tall)\.jpg$/.exec(key);
+      if(!post&&crop){
+        const bytes=accounts.background(crop[1],crop[2]);check(bytes,'背景已更新',404);
+        return send('background.jpg',bytes);
+      }
       if(!post&&key.startsWith('avatars/')){
         const image=accounts.avatar(route);check(image,'头像已更新',404);
         return send('avatar.png',image);
@@ -195,8 +200,14 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         if(post)return json(policy.revoke(input.ref,input.revision));
         return json({...store.extension.operations.overview(),invites:policy.history()});
       }
-      if(key==='settings'||key==='invite'){
+      if(key==='settings'||key==='invite'||key==='background'){
         check(a.id==='1','仅站长可以管理站点设置。');
+        if(key==='background'){
+          check(post,'请从站点设置保存背景。',405);
+          const image=input.reset===true?null:await croppedBackground(input);
+          check(login.accountId(req)===a.id,'请重新登录。',401);
+          return json(accounts.saveBackground(input.version,image));
+        }
         if(key==='settings'){
           if(post)check(!input.maintenance||(identity&&!flags.includes('data-simulated')),'此体验站没有真实站长登录入口，无法启用维护模式。',400);
           return json(post?policy.save(input):policy.current());

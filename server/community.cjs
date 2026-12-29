@@ -7,6 +7,20 @@ function openCommunity(store,fresh,preset){
   const policy=require('./site-policy.cjs').openPolicy(store,preset);
   const {db,one,query,run,atomic,member,setMember}=store;
   if(fresh)db.exec(fs.readFileSync(path.join(__dirname,'community.sql'),'utf8'));
+  db.exec(`CREATE TABLE IF NOT EXISTS archive_background (
+    id INTEGER PRIMARY KEY CHECK(id=1), version TEXT NOT NULL, wide BLOB NOT NULL, tall BLOB NOT NULL)`);
+  const backgroundVersion=()=>one('SELECT version FROM archive_background WHERE id=1')?.version||'';
+  const background=(version,shape)=>one(shape==='wide'?
+    'SELECT wide AS data FROM archive_background WHERE version=?':
+    'SELECT tall AS data FROM archive_background WHERE version=?',version)?.data;
+  function saveBackground(previous,image){
+    return atomic(()=>{
+      check(previous===backgroundVersion(),'背景已被更新，请刷新后重新选择。',409);
+      if(image)run('INSERT OR REPLACE INTO archive_background VALUES(1,?,?,?)',image.version,image.wide,image.tall);
+      else run('DELETE FROM archive_background');
+      return {version:backgroundVersion()};
+    });
+  }
   const owner=member('1');
   run('DELETE FROM submissions WHERE at<=?',Date.now()-60000);
   const account=id=>id&&one('SELECT id,name,avatar FROM profiles WHERE uid=?',id);
@@ -76,7 +90,7 @@ function openCommunity(store,fresh,preset){
       COUNT(*) FILTER (WHERE json_type(data,'$.preview')='null') AS drafts FROM articles
       WHERE json_extract(data,'$.owner')=? AND json_extract(data,'$.deleted')=0`,id);
   }
-  return {policy,account,credentials,avatar,saveAvatar,notify,register,rename,pending,request,apply,decide,onMemberChange,stats,
+  return {backgroundVersion,background,saveBackground,policy,account,credentials,avatar,saveAvatar,notify,register,rename,pending,request,apply,decide,onMemberChange,stats,
     unread:id=>one('SELECT COUNT(*) AS n FROM notes WHERE recipient=? AND unread=1',id).n,
     pendingCount:()=>one("SELECT COUNT(*) AS n FROM applications WHERE state='pending'").n};
 }

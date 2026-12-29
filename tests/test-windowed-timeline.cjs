@@ -28,7 +28,7 @@ async function sample(browser,width,count){
         geometry:shown.every((li,i)=>{
           if(!i)return true;
           const a=shown[i-1],path=a.querySelector('.ga-trace').getBoundingClientRect();
-          const prev=a.getBoundingClientRect(),next=li.getBoundingClientRect();
+          const prev=a.querySelector('img').getBoundingClientRect(),next=li.querySelector('img').getBoundingClientRect();
           return Math.abs(path.left-prev.right)<2&&Math.abs(path.right-next.left)<2&&Math.abs(next.top-prev.top)>1;
         })};
     });
@@ -99,6 +99,13 @@ async function sample(browser,width,count){
       await archive.waitFor();assert.equal((await survey(archive,count)).left,tail.left);
       await page.setViewportSize({width:mobile?736:1024,height:844});
       await survey(archive,count);
+      const tailLink=archive.locator('[data-index="999"] a');
+      await tailLink.click();await page.locator('.gs-outline').waitFor();
+      assert.equal(await tailLink.getAttribute('aria-expanded'),'true');
+      await page.keyboard.press('ArrowLeft');await frame(page);
+      assert.equal(await archive.locator('[aria-expanded=true]').getAttribute('data-article'),'example-998');
+      await page.keyboard.press('Escape');await frame(page);
+      assert.equal(await archive.locator('a:focus').getAttribute('data-article'),'example-998');
     }
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({width,count,homeCards:start.cards,homeThumbs:start.thumbs,midCards:mid.cards,midThumbs:mid.thumbs,archiveEnd:tail.visible.at(-1)+1}));

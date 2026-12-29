@@ -71,3 +71,11 @@
     & .gu-log-row button {margin-left:auto}
   }
 }
+#gray-archive-preview dialog.ga-sheet .gu-crop-form.gu-landscape {
+  & .gu-frame {display:grid;place-items:center;width:min(75vw,290px);height:auto;aspect-ratio:16/9;justify-self:center;color:#254863;background:linear-gradient(125deg,#bfd3e2 34%,#e8f3fb 34%)}
+  &[data-tall] .gu-frame {width:min(40vw,18svh);aspect-ratio:9/16}
+  & .gu-frame :is(canvas,img,[data-current-avatar]) {position:absolute;inset:0;display:grid;place-items:center;width:100%;height:100%;clip-path:none}
+  & [data-shape][aria-pressed=true] {box-shadow:inset 0 -3px #47b5ef}
+  & .gu-buttons button {padding-inline:10px;white-space:nowrap}
+  @media(max-width:760px){& .gu-crop {grid-template-columns:minmax(0,1fr);gap:18px}}
+}
