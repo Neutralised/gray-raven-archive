@@ -6,14 +6,16 @@ const {siteStore}=require('../server/community-site.cjs');
 const {community}=require('../server/community-routes.cjs');
 const {seed}=require('../tools/preview-team.cjs');
 const {operate}=require('../server/reader-controls.cjs');
+const fs=require('node:fs'),path=require('node:path');
+const {rotate,settings}=require('../tools/rotate-backups.cjs');
 let dbReader,policyReader;
-function fixture(port,ownerOnly=false){
+function fixture(port,ownerOnly=false,backups){
   const number='13800000000',code='482615';
   const phone={key:randomBytes(32),gateway:{
     async send(value){if(value!==number)throw Error('模拟号码不匹配')},
     async verify(value,id,input){return value===number&&input===code}
   }};
-  const options=siteStore({origin:'http://127.0.0.1:'+port,ownerGitHub:'2',title:'灰羽档案',ownerOnly,filename:':memory:',seed,phone});
+  const options=siteStore({origin:'http://127.0.0.1:'+port,ownerGitHub:'2',title:'灰羽档案',ownerOnly,backups,filename:backups?.source||':memory:',seed,phone});
   const open=options.addon.open;
   options.addon.open=(store,fresh)=>{if(!ownerOnly)dbReader=store.db;return open(store,fresh)};
   return createServer(options,{authorize:state=>options.origin+'/auth/callback?state='+state+'&code=test',identify:async()=> '2'},(store,login)=>{
@@ -72,7 +74,10 @@ async function offline(){
   proof('3','proof');await assert.rejects(b.verify(old,'3','change',true));db.close();
 }
 async function browserFlow(){
-  const port=18931,origin=`http://127.0.0.1:${port}`,server=fixture(port),browser=await chromium.launch({channel:'msedge'});
+  const parent=path.resolve(__dirname,'../.gray');fs.mkdirSync(parent,{recursive:true});
+  const dir=fs.mkdtempSync(path.join(parent,'phone-test-')),backups=settings({GRAY_DATA:dir});
+  fs.mkdirSync(path.dirname(backups.source));
+  const port=18931,origin=`http://127.0.0.1:${port}`,server=fixture(port,false,backups),browser=await chromium.launch({channel:'msedge'});
   try{
     await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
     const p=await browser.newPage({viewport:{width:1366,height:860},reducedMotion:'reduce'});p.setDefaultTimeout(4500);
@@ -101,9 +106,36 @@ async function browserFlow(){
     setting('closed');await post('like',{...article,liked:true},403);setting('members');
     assert.throws(()=>operate(dbReader,'1','blocked','spam'));
     await post('readers',{id:'2',state:'blocked',reason:'spam',changed:0},403);
+    rotate(backups,'once');
     const admin=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});admin.setDefaultTimeout(5000);
     await admin.goto(origin+'/auth/login');await admin.goto(origin+'/#settings');
     await admin.getByText('小羽　#2',{exact:true}).waitFor();
+    const ops=async()=>{const r=await admin.request.get(origin+'/account/operations');assert.equal(r.status(),200);return r.json()};
+    assert.equal((await p.request.get(origin+'/account/operations')).status(),403);
+    await post('operations',{},403);
+    const first=await ops();assert.equal(first.backup.state,'ok');assert(first.views>=2);assert.equal(first.invites[0].status,'used');
+    const extra=policyReader.invite(policyReader.current().revision);
+    const info=await ops();assert(!JSON.stringify(info).includes(extra.code));assert.equal(info.invites[0].ref,extra.ref);
+    await admin.getByRole('button',{name:'刷新概览'}).click();
+    await admin.getByText('邀请记录　1 个可用',{exact:true}).click();
+    for(const width of [390,320,1366]){
+      await admin.setViewportSize({width,height:900});
+      assert(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.argv.includes('--screenshots'))await admin.screenshot({path:`.gray/operations-${width}.png`});
+    }
+    await admin.click('[data-appearance]');await admin.click('[role=menuitemradio][value=dark]');
+    if(process.argv.includes('--screenshots'))await admin.screenshot({path:'.gray/operations-dark.png'});
+    // Seed only aggregate counters in the disposable test database.
+    const now=Date.now();
+    for(let i=0;i<5;i++)dbReader.prepare("INSERT INTO security_events(at,request,operation,status) VALUES(?,?,'account.login',401)").run(now,randomUUID());
+    for(let i=0;i<15;i++)dbReader.prepare("INSERT INTO phone_budget VALUES(?,'test','test','test')").run(now);
+    await admin.getByRole('button',{name:'刷新概览'}).click();
+    await admin.getByText('近 15 分钟失败较多，请核查').waitFor();assert.equal(await admin.locator('.gu-tiles [data-warn]').count(),2);
+    dbReader.exec("DELETE FROM phone_budget WHERE source='test'");
+    await admin.getByRole('button',{name:'撤销邀请'}).click();await admin.getByRole('button',{name:'确认撤销'}).click();
+    await admin.getByText('已撤销',{exact:true}).waitFor();
+    assert.throws(()=>policyReader.checkJoin(extra.code));assert.throws(()=>policyReader.revoke(extra.ref,policyReader.current().revision));
+    await admin.setViewportSize({width:390,height:844});
     const summary=await (await admin.request.get(origin+'/account/readers')).json();
     assert.deepEqual(summary.budget,{used:1,cap:20});assert.deepEqual(Object.keys(summary.items[0]).sort(),['changed','id','name','state','verified']);
     const change=async data=>(await admin.request.post(origin+'/account/readers',{headers:{Origin:origin,'X-Gray-Studio':'1'},data})).status();
@@ -138,6 +170,10 @@ async function browserFlow(){
       assert.equal((await call('bind-phone-code')).status(),409);
       assert.equal((await call('comment')).status(),403);
     }finally{owner.close()}
-  }finally{await browser.close();server.close()}
+  }finally{
+    await browser.close();await new Promise(resolve=>server.close(resolve));
+    assert.equal(path.dirname(fs.realpathSync(dir)),fs.realpathSync(parent));assert.match(path.basename(dir),/^phone-test-[A-Za-z0-9]+$/);
+    fs.rmSync(dir,{recursive:true,maxRetries:3});
+  }
 }
 offline().then(browserFlow).then(()=>console.log('phone: offline + mobile registration + interactions OK')).catch(e=>{console.error(e);process.exitCode=1});

@@ -150,7 +150,12 @@ function createServer(options,provider=github(options),setup){
         // The public URL alone is insufficient. Posts can be withdrawn or locked at any time.
         if(isReaderBundle(file))return await deliver(req,res,file,content,'immutable');
         if(isThemeAsset(file))return await deliver(req,res,file,content,true);
-        if(file.endsWith('.html'))return await deliver(req,res,file,page(content,user,user&&store.editable(user)),false);
+        if(file.endsWith('.html')){
+          if(req.method==='GET'&&store.extension?.operations)res.once('finish',()=>{
+            if(res.statusCode===200)store.extension.operations.record();
+          });
+          return await deliver(req,res,file,page(content,user,user&&store.editable(user)),false);
+        }
         if(file==='catalog.js'||file==='search.json')return await deliver(req,res,file,content,false);
         return send(file,content);
       }
@@ -168,6 +173,11 @@ function createServer(options,provider=github(options),setup){
       try{store.extension.audit.prune();store.extension.phones?.prune()}catch{console.error('Audit retention job failed')}
     },86400000);
     timer.unref();server.on('close',()=>clearInterval(timer));
+  }
+  if(store.extension?.operations){
+    const flush=()=>{try{store.extension.operations.flush()}catch{console.error('Page count flush failed')}};
+    const timer=setInterval(flush,60000);timer.unref();
+    server.on('close',()=>{clearInterval(timer);flush()});
   }
   server.on('close',store.close);
   return server;

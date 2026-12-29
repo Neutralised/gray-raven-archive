@@ -37,7 +37,7 @@ function siteStore(options){
     const phones=require('./phone.cjs').openPhones(store,options.phone,options.clock);
     const audit=require('./audit.cjs').openAudit(store,options.trustProxy);
     const readers=phones&&require('./reader-controls.cjs').dashboard(store,phones);
-    return {accounts,identity,recovery,phones,audit,readers,readerState:require('./reader-controls.cjs').controls(store),comments:discussion(store,accounts,'1',audit),
+    return {accounts,identity,recovery,phones,audit,readers,operations:require('./operations.cjs').operations(store,options,phones),readerState:require('./reader-controls.cjs').controls(store),comments:discussion(store,accounts,'1',audit),
       onMemberChange:accounts.onMemberChange,ownerName:()=>accounts.account('1').name};
   }};
   return {...options,owner:'1',ownerName,team:true,addon};
@@ -68,7 +68,7 @@ function deployment(env){
   const sitePreset=env.GRAY_SITE_PRESET||'default';
   check(['default','dev'].includes(sitePreset),'GRAY_SITE_PRESET 仅支持 default 或 dev',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
-  return {port,host,filename,sitePreset,phone:require('./phone.cjs').configuration(env),ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+  return {port,host,filename,sitePreset,backups:require('../tools/rotate-backups.cjs').settings(env),phone:require('./phone.cjs').configuration(env),ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
     title:env.GRAY_TITLE,icp:env.GRAY_ICP,contact:env.GRAY_PUBLIC_EMAIL,police:env.GRAY_POLICE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){

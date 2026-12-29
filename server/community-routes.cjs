@@ -16,6 +16,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   const {policy}=accounts;
   const restricted=!!branding?.ownerOnly;
   const restriction='本站仅限站长管理，公众注册及互动暂未开放。';
+  if(store.extension.operations)flags+=' data-operations';
   if(phones)flags+=' data-phone-enabled';
   if(phones&&!restricted)flags+=' data-phone-signup';
   if(recovery)flags+=' data-verification';
@@ -192,6 +193,11 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         store.extension.readers.change(input);
         if(input.state!=='limited')login.revoke(input.id);
         return json({ok:true});
+      }
+      if(key==='operations'&&store.extension.operations){
+        check(a.id==='1','仅站长可以查看运营数据。');
+        if(post)return json(policy.revoke(input.ref,input.revision));
+        return json({...store.extension.operations.overview(),invites:policy.history()});
       }
       if(key==='settings'||key==='invite'){
         check(a.id==='1','仅站长可以管理站点设置。');

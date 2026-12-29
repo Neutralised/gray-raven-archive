@@ -20,15 +20,23 @@ function snapshots(folder){
     .filter(entry=>entry.isFile()&&pattern.test(entry.name))
     .map(entry=>entry.name).sort().reverse();
 }
+function summary({folder,interval},now=Date.now()){
+  const files=snapshots(folder);
+  if(!files.length)return {state:'missing'};
+  const last=Number(pattern.exec(files[0])[1]);
+  if(last>now||!fs.statSync(path.join(folder,files[0])).size)throw Error('请检查快照及系统时间');
+  return {state:now-last>interval+poll?'stale':'ok',last,count:files.length};
+}
 function rotate(options,mode='due',now=Date.now()){
+  if(mode==='status'){
+    if(summary(options,now).state!=='ok')throw Error('近期没有可用快照');
+    return;
+  }
   const {source,folder,interval,keep}=options;
   const prior=snapshots(folder);
   const age=prior.length?now-Number(pattern.exec(prior[0])[1]):Infinity;
   if(age<0)throw Error('请检查系统时间');
-  if(mode==='status'){
-    if(age>interval+poll||!fs.statSync(path.join(folder,prior[0])).size)throw Error('近期没有可用快照');
-    return;
-  }
+
   if(mode==='due'&&age<interval)return;
   if(!['once','due'].includes(mode))throw Error('备份命令无效');
   // Only a closed snapshot that passed both SQLite checks enters the retention set.
@@ -56,4 +64,4 @@ if(require.main===module){
   tick();
   if(mode==='watch')setInterval(tick,poll);
 }
-module.exports={settings,rotate,snapshots};
+module.exports={settings,rotate,snapshots,summary};

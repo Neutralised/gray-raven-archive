@@ -39,7 +39,7 @@ async function run(){
     assert.equal(home.headers()['x-robots-tag'],'noindex, nofollow');
     assert.equal(await visitor.locator('.gu-login').count(),1);
     assert(!await visitor.evaluate(()=>performance.getEntriesByType('resource').some(r=>/settings\.(js|css)/.test(r.name))));
-    await api(visitor,'settings',null,401);await api(visitor,'join',{},403);
+    await api(visitor,'operations',null,401);await api(visitor,'settings',null,401);await api(visitor,'join',{},403);
     await ownerLogin(owner);await owner.click('.gu-trigger');await owner.click('[data-action=settings]');
     await owner.waitForFunction(()=>getComputedStyle(document.querySelector('.gu-settings')||document.body).display==='grid'&&!!document.querySelector('.gu-settings'));
     const initial=await api(owner,'settings');assert.equal(initial.registration,'closed');assert.equal(initial.applications,false);
@@ -86,6 +86,8 @@ async function run(){
     assert.equal((await owner.request.get(origin+'/')).status(),200);
     await stop();await start({...options,sitePreset:'default'});
     await ownerLogin(owner);assert.deepEqual(await api(owner,'settings'),locked);
+    const overview=await api(owner,'operations');assert(overview.views>0);
+    assert(overview.invites.some(i=>i.ref===unused.ref&&i.status==='revoked'));
     await api(owner,'settings',{...locked,maintenance:false,registration:'invite'});
     await api(visitor,'join',{invite:unused.code},400);await stop();
     const mail=[];await start({...options,filename:':memory:',mailer:{send:async message=>mail.push(message)}});

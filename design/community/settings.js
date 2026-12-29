@@ -21,6 +21,54 @@ export function render(target,saved,{api,root,sheet,button,node,refresh}){
   const status=node('span'),invite=node('div','','gu-invite'),result=node('div','','gu-code-result');
   const demo=!root.hasAttribute('data-accounts')||root.hasAttribute('data-simulated');
   const controls=[];
+  const operations=root.hasAttribute('data-operations');
+  const header=node('section','','gu-ops'),tiles=node('div','','gu-tiles'),stamp=node('p','正在读取…');
+  const log=node('details','','gu-log'),summary=node('summary','邀请记录'),list=node('div');
+  let ticket=0,shown;
+  const date=at=>new Date(at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+  function tile(label,value,hint,warn=false){
+    const el=node('div');el.toggleAttribute('data-warn',warn);
+    el.append(node('span',label),node('strong',value),node('p',hint));return el;
+  }
+  async function overview(){
+    if(!operations)return;
+    const version=++ticket;
+    try{
+      const {views,failures,budget,backup,now,invites}=await api('operations');
+      if(version!==ticket)return;
+      stamp.textContent=date(now)+' 更新';
+      const warnings=failures>=5;
+      tiles.replaceChildren(tile('页面请求',views.toLocaleString(),'近 24 小时 · 含重复访问'),
+        tile('登录失败',String(failures),warnings?'近 15 分钟失败较多，请核查':'近 15 分钟 · 含授权失败',warnings));
+      if(budget){
+        const left=budget.cap-budget.used;
+        tiles.append(tile('短信预算',budget.used+' / '+budget.cap,left===0?'已达限额，暂停发送':left<=budget.cap*.2?'余量不足 · 还可请求 '+left+' 次':'近 24 小时 · 含失败请求',left<=budget.cap*.2));
+      }
+      const state=backup?.state;
+      tiles.append(tile('服务器快照',({ok:'正常',missing:'暂无',stale:'已逾期',error:'读取失败'})[state]||'未接入',
+        backup?.last?date(backup.last)+' · 共 '+backup.count+' 份':'仅检查服务器自动备份',!!backup&&state!=='ok'));
+      const active=invites.filter(i=>i.status==='active');
+      if(shown&&!active.some(i=>i.ref===shown))result.replaceChildren();
+      summary.textContent=`邀请记录　${active.length} 个可用`;
+      list.replaceChildren(node('p','显示可用邀请及近期记录，最多 120 条。原码仅在生成时显示。'));
+      for(const item of invites){
+        const row=node('div','','gu-log-row'),state=({active:'可用',used:'已使用',expired:'已过期',revoked:'已撤销',inactive:'已失效'})[item.status];
+        const number='#'+item.ref.slice(-8).toUpperCase();
+        row.append(node('code',number),node('span',state),node('p',date(item.expires-86400000)+' 生成 · '+date(item.expires)+' 到期'));
+        if(item.status==='active')row.append(button('撤销邀请',async()=>{
+          const done=await sheet(root,{title:'撤销邀请？',caption:`${number} 将立即失效，受邀者即使已收到短信也无法用此邀请注册。`,confirm:'确认撤销',submit:()=>api('operations',{ref:item.ref,revision:saved.revision})});
+          if(done&&shown===item.ref)result.replaceChildren();
+          await overview();
+        }));
+        list.append(row);
+      }
+    }catch(e){if(version===ticket)stamp.textContent='更新失败 · '+e.message}
+  }
+  if(operations){
+    const top=node('div','','gu-policy-row');
+    top.append(node('strong','运营概览'),stamp,button('刷新概览',overview));
+    log.append(summary,list);header.append(top,tiles,log);panel.append(header);overview();
+  }
   const reset=button('撤销更改',()=>{draft={...saved};sync()});
   const reload=button('重新读取',()=>refresh());reload.hidden=true;
   const save=button('保存设置',async()=>{
@@ -37,20 +85,20 @@ export function render(target,saved,{api,root,sheet,button,node,refresh}){
       if(saved.registration!=='invite')result.replaceChildren();
       root.dataset.discussion=saved.comments;
       for(const key of ['registration','applications','github'])root.dataset[key]=saved[key];
-      busy=false;sync('已保存，设置已生效。');
+      busy=false;sync('已保存，设置已生效。');overview();
     }catch(error){busy=false;sync(error.message);reload.hidden=false}
   });
   status.setAttribute('role','status');bar.append(status,reload,reset,save);
   const generate=button('生成邀请码',async()=>{
     busy=true;sync('正在生成…');
     try{
-      const {code,expires}=await api('invite',{revision:saved.revision});
+      const {code,expires,ref}=await api('invite',{revision:saved.revision});
       const text=node('code',code),hint=node('small','有效至 '+new Date(expires).toLocaleString('zh-CN',{hour12:false}));
       const copy=button('复制',async()=>{
         try{await navigator.clipboard.writeText(code);hint.textContent='已复制，请单独发送给受邀者。'}
         catch{hint.textContent='请选中邀请码，手动复制。'}
       });
-      result.replaceChildren(text,copy,hint);busy=false;sync('请在离开此页前复制邀请码。');
+      shown=ref;result.replaceChildren(text,copy,hint);if(ref)result.prepend(node('small','#'+ref.slice(-8).toUpperCase()));overview();busy=false;sync('请在离开此页前复制邀请码。');
     }catch(error){busy=false;sync(error.message)}
   });
   invite.append(node('p','每个邀请码限用一次，24 小时内有效。保存邀请制后即可生成。'),generate,result);
