@@ -63,7 +63,7 @@ function openStore(options){
   const db=new DatabaseSync(options.filename);
   try{return initialize(db,options)}catch(error){db.close();throw error}
 }
-function initialize(db,{owner,origin,team=false,title,description,ownerName='站长',seed=[],addon,imageQuotaBytes=Number(process.env.GRAY_IMAGE_QUOTA_MIB??100)*1048576}){
+function initialize(db,{owner,origin,userCards=false,team=false,title,description,ownerName='站长',seed=[],addon,imageQuotaBytes=Number(process.env.GRAY_IMAGE_QUOTA_MIB??100)*1048576}){
   db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
   // Refuse to attach sample identities to a real archive, or to open a review DB as a public one.
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").get()){
@@ -139,7 +139,7 @@ function initialize(db,{owner,origin,team=false,title,description,ownerName='站
       if(!fn())return;
       const links=new Map(),songs=new Set();
       function sleeve(id){songs.add(id);return '/art/albums/'+id+'.jpg'}
-      return {pages:buildPublic(published(),{optimized:true,origin,title,description,redirects:links,sleeve}),links,songs};
+      return {pages:buildPublic(published(),{optimized:true,gray_user_cards:userCards&&!addon,origin,title,description,redirects:links,sleeve}),links,songs};
     });
     if(next){site=next.pages;redirects=next.links;albums=next.songs}
   }
@@ -157,7 +157,7 @@ function initialize(db,{owner,origin,team=false,title,description,ownerName='站
         save({owner,byline:ownerName,legacy,working,preview:working,version:1,review:false,deleted:false});
       }
     }else check(!seed.length||addon,'只能将文章导入全新的数据库',409);
-    if(addon)extension=addon.open({db,one,query,run,atomic,quota,member,setMember,discussionIndex,site:()=>site},!prior);
+    if(addon)extension=addon.open({db,one,query,run,atomic,quota,member,setMember,profile,discussionIndex,site:()=>site},!prior);
     quota.init();
     return true;
   });
@@ -348,7 +348,7 @@ function initialize(db,{owner,origin,team=false,title,description,ownerName='站
   }
   // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
   function discussionIndex(){
-    const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title,
+    const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title, json_extract(data,'$.preview.date') AS date,
       (SELECT stamp FROM article_access WHERE article_access.id=articles.id) AS stamp,
       COALESCE(purges,0) AS generation FROM articles LEFT JOIN
       (SELECT target,COUNT(*) AS purges FROM events WHERE action='purge' GROUP BY target) ON target=id

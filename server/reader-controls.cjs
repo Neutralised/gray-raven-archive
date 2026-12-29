@@ -64,6 +64,7 @@ function operate(db,id,state,reason,confirm,expected,self=false){
       run('DELETE FROM likes WHERE account=? OR no IN (SELECT no FROM comments WHERE account=?)',id,id);
       for(const table of ['comments','avatars','applications','github_accounts','verified_phones','submissions'])run(`DELETE FROM ${table} WHERE account=?`,id);
       run("DELETE FROM image_usage WHERE account=? AND kind='avatar'",id);
+      if(get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='introductions'"))run('DELETE FROM introductions WHERE account=?',id);
       run("UPDATE accounts SET handle=?,name='已注销',digest=NULL,salt=NULL WHERE id=?",'@closed-'+id,id);
     }
     run('INSERT OR REPLACE INTO reader_controls VALUES(?,?,?,?)',id,state==='unbind'?'normal':state,Date.now(),reason);

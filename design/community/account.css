@@ -316,3 +316,12 @@ html[data-palette=dark] #gray-archive-preview[data-community] {
   & .gu-agree {display:flex;align-items:center;gap:10px;cursor:pointer}
   & .gu-agree input[type=checkbox] {appearance:auto;min-height:0;height:17px;width:17px;flex:none;accent-color:#23689c;margin:0;padding:0}
 }
+#gray-archive-preview[data-user-cards] {
+  & .gu-person,& [data-byline]:not([hidden]) {display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+  & [data-byline] {--size:28px;margin-right:14px}
+  & .gu-person:is(:hover,:focus-visible),& [data-byline]:hover {color:var(--ga-link,#1675b8)}
+  & .gu-comment.gu-with-person {grid-template-columns:minmax(0,1fr)}
+  & .gu-event.gu-with-person .gu-event-main {grid-column:1/3}
+  & .gu-person .gu-avatar {align-self:center}
+  @media(max-width:760px){& .gu-event.gu-with-person .gu-event-actions {grid-column:1/-1}}
+}

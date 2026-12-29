@@ -212,7 +212,7 @@ if(require.main===module){
   const {origin,port}=require('./connection.cjs').connection(env,8787);
   check([undefined,'0','1'].includes(env.GRAY_TEAM),'GRAY_TEAM 仅接受 0 或 1',400);
   const folder=path.resolve(env.GRAY_DATA||'.gray');fs.mkdirSync(folder,{recursive:true,mode:0o700});
-  createServer({origin,owner:env.GRAY_OWNER,ownerName:env.GRAY_NAME,title:env.GRAY_TITLE,team:env.GRAY_TEAM==='1',trustProxy:env.GRAY_TRUST_PROXY==='1',
+  createServer({origin,owner:env.GRAY_OWNER,ownerName:env.GRAY_NAME,title:env.GRAY_TITLE,userCards:env.GRAY_USER_CARDS==='1',team:env.GRAY_TEAM==='1',trustProxy:env.GRAY_TRUST_PROXY==='1',
     filename:path.join(folder,'archive.sqlite'),clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET})
     .listen(port,'127.0.0.1',()=>console.log('灰域档案 '+origin));
 }

@@ -8,7 +8,7 @@ if(notice)notice.onclick=()=>sheet(root,{title:'使用与隐私说明',caption:b
   content:`<div class="gu-notice">
     <h3>阅读与使用</h3><p>公开文章可直接阅读。请尊重作者署名和版权。请勿发布违法、侵权、骚扰信息或他人隐私。${root.hasAttribute('data-owner-only')?'当前仅站长发布文章，公众注册、投稿、评论、回复和点赞暂未开放。':'评论和回复会自动审核，站长可隐藏违规内容。'}</p>
     ${root.hasAttribute('data-phone-signup')&&root.dataset.registration==='invite'?'<p>注册需一次性邀请码及本人手机短信验证。验证后可在开放互动的文章下评论、回复或点赞。请勿冒用身份、刷屏或操纵点赞。违规内容可被拒发或删除，重复或严重违规可被限制互动或停用账号。可通过下方邮箱提出申诉。</p>':''}
-    <h3>账号与互动</h3><p>登录使用会话 Cookie。站点保存账号资料、密码校验信息或已绑定的 GitHub 标识，以及评论、点赞和举报记录。昵称、头像与发言会向有阅读权限的人展示，点赞会通知对方。</p>
+    <h3>账号与互动</h3><p>登录使用会话 Cookie。站点保存账号资料、密码校验信息或已绑定的 GitHub 标识，以及评论、点赞和举报记录。昵称、头像与发言会向有阅读权限的人展示，点赞会通知对方。${root.hasAttribute('data-user-cards')?'公开名片展示昵称、头像、公开身份、公开文章和获赞总数。'+(root.hasAttribute('data-card-bio')?'一句话介绍会自动审核，提交后公开，可随时清空或举报。':''):''}</p>
     ${root.hasAttribute('data-phone-enabled')?'<h3>手机验证</h3><p>绑定时通过阿里云号码认证服务发送、核验短信。本站加密保存绑定号码，用于账号去重、互动核验、找回密码、换绑和注销。换绑或注销后删除旧号码，轮换备份可能延迟清除。号码不会公开。可通过下方邮箱申请撤回同意。</p>':''}
     <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。为保障安全，本站记录访问时间、网络地址和端口、请求标识、操作类型、结果及相关账号编号。被替换、撤回或彻底删除的已发布文章及删除的评论不再以原版本公开展示，安全记录中保留相关文本和处置记录。上述安全记录按 190 天轮换，备份可能延后清除。安全日志不记录密码、登录凭据或完整查询参数。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，站长另存加密备份。删除后的数据可能延后从备份清除。</p>
     <h3>联系与举报</h3><p>如需投诉、举报或申诉，请提供页面链接、发生时间和事由。站长登记后会核查、处置并向可联系的提交人反馈。请勿发送密码、短信验证码或无关身份证件。如需查询、更正、删除个人信息或注销账号，请联系站长核实处理。</p><a></a>
@@ -25,11 +25,14 @@ let user,revision=0,cropping=false;
 const node=(tag,text,cls)=>{
   const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;
 };
-function avatar({id,name,avatar:src}){
+function avatarColor({id,publicId}){
+  return colors[publicId?parseInt(publicId.slice(0,6),16)%colors.length:(Number(id||1)-1)%colors.length];
+}
+function avatar({id,publicId,name,avatar:src}){
   const el=node('i','','gu-avatar');el.setAttribute('aria-hidden','true');
   const text=name.trim();
   el.textContent=graphemes?.segment(text).containing(0)?.segment||Array.from(text)[0]||'?';
-  el.style.backgroundColor=colors[(Number(id)-1)%colors.length];
+  el.style.backgroundColor=avatarColor({id,publicId});
   if(typeof src==='string'&&src){
     const img=new Image();img.alt='';img.onerror=()=>img.remove();img.src=src;el.append(img);
   }
@@ -49,6 +52,25 @@ function button(text,click,cls='aw-btn'){
   const el=node('button',text,cls);el.type='button';el.onclick=safe(click);return el;
 }
 if(studio)for(const dialog of root.querySelectorAll('#operation,#output,#access'))decorateGrayDialog(dialog);
+const hasCards=!studio&&root.hasAttribute('data-user-cards');
+let cardRequest=0;
+async function openCard(publicId,link){
+  const ticket=++cardRequest,valid=()=>ticket===cardRequest;
+  try{
+    const [mod,person]=await Promise.all([import('../extensions/card.js'),api('card?id='+encodeURIComponent(publicId)),ready]);
+    const own=user?.publicId===publicId;
+    const edit=own?()=>{if(one('[data-panel=me]').hidden)location.assign('/#me');else one('[data-rename]').click()}:null;
+    const flag=!own&&user&&person.bio?safe(async()=>{
+      const result=await sheet(root,{title:'举报这段介绍？',caption:person.bio,confirm:'举报',submit:()=>api('report-bio',{publicId,body:person.bio})});
+      if(result)report(Error('已提交站长核查。'));
+    }):null;
+    await mod.showCard(root,person,{valid,edit,report:flag,color:avatarColor(person)});
+  }catch(error){if(valid()){if(link)location.assign(link);else report(error)}}
+}
+function personButton(person){
+  const el=button('',()=>openCard(person.publicId),'gu-person');
+  el.setAttribute('aria-haspopup','dialog');el.append(avatar(person),node('strong',person.name));return el;
+}
 function hideMenu(){
   const trigger=one('.gu-trigger');if(!trigger)return;
   trigger.setAttribute('aria-expanded','false');one('.gu-menu').hidden=true;
@@ -203,11 +225,20 @@ function showProfile(data){
   for(const key of ['published','drafts','comments'])one('.gu-stats [data-'+key+']').textContent=data[key];
   one('[data-permission]').textContent=u.role==='reader'?(request?'已提交申请，等待站长审核':'尚未开通写作权限'):'已开通写作权限';
   one('[data-help]').textContent={owner:'你可以管理站点文章，在消息通知中审核写作申请。',editor:'你可以撰写文章、审阅投稿和发布文章。',author:'你可以撰写并提交文章，审核通过后公开。',reader:request||'告诉站长你想写的内容。申请通过后即可提交稿件。'}[u.role];
+  const edit=options=>safe(async()=>{const result=await sheet(root,options);if(result){header(result.user);showProfile(result)}});
+  if(hasCards){
+    const actions=one('.gu-profile .gu-buttons');
+    actions.querySelectorAll('[data-card-action]').forEach(b=>b.remove());
+    const add=(label,fn)=>{const b=button(label,fn);b.dataset.cardAction='';actions.append(b)};
+    add('我的名片',()=>openCard(u.publicId));
+    if(data.bio!==undefined)add('一句话介绍',edit({title:'一句话介绍自己',caption:'最多 32 个字符，审核通过后公开。留空恢复「请多多指教」。',
+        content:'<input name="bio" maxlength="512" aria-label="一句话介绍" placeholder="请多多指教" autofocus>',
+        setup:f=>{f.elements.bio.value=data.bio},submit:v=>api('bio',v)}));
+  }
   const apply=one('[data-apply]');apply.hidden=u.role!=='reader';apply.textContent=request?'撤回申请':'申请写作权限';
   if(u.role==='reader'&&!request&&root.dataset.applications==='false'){
     apply.hidden=true;one('[data-help]').textContent='站长暂时关闭了写作申请。';
   }
-  const edit=options=>safe(async()=>{const result=await sheet(root,options);if(result){header(result.user);showProfile(result)}});
   apply.onclick=edit(request?{title:'撤回写作申请？',caption:request,confirm:'撤回',submit:()=>api('apply',{withdraw:true})}:
     {title:'申请写作权限',caption:'站长审核后，结果会出现在消息通知中。',content:'<textarea aria-label="写作方向" name="text" placeholder="想分享的主题或写作计划" rows="4" maxlength="240" required autofocus></textarea>',confirm:'提交申请',submit:v=>api('apply',v)});
   one('[data-rename]').onclick=edit({title:'请输入昵称',caption:'1 至 16 个字符，评论中会显示这个名字。',
@@ -270,7 +301,7 @@ async function refresh(position,move=false){
         history.replaceState({...history.state,activity:{view,filter,at}},'');
       }
       const turn=next=>{if(!panel.hidden)return refresh({filter,...next},true)};
-      activity.render(list,view,data,{api,avatar,button,node,sheet,root,pager,turn,refresh:()=>turn(at?{at}:{})});
+      activity.render(list,view,data,{api,avatar,personButton,button,node,sheet,root,pager,turn,refresh:()=>turn(at?{at}:{})});
       if(move){
         list.tabIndex=-1;list.focus({preventScroll:true});list.scrollIntoView({block:'start',behavior:'instant'});
       }
@@ -319,6 +350,12 @@ if(!studio){
     observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
     one('.ga-metadata .gu-like')?.remove();
     if(!article||(article.locked&&!article.unlocked))return;
+    if(hasCards&&article.profile&&article.byline){
+      const link=one('[data-byline]'),url=link.href;
+      link.setAttribute('aria-haspopup','dialog');
+      link.replaceChildren(avatar({publicId:article.profile,name:article.byline,avatar:'/account/portrait/'+article.profile+'.png'}),article.byline);
+      link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();openCard(article.profile,url)}};
+    }
     if(root.dataset.discussion!=='closed'&&!root.hasAttribute('data-owner-only'))Promise.all([ready,api('likes?post='+encodeURIComponent(article.slug))]).then(([,state])=>{
       if(version===serial)one('.ga-metadata').append(likeButton(article.slug,state));
     }).catch(e=>{if(version===serial&&!article.locked)report(e)});
@@ -328,7 +365,7 @@ if(!studio){
       observer?.disconnect();
       try{
         const [mod]=await Promise.all([import('./comments.js'),ready]);
-        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,button,node,sheet,root,pager,likeButton},comment);
+        if(version===serial)await mod.mount(box,article.slug,{api,user,sign,avatar,personButton,button,node,sheet,root,pager,likeButton},comment);
       }catch(e){if(version===serial)box.textContent=e.message}
     }
     // Deep links must mount the thread even when the reader starts several screens above it.
@@ -337,6 +374,7 @@ if(!studio){
     observer.observe(box);
   }
   const fragment=()=>/^#comment-(\d+)$/.exec(location.hash)?.[1];
+  if(hasCards)for(const event of ['ga:article','ga:view','ga:relock'])root.addEventListener(event,()=>++cardRequest);
   root.addEventListener('ga:relock',()=>watch());
   root.addEventListener('ga:article',({detail})=>watch(detail.article,detail.comment||(detail.initial&&fragment())));
   root.addEventListener('ga:view',e=>{if(e.detail.view!=='reading')watch()});

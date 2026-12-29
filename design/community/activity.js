@@ -1,5 +1,5 @@
 // Loaded only for inbox, personal history and report records.
-export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh,pager,turn}){
+export function render(list,view,data,{api,avatar,personButton,button,node,sheet,root,refresh,pager,turn}){
   const mine=view==='my-comments',inbox=view==='messages',reports=view==='moderation';
   const link=(label,view,cls='gu-text')=>{
     const a=node('a',label,cls);a.href='/#'+view;a.dataset.view=view;return a;
@@ -64,7 +64,8 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
     row.dataset.record=item.no;
     if(inbox){
       const label=like?' 赞了你的'+(articleLike?'文章':reply?'回复':'评论'):(reply?' 回复了你的评论':' 评论了你的文章');
-      row.append(avatar(item));head.append(node('b',item.name+label));
+      if(item.publicId){row.classList.add('gu-with-person');head.append(personButton(item),node('b',label))}
+      else{row.append(avatar(item));head.append(node('b',item.name+label))}
     }else if(reports){
       row.append(avatar(item));head.append(node('b',item.name),node('span',live?'收到举报':'已隐藏','gu-status'));
     }else{
@@ -90,7 +91,20 @@ export function render(list,view,data,{api,avatar,button,node,sheet,root,refresh
   function show(filter){
     if(!inbox)feed.replaceChildren();
     for(const item of items)if(filter(item))feed.append(card(item));
-    if(!feed.childElementCount)feed.append(node('p',inbox?'暂时没有新消息。':reports?'暂无相关举报记录。':'这里还没有评论。','gu-line'));
+    if(!feed.childElementCount)feed.append(node('p',inbox?'暂时没有新消息。':reports?'暂无相关评论举报。':'这里还没有评论。','gu-line'));
+  }
+  if(reports&&data.introductions?.length){
+    const pending=node('section','');pending.append(node('h3','待审简介'));
+    list.prepend(pending,node('h3','评论举报'));
+    for(const intro of data.introductions){
+      const line=node('div','','gu-line'),actions=node('div','','gu-buttons');
+      line.append(node('b',intro.name+' · 简介举报'),node('p',intro.body),actions);
+      for(const clear of [false,true])actions.append(button(clear?'清除简介':'保留',async()=>{
+        const done=await sheet(root,{title:clear?'清除这段介绍？':'保留这段介绍？',caption:intro.body,submit:()=>api('decide-bio',{revision:intro.revision,clear})});
+        if(done)await refresh();
+      }));
+      pending.append(line);
+    }
   }
   if(inbox)show(()=>true);
   else{

@@ -12,8 +12,9 @@ function nickname(value){
   const name=field(value,16);check(!assess(name),'请换一个适合公开展示的昵称。',422);return name;
 }
 function community(store,login,{branding,prefix='/account/',flags='',sample,site,trustProxy=false,previewMail}={}){
-  const {accounts,comments,identity,recovery,phones}=store.extension;
+  const {accounts,comments,identity,recovery,phones,cards}=store.extension;
   const {policy}=accounts;
+  if(cards)flags+=' data-user-cards'+(cards.bio?' data-card-bio':'');
   const restricted=!!branding?.ownerOnly;
   const restriction='本站仅限站长管理，公众注册及互动暂未开放。';
   if(store.extension.operations)flags+=' data-operations';
@@ -27,18 +28,20 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   const role=a=>store.member(a.id)?.role||'reader';
   function session(a){
     if(!a)return null;
-    const reviewCount=a.id==='1'?comments.reported():0;
+    const reviewCount=a.id==='1'?comments.reported()+(cards?.count()||0):0;
     const unread=accounts.unread(a.id)+reviewCount+(a.id==='1'?accounts.pendingCount():0);
-    return {...a,role:role(a),unread,reviewCount};
+    return {...a,...(cards?{publicId:cards.profile(a.id)}:{}),role:role(a),unread,reviewCount};
   }
   function details(a){
-    return {user:session(a),storage:store.storage(a.id),request:accounts.request(a.id),...accounts.stats(a.id),comments:comments.count(a)};
+    return {...(cards?.bio?{bio:cards.getBio(a.id)}:{}),user:session(a),storage:store.storage(a.id),request:accounts.request(a.id),...accounts.stats(a.id),comments:comments.count(a)};
   }
   function inbox(a,input,canRead){
     const result=comments.readNotes(a.id,input,canRead);
+    cards?.project(result.notes,a.id);
     return {...result,user:session(a),requests:a.id==='1'?accounts.pending():[],remaining:accounts.unread(a.id)};
   }
   const assets=['community/settings.js','community/settings.css','community/account.js','community/account.css','community/comments.js','community/crop.js','community/activity.js'];
+  if(cards)assets.push('extensions/card.js','extensions/card.css');
   if(phones)assets.push('community/phone.js');
   if(identity)assets.push('community/security.js');
   if(recovery)assets.push('community/verification.js');
@@ -98,7 +101,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       }
       const key=route.slice(prefix.length);
       if(!post&&assets.includes(key))return publicAsset(req,res,key);
-      check(!key.startsWith('community/'),'找不到该页面',404);
+      check(!key.startsWith('extensions/')&&!key.startsWith('community/'),'找不到该页面',404);
       const crop=/^backgrounds\/([a-f0-9]{64})\/(wide|tall)\.jpg$/.exec(key);
       if(!post&&crop){
         const bytes=accounts.background(crop[1],crop[2]);check(bytes,'背景已更新',404);
@@ -109,6 +112,11 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         return send('avatar.png',image);
       }
       const a=accounts.account(login.accountId(req));
+      if(cards&&!post&&key==='card')return json(cards.read(url.searchParams.get('id'),a?.id));
+      if(cards&&!post&&key.startsWith('portrait/')){
+        const ref=/^portrait\/([a-f0-9-]{36})\.png$/.exec(key)?.[1];
+        const bytes=cards.image(ref,a?.id);return send('avatar.png',bytes,bytes?200:204);
+      }
       if(!post&&phones&&key==='github-registration'){
         const {ref,remote}=login.registration(req);return json({ref,subject:remote});
       }
@@ -154,6 +162,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(!post&&key==='likes')return json(comments.rating(params.post,a,canRead));
       if(!post&&key==='comments'){
         const result=comments.thread(params.post,a,params,canRead);
+        cards?.thread(result.items,a?.id,params.post);
         return json(params.window==='1'?result:result.items);
       }
       if(post&&key==='sample'&&sample){
@@ -188,7 +197,18 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(post&&key==='logout'){login.logout(req,res);return json(null)}
       if((!identity&&key==='security')||(!sample&&key==='sample'))check(false,'没有此操作',404);
       check(a,'请先登录',401);
-      if(key==='readers'&&store.extension.readers){
+      if(cards?.bio&&post&&['bio','report-bio','decide-bio'].includes(key)){
+        if(key==='decide-bio'){
+          check(a.id==='1','仅站长可处理举报。');cards.decide(input);return json({ok:true});
+        }
+        check(!restricted||a.id==='1',restriction);
+        check(store.extension.readerState(a.id)==='normal','账号互动已受限。');
+        limit(key+':'+a.id,6);
+        if(key==='report-bio'){cards.report(input.publicId,a.id,input.body);return json({ok:true})}
+        if(phones&&input.bio)check(phones.linked(a.id),'请先绑定手机。');
+        cards.save(a.id,input.bio);return json(details(a));
+      }
+      if(key==='readers' &&store.extension.readers){
         check(a.id==='1','仅站长可管理读者。');
         if(!post)return json(store.extension.readers.list(params.before));
         store.extension.readers.change(input);
@@ -242,7 +262,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       }
       if(!post&&key==='me')return json(details(a));
       if(!post&&key==='my-comments')return json({user:session(a),...comments.history(a,params,canRead)});
-      if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params,canRead)});
+      if(!post&&key==='moderation')return json({user:session(a),...comments.review(a,params,canRead),...(cards?.bio&&a.id==='1'?{introductions:cards.reports()}:{})});
       check(post,'没有此操作',404);
       if(key==='like')return json(comments.like(a,input,canRead));
       if(key==='comment'){

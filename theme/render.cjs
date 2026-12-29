@@ -91,7 +91,7 @@ function personalize(html,user,ids){
 }
 function catalog(data){return 'const GrayPublic='+JSON.stringify(data).replaceAll('<','\\u003c')+';'}
 let online;
-function buildPublic(posts,{optimized=false,origin,root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
+function buildPublic(posts,{optimized=false,gray_user_cards=false,author,origin,root='/',title='灰域档案',redirects,sleeve,description='这里收录已发布的文章。'}={},keys=process.env){
   if(!/^\/(?:[\w-]+\/)*$/.test(root))throw Error('请使用 / 或 /blog/ 形式的站点根路径');
   const metadata=meta.publication(root,title,origin);
   const output=new Map(assets),articles=Object.create(null),search=Object.create(null);
@@ -99,8 +99,11 @@ function buildPublic(posts,{optimized=false,origin,root='/',title='灰域档案'
     online??=require('./reader-assets.cjs').readerAssets(shell,assets);
     for(const [file,data] of online.files)output.set(file,data);
   }
+  const cards=gray_user_cards===true;
+  if(cards)for(const file of ['extensions/static-card.js','extensions/card.js','extensions/card.css'])output.set(file,read(file));
   const base=(optimized?online.shell:shell).replace(/(src|href)="((?:shared|blog)\/|catalog\.js)/g,`$1="${root}$2`)
     .replaceAll('灰域档案 · 设计与开发笔记','灰域档案').replaceAll('灰域档案',()=>escape(title))
+    .replace('</head>',cards?`<script type="module" src="${root}extensions/static-card.js"></script></head>`:'</head>')
     .replace('<p data-description></p>',()=>'<p>'+escape(description)+'</p>');
   function include(name,img){output.set('media/'+name,Buffer.from(img.src.split(',')[1],'base64'))}
   for(const post of posts){
@@ -137,6 +140,7 @@ function buildPublic(posts,{optimized=false,origin,root='/',title='灰域档案'
     }
     articles[id]={title:post.title,lead:post.description,date,priority,tags,tag:tags[0],category:category||'未分类',
       slug:id,show_cover:visible,cover_id:id,cover_type:style,cover,url,byline:post.byline||'',profile:post.profile||''};
+    if(cards&&!post.profile&&typeof author==='string'&&author.trim()&&!post.byline)Object.assign(articles[id],{byline:author.trim(),profile:'site-author'});
     if(post.legacy)require('./legacy.cjs').publishLegacy(output,redirects,root,post.legacy,url);
     const text=render(body,{root,assets:post.assets||{},include,legacy:post.legacy,search,id,sleeve,article:articles[id]});
     const page=base.replace(/(<div id="gray-archive-preview"[^>]*?data-public )/,`$1data-initial="${id}" `)

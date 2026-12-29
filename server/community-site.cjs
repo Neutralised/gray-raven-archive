@@ -38,7 +38,9 @@ function siteStore(options){
     const phones=require('./phone.cjs').openPhones(store,options.phone,options.clock);
     const audit=require('./audit.cjs').openAudit(store,options.trustProxy);
     const readers=phones&&require('./reader-controls.cjs').dashboard(store,phones);
-    return {accounts,identity,recovery,phones,audit,readers,operations:require('./operations.cjs').operations(store,options,phones),readerState:require('./reader-controls.cjs').controls(store),comments:discussion(store,accounts,'1',audit),
+    const readerState=require('./reader-controls.cjs').controls(store);
+    const cards=options.userCards?require('./public-cards.cjs').publicCards(store,{accounts,readerState},!!options.cardBio):null;
+    return {cards,accounts,identity,recovery,phones,audit,readers,operations:require('./operations.cjs').operations(store,options,phones),readerState,comments:discussion(store,accounts,'1',audit),
       onMemberChange:accounts.onMemberChange,ownerName:()=>accounts.account('1').name};
   }};
   return {...options,owner:'1',ownerName,team:true,addon};
@@ -58,10 +60,11 @@ function deployment(env){
   check(['127.0.0.1','0.0.0.0'].includes(host),'GRAY_LISTEN 仅支持本机回环或容器监听地址',400);
   check(host==='127.0.0.1'||env.GRAY_TRUST_PROXY!=='1','容器监听时请关闭本机反代信任',400);
   check(['0','1',undefined].includes(env.GRAY_OWNER_ONLY),'GRAY_OWNER_ONLY 仅接受 0 或 1',400);
+  for(const key of ['GRAY_USER_CARDS','GRAY_CARD_BIO'])check([undefined,'0','1'].includes(env[key]),key+' 仅接受 0 或 1',400);
   const sitePreset=env.GRAY_SITE_PRESET||'default';
   check(['default','dev'].includes(sitePreset),'GRAY_SITE_PRESET 仅支持 default 或 dev',400);
   const filename=path.resolve(env.GRAY_DATA||'.gray','community-site','community.sqlite');
-  return {port,host,filename,sitePreset,backups:require('./backups.cjs').settings(env),phone:require('./phone.cjs').configuration(env),ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
+  return {port,host,filename,sitePreset,userCards:env.GRAY_USER_CARDS==='1',cardBio:env.GRAY_CARD_BIO==='1',backups:require('./backups.cjs').settings(env),phone:require('./phone.cjs').configuration(env),ownerOnly:env.GRAY_OWNER_ONLY==='1',origin,imageQuotaBytes,mailer:mailGateway(env),ownerGitHub:env.GRAY_OWNER,ownerName:env.GRAY_NAME,
     title:env.GRAY_TITLE,icp:env.GRAY_ICP,contact:env.GRAY_PUBLIC_EMAIL,police:env.GRAY_POLICE,clientId:env.GITHUB_CLIENT_ID,secret:env.GITHUB_CLIENT_SECRET,trustProxy:env.GRAY_TRUST_PROXY==='1'};
 }
 if(require.main===module){

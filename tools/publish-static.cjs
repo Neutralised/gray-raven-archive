@@ -34,7 +34,7 @@ function fromSite(file){
   }finally{db.close()}
 }
 function allowed(file){
-  return isThemeAsset(file)||['index.html','404.html','robots.txt','sitemap.xml','_headers','catalog.js','search.json','blog/legacy.js'].includes(file)||
+  return isThemeAsset(file)||['extensions/card.js','extensions/static-card.js','extensions/card.css','index.html','404.html','robots.txt','sitemap.xml','_headers','catalog.js','search.json','blog/legacy.js'].includes(file)||
     /^(?:posts\/[a-z0-9-]{1,80}\/index\.html|art\/albums\/\d{1,18}\.jpg|media\/[a-f0-9]{64}\.(?:jpg|png|webp))$/.test(file)||
     (file.endsWith('/index.html')&&legacyPath(file)===file.slice(0,-10));
 }
@@ -72,7 +72,7 @@ async function publish(kind,source,{folder=home,title=process.env.GRAY_TITLE,ori
     log(`稿件 · 排除 ${imported.skipped.length} 篇，${posts.filter(p=>!p.legacy).length} 篇没有旧址。`);
   }
   check(posts.every(p=>!p.protected&&!p.sealed),'仅可发布公开文章。');
-  const pages=await buildStatic(posts,{title,origin},path.join(folder,'albums'),get);
+  const pages=await buildStatic(posts,{title,origin,gray_user_cards:process.env.GRAY_USER_CARDS==='1',author:process.env.GRAY_NAME},path.join(folder,'albums'),get);
   pages.set('_headers',headers);
   const releases=path.join(folder,'releases');
   fs.mkdirSync(releases,{recursive:true,mode:0o700});

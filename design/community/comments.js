@@ -1,5 +1,5 @@
 // Fetched near the thread, or immediately when a link targets a specific comment.
-export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,root,pager,likeButton},comment){
+export async function mount(box,post,{api,user,sign,avatar,personButton,button,node,sheet,root,pager,likeButton},comment){
   const target=node('div','');box.replaceChildren(target);
   const title=node('h2','评论'),list=node('div','','gu-thread'),form=node('form','','gu-compose');
   const field=node('textarea',''),reply=node('div','','gu-reply'),submit=node('button','发表评论','aw-btn');
@@ -52,14 +52,15 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
       const row=node('div','','gu-comment'),body=node('div',''),head=node('div','','gu-comment-head');
       row.id='comment-'+entry.no;
       const byline=node('div','','gu-comment-byline');
-      byline.append(node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
+      const mine=entry.mine??(user?.id===entry.id);
+      byline.append(entry.publicId?personButton(entry):node('strong',entry.name),node('time',new Date(entry.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
       head.append(byline);
       if(!closed&&!root.hasAttribute('data-owner-only'))head.append(likeButton(post,entry,entry.no));
       if(user&&!closed)head.append(button('回复',()=>{
         parent=entry.no;feedback.textContent='';submit.textContent='发表回复';
         reply.replaceChildren('回复 '+entry.name,button('取消回复',reset,'gu-text'));field.focus();
       },'gu-text'));
-      if(user&&user.id!==entry.id&&user.role!=='owner'){
+      if(user&&!mine&&user.role!=='owner'){
         const flag=button(entry.reported?'已举报':'举报',async()=>{
           const result=await sheet(root,{title:'举报评论',caption:'请选择原因，系统会重新检查这条评论。',confirm:'提交举报',
             content:'<select name="reason" aria-label="举报原因" required autofocus><option>攻击或骚扰</option><option>危险内容</option><option>泄露隐私</option><option>广告或垃圾信息</option><option>其他</option></select>',
@@ -67,8 +68,8 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
           if(result)await load(entry.no);
         },'gu-text');flag.disabled=entry.reported;head.append(flag);
       }
-      if(user&&(user.id===entry.id||user.role==='owner')){
-        const hide=user.id!==entry.id;
+      if(user&&(mine||user.role==='owner')){
+        const hide=!mine;
         head.append(button(hide?'隐藏':'删除',async()=>{
           const label=hide?'隐藏':'删除';
           const ok=await sheet(root,{title:label+'这条评论？',caption:entry.text,confirm:label,
@@ -78,7 +79,7 @@ export async function mount(box,post,{api,user,sign,avatar,button,node,sheet,roo
       }
       body.append(head);
       if(entry.reply)body.append(entry.parent?button('回复 '+entry.parent.name+'　/　'+entry.parent.text,()=>follow(entry.reply),'gu-quote gu-parent'):node('small','原评论已不可见','gu-quote'));
-      body.append(node('p',entry.text));row.append(avatar(entry),body);list.append(row);
+      body.append(node('p',entry.text));if(!entry.publicId)row.append(avatar(entry));else row.classList.add('gu-with-person');row.append(body);list.append(row);
     }
     if(top)list.append(pager(page,turn,true));
     if(move){
