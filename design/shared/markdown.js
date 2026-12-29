@@ -242,11 +242,27 @@ function createMarkdown(window) {
   },{alt:['paragraph']});
   md.renderer.rules.formula=(tokens,i,options,env)=>{
     const {markup,content}=tokens[i];
+    if(env.editor)env.formulaCount++;
     const fallback=()=>escape(markup+content+pairs.get(markup));
     if (!mathLoaded) {env.needsMath=true;return fallback()}
+    const displayMode=markup==='$$'||markup==='\\[';
+    const key=env.cache&&(displayMode?'D':'I')+content;
+    if(env.cache?.has(key))return env.cache.get(key);
     try {
-      return window.katex.renderToString(content,{displayMode:markup==='$$'||markup==='\\[',trust:false,
+      const html=window.katex.renderToString(content,{displayMode,trust:false,
         throwOnError:true,maxSize:20,maxExpand:500,strict:'ignore'});
+      if(env.cache){
+        const cost=key.length+html.length;
+        if(cost<=2000000){
+          while(cacheSize+cost>2000000){
+            const first=env.cache.keys().next().value;
+            cacheSize-=first.length+env.cache.get(first).length;
+            env.cache.delete(first);
+          }
+          env.cache.set(key,html);cacheSize+=cost;
+        }
+      }
+      return html;
     } catch {
       env.invalid=true;
       return '<code>'+fallback()+'</code>';
@@ -266,32 +282,126 @@ function createMarkdown(window) {
     if(['art/diagram.webp','art/route-study.webp'].includes(src))return '<img class="ga-local-art" src="'+src+'" alt="'+escape(tokens[i].content)+'">';
     return '<span>〔图片 · '+escape(tokens[i].content)+'〕</span>';
   };
-  let generation=0,coverTimer;
-  function preview(output,html){
-    output.innerHTML=html;
+  let generation=0,coverTimer,cacheSize=0,parts=[];
+  const formulas=new Map();
+  // Replacing a paragraph at the preview root can invalidate layout of every
+  // following formula. Keep matching containers and patch their children in place.
+  function compatible(a,b){
+    if(a.nodeType!==b.nodeType)return false;
+    if(a.nodeType===Node.TEXT_NODE)return true;
+    return a.nodeType===Node.ELEMENT_NODE&&a.namespaceURI===b.namespaceURI&&a.localName===b.localName&&
+      a.attributes.length===b.attributes.length&&[...b.attributes].every(attr=>a.getAttribute(attr.name)===attr.value);
+  }
+  function reconcile(node,fresh){
+    if(node.nodeType===Node.TEXT_NODE){node.data=fresh.data;return}
+    const old=[...node.childNodes],next=[...fresh.childNodes];
+    let i=0,a=old.length,b=next.length;
+    while(i<a&&i<b&&old[i].isEqualNode(next[i]))i++;
+    while(a>i&&b>i&&old[a-1].isEqualNode(next[b-1])){a--;b--}
+    for(;i<Math.min(a,b);i++){
+      if(old[i].isEqualNode(next[i]))continue;
+      if(compatible(old[i],next[i])&&!old[i].classList?.contains('katex'))reconcile(old[i],next[i]);
+      else old[i].replaceWith(next[i]);
+    }
+    for(let j=i;j<a;j++)old[j].remove();
+    for(let j=i;j<b;j++)node.insertBefore(next[j],old[a]||null);
+  }
+  // Resolve references and containers across the entire document before comparing
+  // rendered blocks. Never splice the source by blank lines or parse unsafe HTML.
+  function patch(output,tokens,env){
+    const chunks=[];
+    // HTML containers can span several hidden top-level paragraphs.
+    const full=tokens.some(t=>!t.level&&t.hidden);
+    if(full){
+      parts=[];output.innerHTML=md.renderer.render(tokens,md.options,env);return;
+    }
+    let start=0,depth=0;
+    for(let i=0;i<tokens.length;i++){
+      const token=tokens[i];
+      depth+=token.nesting;
+      if(!depth){
+        const html=md.renderer.render(tokens.slice(start,i+1),md.options,env);
+        if(html)chunks.push(html);
+        start=i+1;
+      }
+    }
+    let left=0,end=chunks.length,oldEnd=parts.length;
+    while(left<end&&chunks[left]===parts[left]?.html)left++;
+    while(end>left&&oldEnd>left&&chunks[end-1]===parts[oldEnd-1].html){end--;oldEnd--}
+    if(!parts.length)output.replaceChildren();
+    const next=parts.slice(0,left);
+    let cursor=left;
+    // Keep unchanged anchors in document order even when a distant edit adds
+    // or removes blocks. Lists of old indices handle duplicate paragraphs.
+    const indices=new Map();
+    for(let i=oldEnd-1;i>=left;i--){
+      const html=parts[i].html;
+      if(!indices.has(html))indices.set(html,[]);
+      indices.get(html).push(i);
+    }
+    function replaceUntil(stop,oldStop){
+      const aligned=stop-next.length===oldStop-cursor;
+      while(next.length<stop){
+        const html=chunks[next.length],part=parts[cursor];
+        const template=document.createElement('template');
+        template.innerHTML=html;
+        const nodes=[...template.content.childNodes];
+        if(aligned&&nodes.length===part.nodes.length&&nodes.every((n,j)=>compatible(part.nodes[j],n))){
+          for(const [j,node] of nodes.entries())if(!node.isEqualNode(part.nodes[j]))reconcile(part.nodes[j],node);
+          next.push({html,nodes:part.nodes});cursor++;
+        }else{
+          output.insertBefore(template.content,part?.nodes[0]||null);
+          next.push({html,nodes});
+          if(aligned){for(const node of part.nodes)node.remove();cursor++}
+        }
+      }
+      while(cursor<oldStop)for(const node of parts[cursor++].nodes)node.remove();
+    }
+    for(let i=left;i<end;i++){
+      const matches=indices.get(chunks[i]);
+      if(!matches)continue;
+      while(matches.length&&matches.at(-1)<cursor)matches.pop();
+      if(!matches.length)continue;
+      replaceUntil(i,matches.pop());
+      next.push(parts[cursor++]);
+    }
+    replaceUntil(end,oldEnd);
+    parts=next.concat(parts.slice(oldEnd));
+  }
+  function preview(output,source,env){
+    if(editor){
+      env.formulaCount=0;
+      patch(output,md.parse(source,env),env);
+      output.toggleAttribute('data-dense',env.formulaCount>=100);
+    }
+    else output.innerHTML=md.render(source,env);
     clearTimeout(coverTimer);
     if(editor&&window.GrayStudio)coverTimer=setTimeout(()=>{
       if(document.querySelector('#protection[data-locked]'))return;
-      for(const img of output.querySelectorAll('.ga-track-art[data-src]'))img.src=img.dataset.src;
+      for(const img of output.querySelectorAll('.ga-track-art[data-src]:not([src])'))img.src=img.dataset.src;
     },600);
   }
-  return async (source,output,indicator,allowAlbum=false,valid=()=>true)=>{
+  const render=async (source,output,indicator,allowAlbum=false,valid=()=>true)=>{
     const current=++generation;
-    const env={editor};
+    const env={editor,cache:editor?formulas:null};
     if(allowAlbum&&editor&&window.GrayStudio)env.sleeve=id=>'/studio/art/albums/'+id+'.jpg';
-    preview(output,md.render(source,env));
+    preview(output,source,env);
     indicator.textContent=env.invalid?'公式待补全':source?'已同步':'等待输入';
     if (!env.needsMath) return;
     indicator.textContent='正在排版公式';
     try {
       await loadMath();
       if (generation!==current||!valid()) return;
-      preview(output,md.render(source,env));
+      preview(output,source,env);
       indicator.textContent=env.invalid?'公式待补全':'已同步';
     } catch {
       if (generation===current&&valid()) indicator.textContent='公式资源缺失，显示原文';
     }
   };
+  render.reset=()=>{
+    generation++;clearTimeout(coverTimer);parts=[];formulas.clear();cacheSize=0;
+  };
+  return render;
 }
 const renderDraft=typeof window!=='undefined'?createMarkdown(window):null;
 if(typeof module!=='undefined')module.exports=createMarkdown;

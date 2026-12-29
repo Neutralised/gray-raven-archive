@@ -21,11 +21,16 @@ function draft(input,prior,user){
   check(validId(id)&&Number.isInteger(priority)&&priority>=0&&priority<=99,'标识或优先级无效',400);
   check(user.role==='owner'||priority===(prior?.priority||0));
   check(['terrain','signal','blueprint','auto','custom'].includes(style)&&typeof visible==='boolean','封面设置无效',400);
-  const image=style==='custom'?picture(input.image):null;
+  const image=style==='custom'?(prior?.image&&input.image===prior.image?prior.image:picture(input.image)):null;
   check(style!=='custom'||image,'请先选择封面',400);
   return {id,title:text(input.title,300),description:text(input.description,2000),tags:tags(input.tags),
     body:text(input.body,1000000),category:text(input.category,150),date:prior?.date||new Date().toISOString().slice(0,10),
     priority,visible,style,image};
+}
+// Seed/import field order may differ from the normalized editor payload.
+function sameDraft(a,b){
+  return a===b||!!a&&Object.keys(b).every(key=>key==='image'?a.image?.src===b.image?.src:
+    key==='tags'?JSON.stringify(a.tags)===JSON.stringify(b.tags):a[key]===b[key]);
 }
 const canReview=(user,row)=>user.role==='editor' && row.review && !row.deleted;
 const canSee=(user,row)=>user.role==='owner'||user.id===row.owner||canReview(user,row);
@@ -203,7 +208,9 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
   function changeMember(user,input){
     atomic(()=>{setMember(user,input);extension?.onMemberChange?.(input)});
   }
-  function change(user,{action,targets,value,data,confirmPublic},credential){
+  function change(user,{action,targets,value,data,confirmPublic,saveMode,reuseCover},credential){
+    let savedFields;
+    const compact=action==='save'&&(saveMode==='auto'||saveMode==='manual');
     const admin=user.role==='owner';
     check(Array.isArray(targets)&&targets.length>0&&targets.length<=100,'每次请选择 1 至 100 篇文章',400);
     check(new Set(targets.map(t=>t.id)).size===targets.length,'不能重复操作同一篇文章',400);
@@ -219,10 +226,20 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
         check(!row.deleted||['restore','purge'].includes(action));
         if(data!=null){
           check(targets.length===1&&['save','submit','publish'].includes(action)&&data.id===id);
+          // Only reuse the authenticated, version-checked record, never caller-supplied image bytes.
+          if(compact&&reuseCover===true){
+            check(data.style==='custom'&&old?.working.image&&data.image==null,'封面已变化，请刷新后再试',409);
+            data={...data,image:old.working.image};
+          }
           row.working=draft(data,row.working,user);
+          if(compact){
+            const {body,image,...fields}=row.working;
+            savedFields=fields;
+            if(reuseCover!==true)savedFields.image=image;
+          }
           for(const file of mediaNames(row.working.body))check(one('SELECT 1 FROM media WHERE name=? AND creator=?',file,user.id)||
             (old&&mediaNames(old.working.body).includes(file)),'正文图片缺失或无权使用',400);
-          if(own&&JSON.stringify(old?.working)!==JSON.stringify(row.working))row.review=false;
+          if(own&&!sameDraft(old?.working,row.working))row.review=false;
         }
         check(row.working,'缺少工作稿',400);
         const w=row.working;
@@ -249,7 +266,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
           }
           case 'save':
             check(data);
-            if(scheduled&&JSON.stringify(old.working)===JSON.stringify(w))
+            if(scheduled&&sameDraft(old.working,w))
               run('INSERT INTO publication_queue VALUES(?,?,?,?)',id,version+1,scheduled.due,scheduled.failed);
             break;
           case 'submit':check(team&&own&&!admin);row.review=true;break;
@@ -282,20 +299,39 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
           }
           default:check(false,'不支持的操作',400);
         }
-        const changed=old&&JSON.stringify(old.working)!==JSON.stringify(row.working);
+        // History stores previous working copies. A pinned revision already lives in
+        // articles until it is replaced, so a manual save never duplicates the head.
+        const changed=old&&!sameDraft(old.working,row.working);
+        const now=Date.now();
+        let archived=false;
         if(changed){
-          run('INSERT INTO history VALUES(?,?,?)',id,version,JSON.stringify(old.working));
-          run('DELETE FROM history WHERE id=? AND version NOT IN (SELECT version FROM history WHERE id=? ORDER BY version DESC LIMIT 20)',id,id);
+          const due=!old.checkpointAt||now-old.checkpointAt>=300000;
+          const prior=old.working;
+          const blank=!prior.title&&!prior.body&&!prior.description&&!prior.category&&!prior.tags.length&&
+            !prior.priority&&prior.style==='auto'&&prior.visible&&!prior.image;
+          if(!compact||old.keepWorking||(due&&!blank)){
+            const last=one('SELECT data FROM history WHERE id=? ORDER BY version DESC LIMIT 1',id);
+            if(!last||!sameDraft(JSON.parse(last.data),old.working)){
+              run('INSERT INTO history VALUES(?,?,?)',id,version,JSON.stringify(old.working));
+              run('DELETE FROM history WHERE id=? AND version NOT IN (SELECT version FROM history WHERE id=? ORDER BY version DESC LIMIT 20)',id,id);
+              archived=true;
+            }
+            row.checkpointAt=now;
+          }
+          delete row.keepWorking;
         }
+        if((compact&&saveMode==='manual')||['publish','submit','rollback'].includes(action))row.keepWorking=true;
         if(['publish','withdraw','trash','protection'].includes(action))savePolicy(id,access);
-        quota.sync(row,old,changed);
+        quota.sync(row,old,archived);
         row.version=version+1;save(row);log(user,action,id);
       }
       return rebuild;
     });
     const items=summaries(user,targets.map(t=>t.id));
     // Only the active editor needs the normalized draft, never the prior public body.
-    if(items.length===1&&(data!=null||action==='rollback'))items[0].working=get(items[0].working.id).working;
+    if(items.length===1&&(data!=null||action==='rollback')){
+      items[0].working=savedFields||get(items[0].working.id).working;
+    }
     return {storage:quota.usage(user.id),items};
   }
   // One due item per tick. Reuse publication checks and the atomic public rebuild.

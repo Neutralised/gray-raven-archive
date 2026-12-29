@@ -24,6 +24,7 @@ change(author,'save',id,0,data);
 assert(!JSON.stringify(store.list(author)).includes(data.body));
 assert.equal(store.detail(author,id).working.body,data.body);
 fails(()=>store.detail(other,id));fails(()=>store.detail(editor,id));
+fails(()=>store.change(other,{action:'save',targets:[{id,version:1}],data:{...data,style:'custom',image:null},saveMode:'auto',reuseCover:true}));
 assert.equal(store.list(editor).items.length,0);assert.equal(store.list(other).items.length,0);
 for(const role of [editor,other])fails(()=>change(role,'save',id,1,data));
 fails(()=>change(author,'save',id,0,data),409);

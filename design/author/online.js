@@ -69,11 +69,19 @@ window.GrayStudio=(()=>{
     busy=true;
     try{
       // Only update records in this operation. Keep other local versions for conflict checks.
-      const {items,storage:usage}=await api('change',{action,targets,value,data,...options});
+      const compact=action==='save'&&!!options.saveMode;
+      const reuseCover=compact&&data.style==='custom'&&!!data.image&&
+        data.image.src===library.rows.get(data.id)?.working.image?.src;
+      const payload=reuseCover?{...data,image:null}:data;
+      const {items,storage:usage}=await api('change',{action,targets,value,data:payload,...options,reuseCover});
       storage(usage);
       for(const id of ids)if(!items.some(row=>row.working.id===id))library.rows.delete(id);
       for(const row of items){
         const id=row.working.id,previous=library.rows.get(id);
+        if(compact){
+          row.working.body=data.body;
+          if(reuseCover)row.working.image=data.image;
+        }
         if(previous&&['schedule','unschedule','return','protection'].includes(action))row.working=previous.working;
         library.rows.set(id,normalize(row));
       }

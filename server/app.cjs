@@ -117,7 +117,7 @@ function createServer(options,provider=github(options),setup){
             const current=login.current(req);check(current?.id===user.id,'请重新登录后再试',401);
             return json(store.change(current,input,key));
           }
-          const cover=input.data?.style==='custom'&&!store.sameCover(user,input.data);
+          const cover=input.data?.style==='custom'&&input.data.image&&!store.sameCover(user,input.data);
           if(upload||cover){
             const image=await uploadImage(upload?input.image:input.data.image);
             // Recheck the same session after asynchronous decoding, before entering a synchronous transaction.
