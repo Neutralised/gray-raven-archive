@@ -14,6 +14,7 @@ function controls({db,one}){
   };
 }
 function dashboard({db,query},phones){
+  db.exec("CREATE INDEX IF NOT EXISTS article_owner ON articles(json_extract(data,'$.owner'))");
   function list(before){
     check(!before||/^[1-9]\d{0,14}$/.test(before),'无效页码。',400);
     const items=query(`SELECT CAST(a.id AS TEXT) AS id,a.name,COALESCE(c.state,'normal') AS state,
@@ -30,7 +31,11 @@ function dashboard({db,query},phones){
       (state==='normal'?reason==='appeal':['spam','abuse','privacy','danger'].includes(reason)),'请核对账号和事由。',400);
     operate(db,id,state,reason,undefined,changed);
   }
-  return {list,change};
+  function eligible(id){
+    return id!=='1'&&!db.prepare('SELECT 1 FROM members WHERE id=?').get(id)&&
+      !db.prepare("SELECT 1 FROM articles WHERE json_extract(data,'$.owner')=? LIMIT 1").get(id);
+  }
+  return {list,change,eligible,close:id=>operate(db,id,'closed','request','confirm-'+id)};
 }
 function operate(db,id,state,reason,confirm,expected){
   check(typeof id==='string'&&/^[1-9]\d{0,14}$/.test(id)&&id!=='1','仅处理普通读者账号。');

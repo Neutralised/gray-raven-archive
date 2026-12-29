@@ -20,7 +20,8 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   if(phones&&!restricted)flags+=' data-phone-signup';
   if(recovery)flags+=' data-verification';
   if(previewMail)flags+=' data-mail-preview';
-  const limit=limiter(),auth=passwords(accounts,identity,limit);
+  const limit=limiter(branding?.clock),auth=passwords(accounts,identity,limit);
+  const lifecycle=phones&&!restricted&&require('./phone-actions.cjs').lifecycle(store.extension,login,auth,limit);
   function address(req){
     const ip=req.socket.remoteAddress;
     if(!trustProxy||ip!=='127.0.0.1')return ip;
@@ -91,9 +92,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
           limit('github:'+address(req),30);return go(login.start(res,req));
         }
         check(route==='/auth/callback','找不到该页面',404);
-        try{await login.finish(req,res,url.searchParams)}catch(error){
+        try{if(await login.finish(req,res,url.searchParams)==='register')return go('/?signin=register#login')}catch(error){
           if(req.audit)req.audit.failure=error.status||500;
-          const reason=error.status===403?(policy.current().github==='owner'?'restricted':'unbound'):error.status===409?'conflict':'expired';
+          const reason=error.blocked?'blocked':error.status===403?(policy.current().github==='owner'?'restricted':'unbound'):error.status===409?'conflict':'expired';
           return go('/?signin='+reason+(login.accountId(req)?'#me':'#login'));
         }
         return go('/#me');
@@ -106,6 +107,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         return send('avatar.png',image);
       }
       const a=accounts.account(login.accountId(req));
+      if(!post&&phones&&key==='github-registration'){
+        const {ref,remote}=login.registration(req);return json({ref,subject:remote});
+      }
       if(!post&&key==='session')return json(session(a));
       if(restricted&&post){
         check(!['join','invite','link','login','phone-code','mail-code','reset','like','comment','apply'].includes(key),restriction);
@@ -114,6 +118,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         check(store.extension.readerState?.(a.id)!=='limited','账号互动已受限，可通过页脚邮箱申诉。',403);
       }
       if(post&&key==='like'&&input.liked===true)check(policy.current().comments==='members','互动已暂停。',403);
+      if(lifecycle&&post&&['phone-action-code','phone-action'].includes(key)){
+        return json(await lifecycle.handle({req,res,input,a,send:key==='phone-action-code',ip:address(req)}));
+      }
       if(phones&&post&&['bind-phone-code','bind-phone'].includes(key)){
         check(a&&(!restricted||a.id==='1'),'请先登录。',401);
         const session=login.list(req).find(s=>s.current);
@@ -132,6 +139,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         if(key==='settings')check(input.registration!=='open','短信试点仅支持邀请制或关闭。',400);
         if(key==='join'||key==='phone-code'){
           check(policy.current().registration==='invite','手机注册试点尚未开放。');
+          if(input.githubRef!==undefined)login.registration(req,input.githubRef);
           policy.checkJoin(input.invite);
           if(key==='phone-code'){
             limit('phone:'+address(req),4);
@@ -168,6 +176,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         const attach=verified=>id=>{
           if(phones)check(policy.current().registration==='invite','注册设置已变化，请重试。');
           policy.checkJoin(input.invite,true);verified?.(id);
+          if(phones&&input.githubRef)identity.attach(id,login.registration(req,input.githubRef).remote);
         };
         const user=await auth.sign(address(req),join,input,join?nickname(input.name):null,
           join&&!phones?attach(recovery?.verify('join',input)):undefined,
@@ -195,8 +204,8 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       }
       if(identity){
         if(!post&&key==='security'){
-          const info=identity.info(a.id);
-          return json({phoneVerified:phones?.linked(a.id),handle:info.local?info.handle:null,github:info.subject,email:info.local?recovery?.masked(a.id):undefined,sessions:login.list(req)});
+          const info=identity.info(a.id),phoneActions=!!lifecycle&&lifecycle.allowed(a.id);
+          return json({phoneActions,canClose:phoneActions&&store.extension.readers.eligible(a.id),phoneVerified:phones?.linked(a.id),handle:info.local?info.handle:null,github:info.subject,email:info.local?recovery?.masked(a.id):undefined,sessions:login.list(req)});
         }
         if(post&&recovery&&key==='bind-email'){
           const attach=recovery.verify('bind',input,a.id);

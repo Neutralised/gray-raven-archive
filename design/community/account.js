@@ -9,13 +9,13 @@ if(notice)notice.onclick=()=>sheet(root,{title:'使用与隐私说明',caption:b
     <h3>阅读与使用</h3><p>公开文章可直接阅读。请尊重作者署名和版权。请勿发布违法、侵权、骚扰信息或他人隐私。${root.hasAttribute('data-owner-only')?'当前仅站长发布文章，公众注册、投稿、评论、回复和点赞暂未开放。':'评论和回复会自动审核，站长可隐藏违规内容。'}</p>
     ${root.hasAttribute('data-phone-signup')&&root.dataset.registration==='invite'?'<p>注册需一次性邀请码及本人手机短信验证。验证后可在开放互动的文章下评论、回复或点赞。请勿冒用身份、刷屏或操纵点赞。违规内容可被拒发或删除，重复或严重违规可被限制互动或停用账号。可通过下方邮箱提出申诉。</p>':''}
     <h3>账号与互动</h3><p>登录使用会话 Cookie。站点保存账号资料、密码校验信息或已绑定的 GitHub 标识，以及评论、点赞和举报记录。昵称、头像与发言会向有阅读权限的人展示，点赞会通知对方。</p>
-    ${root.hasAttribute('data-phone-enabled')?'<h3>手机验证</h3><p>绑定时通过阿里云号码认证服务发送、核验短信。本站加密保存绑定号码，用于账号去重和互动身份核验，注销后删除。号码不会公开。可通过下方邮箱申请撤回同意。</p>':''}
-    <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。为保障安全，本站记录访问时间、网络地址和端口、请求标识、操作类型、结果及相关账号编号。被替换、撤回或彻底删除的已发布文章及删除的评论不再以原版本公开展示，安全记录中保留相关文本和处置记录。上述安全记录按 190 天轮换，备份可能延后清除。安全日志不记录密码、登录凭据或完整查询参数。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，删除后的数据可能短期保留在轮换备份中。</p>
+    ${root.hasAttribute('data-phone-enabled')?'<h3>手机验证</h3><p>绑定时通过阿里云号码认证服务发送、核验短信。本站加密保存绑定号码，用于账号去重、互动核验、找回密码、换绑和注销。换绑或注销后删除旧号码，轮换备份可能延迟清除。号码不会公开。可通过下方邮箱申请撤回同意。</p>':''}
+    <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。为保障安全，本站记录访问时间、网络地址和端口、请求标识、操作类型、结果及相关账号编号。被替换、撤回或彻底删除的已发布文章及删除的评论不再以原版本公开展示，安全记录中保留相关文本和处置记录。上述安全记录按 190 天轮换，备份可能延后清除。安全日志不记录密码、登录凭据或完整查询参数。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，站长另存加密备份。删除后的数据可能延后从备份清除。</p>
     <h3>联系与举报</h3><p>如需投诉、举报或申诉，请提供页面链接、发生时间和事由。站长登记后会核查、处置并向可联系的提交人反馈。请勿发送密码、短信验证码或无关身份证件。如需查询、更正、删除个人信息或注销账号，请联系站长核实处理。</p><a></a>
   </div>`,setup:form=>{const a=form.querySelector('.gu-notice a');a.textContent=notice.dataset.notice;a.href='mailto:'+a.textContent}});
 const accounts=root.hasAttribute('data-accounts'),simulated=root.hasAttribute('data-simulated');
 const endpoint=new URL('../',import.meta.url);
-const signinFeedback={restricted:'当前仅站长可使用 GitHub 登录，其他账号请使用站内密码。',unbound:'这个 GitHub 账号尚未绑定。请先登录站内账号，再从个人主页绑定。',conflict:'该身份已绑定其他账号，原有绑定保持不变。',expired:'授权已取消或失效，请重试。'};
+const signinFeedback={blocked:'账号已停用，可通过页脚邮箱申诉。',restricted:'当前仅站长可使用 GitHub 登录，其他账号请使用站内密码。',unbound:'这个 GitHub 账号尚未绑定。请先登录站内账号，再从个人主页绑定。',conflict:'该身份已绑定其他账号，原有绑定保持不变。',expired:'授权已取消或失效，请重试。'};
 const reason=new URL(location.href).searchParams.get('signin');
 let signinError=Object.hasOwn(signinFeedback,reason)?signinFeedback[reason]:null;
 const roles={owner:'站长',editor:'编辑',author:'作者',reader:'读者'};
@@ -121,7 +121,7 @@ async function verify(purpose){
 function inviteField(){
   return root.dataset.registration==='invite'?'<input aria-label="邀请码" name="invite" placeholder="一次性邀请码" required maxlength="20" autocomplete="off">':'';
 }
-async function sign(join,returnView,resetDone=false){
+async function sign(join,returnView,resetDone=false,github){
   if(root.hasAttribute('data-owner-only')){
     const confirmed=await sheet(root,{title:'登录'+brand,caption:signinError||'当前仅限站长通过 GitHub 登录。',
       confirm:'使用 GitHub 登录',setup:form=>form.classList.add('gu-signin'),submit:()=>true});
@@ -131,7 +131,9 @@ async function sign(join,returnView,resetDone=false){
   }
   if(join&&root.hasAttribute('data-phone-signup')){
     const {signup}=await import('./phone.js');
-    if(await signup({api,root,sheet}))location.replace('/#me');
+    const result=await signup({api,root,sheet,github});
+    if(result?.login)return sign(false);
+    if(result)location.replace('/#me');
     return;
   }
   if(join&&verified){
@@ -160,11 +162,11 @@ async function sign(join,returnView,resetDone=false){
           choices.append(button(label,async()=>finish(await api('sample',{id}))));
         }
       }
-      if(verified)choices.append(button('忘记密码',()=>finish({forgot:true})));
+      if(verified||root.hasAttribute('data-phone-signup'))choices.append(button('忘记密码',()=>finish({forgot:true})));
       if(signinError){form.querySelector('.gs-error').textContent=signinError;signinError=null}
     },confirm:join?'注册并登录':'登录',submit:values=>api(join?'join':'login',values)});
   if(result?.forgot){
-    const done=await verify('reset');
+    const done=verified?await verify('reset'):await (await import('./phone.js')).phoneAction('reset',{api,root,sheet});
     return sign(false,returnView,!!done);
   }
   if(!result){if(returnView)one('.ga-brand').click();return}
@@ -280,13 +282,20 @@ async function refresh(position,move=false){
   }
 }
 const ready=api('session').then(header);
-ready.then(()=>{
+ready.then(async()=>{
   root.addEventListener('ga:view',safe(refresh));
-  if(signinError){
+  if(signinError||reason==='register'){
     history.replaceState(history.state,'',location.pathname+location.hash);
-    if(user)report(Error(signinError));
+    if(user&&signinError)report(Error(signinError));
   }
-  if(location.hash==='#login'&&!user){one('.ga-brand').click();return sign(false)}
+  if(location.hash==='#login'&&!user){
+    one('.ga-brand').click();
+    if(reason==='register'&&root.hasAttribute('data-phone-signup')){
+      try{return sign(true,null,false,await api('github-registration'))}
+      catch(e){signinError=e.message}
+    }
+    return sign(false);
+  }
   return refresh();
 }).catch(report);
 if(!studio){

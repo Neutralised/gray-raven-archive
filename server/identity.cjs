@@ -14,13 +14,17 @@ function openIdentity({db,one,run,atomic},accounts,fresh,ownerGitHub,ownerName){
   const lookup=remote=>one('SELECT CAST(account AS TEXT) AS id FROM github_accounts WHERE subject=?',remote)?.id;
   check(lookup(ownerGitHub)==='1','社区库的站长与配置不匹配',409);
   const info=id=>one('SELECT handle,digest IS NOT NULL AS local,subject FROM accounts LEFT JOIN github_accounts ON account=id WHERE id=?',id);
+  // Registration already owns a transaction. Never open a second one here.
+  function attach(id,remote){
+    check(validSubject(remote)&&id!=='1'&&!info(id)?.subject&&!lookup(remote),'该账号已绑定其他身份',409);
+    run('INSERT INTO github_accounts VALUES(?,?)',remote,id);
+    accounts.notify(id,'已绑定 GitHub 登录。如非本人操作，请立即修改密码并解除绑定。');
+  }
   function link(id,remote){
     check(validSubject(remote)&&id!=='1','无法绑定该身份',403);
     atomic(()=>{
       const current=info(id);check(current?.local,'请先使用站内账号登录',403);
-      check(!current.subject&&!lookup(remote),'该账号已绑定其他身份',409);
-      run('INSERT INTO github_accounts VALUES(?,?)',remote,id);
-      accounts.notify(id,'已绑定 GitHub 登录。如非本人操作，请立即修改密码并解除绑定。');
+      attach(id,remote);
     });
   }
   function unlink(id){
@@ -36,7 +40,7 @@ function openIdentity({db,one,run,atomic},accounts,fresh,ownerGitHub,ownerName){
       accounts.notify(id,'密码已更新，其他设备已退出。');
     });
   }
-  return {lookup,info,link,unlink,changePassword};
+  return {lookup,info,link,attach,unlink,changePassword};
 }
 
 // Bounded sliding windows per single service process. Never trust arbitrary forwarded addresses.

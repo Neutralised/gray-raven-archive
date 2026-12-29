@@ -48,8 +48,17 @@ function auth(origin,provider,store){
     return [browser,system].filter(Boolean).join(' · ');
   }
   // Sessions identify accounts. The studio independently requires a live member record.
+  const registrations=new Map();
+  function registration(req,ref){
+    const key=cookies(req)[nonce],entry=registrations.get(key);
+    const policy=store.extension.accounts.policy.current();
+    check(entry&&entry.expires>Date.now()&&!accountId(req)&&policy.github==='linked'&&policy.registration==='invite'&&!policy.maintenance&&
+      (ref===undefined||entry.ref===ref),'GitHub 注册授权已失效，请重新授权。',409);
+    return entry;
+  }
   function issue(req,res,id){
-    check(!blocked(id),'账号已停用，可通过页脚邮箱申诉。',403);
+    if(blocked(id))throw Object.assign(new Error('账号已停用，可通过页脚邮箱申诉。'),{status:403,blocked:true});
+    registrations.delete(cookies(req)[nonce]);
     guests.delete(cookies(req)[reader]);
     sessions.delete(cookies(req)[sid]);trim(sessions);
     const key=token(),created=Date.now();
@@ -57,7 +66,7 @@ function auth(origin,provider,store){
     sessions.set(key,{id,created,device:device(req),ref:token(),expires:created+28800000});
     res.setHeader('Set-Cookie',[cookie(nonce,'',0),cookie(sid,key,28800)]);
   }
-  return {accountId,issue,
+  return {accountId,issue,registration,
     // Members use their device session. Guest grants follow a browser session cookie.
     readings(req,res){
       const jar=cookies(req);
@@ -96,7 +105,7 @@ function auth(origin,provider,store){
       check(found||ref==='others','该登录已失效',404);
     },
     start(res,req,link=false){
-      trim(pending);
+      registrations.delete(cookies(req)[nonce]);trim(pending);
       const state=token(),verifier=token(),binding=token();
       const session=link&&sessions.get(cookies(req)[sid]);
       if(link)check(session&&accountId(req)&&store.extension?.identity,'请重新登录',401);
@@ -121,11 +130,18 @@ function auth(origin,provider,store){
         issue(req,res,id);return;
       }
       const id=identity?identity.lookup(remote):remote;
+      if(identity&&!id&&store.extension.phones&&policy.registration==='invite'&&!accountId(req)){
+        trim(registrations);
+        const key=token();
+        registrations.set(key,{remote,ref:token(),expires:Date.now()+600000});
+        res.setHeader('Set-Cookie',cookie(nonce,key,600));
+        return 'register';
+      }
       if(identity)check(id,'该 GitHub 账号尚未绑定，请先使用站内账号登录',403);
       else check(store.member(id),'当前账号未获邀请，请联系站长');
       issue(req,res,id);
     },
-    logout(req,res){guests.delete(cookies(req)[reader]);sessions.delete(cookies(req)[sid]);res.setHeader('Set-Cookie',cookie(sid,'',0))},
+    logout(req,res){registrations.delete(cookies(req)[nonce]);guests.delete(cookies(req)[reader]);sessions.delete(cookies(req)[sid]);res.setHeader('Set-Cookie',cookie(sid,'',0))},
     revoke(id){for(const [key,entry] of sessions)if(entry.id===id)sessions.delete(key)}
   };
 }

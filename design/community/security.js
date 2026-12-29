@@ -37,6 +37,17 @@ export function render(target,data,{root,simulated,api,button,node,sheet,refresh
         if(await signup({api,root,sheet,bind:true}))await refresh();
       }));
   }
+  if(data.phoneActions){
+    const action=async purpose=>{
+      const {phoneAction}=await import('./phone.js');
+      if(!await phoneAction(purpose,{api,root,sheet}))return;
+      if(purpose==='close')return location.replace('/');
+      await refresh();const feedback=target.querySelector('[role=status]');
+      if(feedback)feedback.textContent='手机已更换，其他设备已退出。';
+    };
+    row(target,'更换手机','需要当前密码及新旧号码的验证码。',button('换绑手机',()=>action('change')));
+    if(data.canClose)row(target,'注销账号','将删除个人资料和互动，操作不可撤销。',button('注销账号',()=>action('close')));
+  }
   const provider=simulated?'GitHub · 模拟授权':'GitHub';
   const githubAction=github?button('解除绑定',()=>update('unlink','解除 GitHub 绑定？','解除后请使用站内账号和密码登录，其他设备将退出。','解除绑定')):
     button('绑定 GitHub',()=>update('link','绑定 GitHub',simulated?'输入站内密码后，将绑定当前浏览器的模拟身份。不会访问 GitHub。':'验证站内密码后将前往 GitHub，请确认所选账号属于你。','继续授权'));
