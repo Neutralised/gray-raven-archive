@@ -66,3 +66,22 @@ html[data-palette=dark] #gray-archive-preview[data-author] {
   & .gs-gallery button {background:var(--ga-control-fill);border:1px solid var(--ga-control-edge);color:var(--ga-control-ink);min-height:36px}
   & .gs-gallery button:hover {background:var(--ga-control-hover);color:var(--ga-control-accent)}
 }
+#gray-archive-preview[data-author] {
+  & #filters:has([data-filter=plans]) {flex-wrap:wrap}
+  & .am-row:has([data-action=reschedule]) {padding-block:10px}
+  & .am-article button[data-action=reschedule] {font:600 13px/1.65 var(--ga-sans);color:var(--ga-control-accent);margin-top:4px;min-height:25px;white-space:normal}
+  & .am-article button[data-action=reschedule]:hover {text-decoration:underline}
+  @media(max-width:760px){
+    & #filters:has([data-filter=plans]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+    & #filters:has([data-filter=plans]) button {padding-inline:3px}
+  }
+}
+@media(max-width:590px){
+  #gray-archive-preview[data-author][data-manage] .aw-bar:has([data-account]) {
+    gap:6px;flex-wrap:nowrap;
+    & .aw-return {margin-right:0;white-space:nowrap}
+    & .aw-actions {width:auto;flex-wrap:nowrap;gap:4px}
+    & .aw-actions .ga-appearance {position:relative;inset:auto}
+    & .aw-actions .ga-motion-toggle {margin:0}
+  }
+}

@@ -220,7 +220,7 @@ function initialize(db,{owner,team=false,title,description,ownerName='站长',se
             run('INSERT INTO publication_queue(id,version,due) VALUES(?,?,?)',id,version+1,value);
             break;
           }
-          case 'unschedule':check(admin&&scheduled&&targets.length===1,'当前没有发布计划。',409);break;
+          case 'unschedule':check(admin&&scheduled,'当前没有发布计划。',409);break;
           case 'protection':{
             check((admin||own)&&targets.length===1);
             check(value==='public'||(value==='password'&&credential),'请设置阅读密码',400);

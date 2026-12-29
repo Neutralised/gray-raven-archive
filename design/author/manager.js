@@ -2,6 +2,12 @@ function mountManager(library,editor){
   const el=id=>document.getElementById(id);
   const panel=el('manager'),root=el('gray-archive-preview'),dialog=el('operation');
   const list=el('list'),selectAll=el('all'),group=el('group'),value=el('value');
+  const online=window.GrayStudio;
+  const order=el('order'),regularOrder=[...order.options],tip=el('total').nextElementSibling,regularTip=tip.textContent;
+  if(online&&library.admin){
+    const tab=document.createElement('button');tab.dataset.filter='plans';tab.append('发布排期 ',document.createElement('b'));
+    el('filters').querySelector('[data-filter=trash]').before(tab);
+  }
   const tabs=[...el('filters').querySelectorAll('button')];
   let filter='all',operation='',targets=[],selected=new Set();
   const actions={priority:'设优先级',category:'更改分类',tags:'添加标签',publish:'更新博客预览',withdraw:'转为草稿',trash:'移入回收站',restore:'恢复文章',purge:'彻底删除'};
@@ -11,10 +17,9 @@ function mountManager(library,editor){
   function button(label,fn,action){
     const btn=make('button',label,'aw-link');btn.type='button';btn.onclick=fn;btn.dataset.action=action;return btn;
   }
-  const online=window.GrayStudio;
   if(online){
-    Object.assign(actions,{publish:'发布文章',submit:'提交审核',return:'撤回或退回',withdraw:'撤下文章'});
-    Object.assign(fields,{publish:'按每篇工作稿的阅读权限发布。',submit:'提交当前工作稿给编辑和站长审核。',
+    Object.assign(actions,{unschedule:'取消排期',publish:'发布文章',submit:'提交审核',return:'撤回或退回',withdraw:'撤下文章'});
+    Object.assign(fields,{unschedule:'将取消所选文章的自动发布计划，工作稿与线上版本均保持不变。',publish:'按每篇工作稿的阅读权限发布。',submit:'提交当前工作稿给编辑和站长审核。',
       return:'结束审核，保留工作稿和原有公开版本。',withdraw:'从站点撤下，保留工作稿。',trash:'从站点撤下并放入回收站。',
       restore:'恢复工作稿以及删除前的公开状态。',purge:'永久删除文章和历史版本，此操作无法撤销。'});
   }
@@ -37,12 +42,14 @@ function mountManager(library,editor){
     }
   }
   function matches(row,tab){
+    if(tab==='plans')return !!row.plan&&!row.deleted;
     if(tab==='review')return !!row.review;
     if(tab==='trash')return !!row.deleted;
     return !row.deleted && (tab==='all'||!!row.preview===(tab==='live'));
   }
   function choices(ids){
     const items=ids.map(id=>library.rows.get(id));
+    if(filter==='plans')return ['unschedule'];
     if(filter==='trash')return ['restore','purge'];
     if(!online)return ['priority','category','tags','publish','withdraw','trash'];
     const own=items.every(row=>row.mine),review=items.every(row=>row.review);
@@ -73,7 +80,9 @@ function mountManager(library,editor){
       tab.setAttribute('aria-pressed',String(filter===tab.dataset.filter));
       tab.querySelector('b').textContent=all.filter(row=>matches(row,tab.dataset.filter)).length;
     }
-    const filtered=all.filter(row=>matches(row,filter));
+    const planning=filter==='plans';
+    tip.textContent=planning?'按北京时间显示。点击发布时间即可改期或取消，刷新页面可同步发布结果。':regularTip;
+    const filtered=all.filter(row=>matches(row,filter)&&(order.value!=='failed'||row.plan?.failed));
     const categories=new Set(filtered.map(({working:w})=>w.category||'未分类'));
     const previous=group.value;
     group.replaceChildren(new Option('全部分类',''),...[...categories].map(c=>new Option(c,c)));
@@ -83,12 +92,13 @@ function mountManager(library,editor){
       const text=GrayLibrary.keyOf([w.title,w.category,...w.tags,library.rows.get(w.id).byline||''].join(' '));
       return (!group.value||(w.category||'未分类')===group.value)&&words.every(word=>text.includes(word));
     });
-    rows.sort(({working:a},{working:b})=>{
+    if(planning)rows.sort((a,b)=>(a.plan.due-b.plan.due)*(order.value==='latest'?-1:1));
+    else rows.sort(({working:a},{working:b})=>{
       if(el('order').value==='name')return a.title.localeCompare(b.title,'zh');
       return (el('order').value==='priority'&&b.priority-a.priority)||b.date.localeCompare(a.date);
     });
     list.replaceChildren();
-    for(const {working:w,preview,deleted,review,byline,mine} of rows){
+    for(const {working:w,preview,deleted,review,byline,mine,plan} of rows){
       const title=w.title.trim()||'未命名草稿';
       const row=make('div','','am-grid am-row');row.dataset.id=w.id;
       const check=make('input','');check.type='checkbox';check.value=w.id;check.setAttribute('aria-label','选择 '+title);
@@ -106,24 +116,30 @@ function mountManager(library,editor){
         access.toggleAttribute('data-locked',item.protected);
         access.disabled=!mine&&!library.admin;
         copy.lastChild.prepend(access);
+        if(plan){
+          const stamp=online.beijing(plan.due).replace('T',' ');
+          const revise=button(stamp+' · '+(plan.failed?'重设':'改期'),()=>online.schedule(w.id,editor,render).catch(e=>editor.status(e.message,true)),'reschedule');
+          revise.title='北京时间 · '+online.planLabel(plan);copy.append(revise);
+        }
       }
       info.append(thumb,copy);
       const badge=make('span',deleted?'已删除':!preview?'草稿':preview===w?'已展示':'有修改','am-status');
-      if(online){const plan=library.rows.get(w.id).plan;if(plan){badge.textContent=plan.failed?'排期失败':'已排期';badge.title=online.planLabel(plan)}else if(review)badge.textContent='待审核';else if(!deleted&&preview===w)badge.textContent='已发布'}
-      badge.dataset.state=review?'review':deleted?'trash':!preview?'draft':preview===w?'live':'pending';
+      if(online){if(plan){badge.textContent=plan.failed?'排期失败':'已排期';badge.title=online.planLabel(plan)}else if(review)badge.textContent='待审核';else if(!deleted&&preview===w)badge.textContent='已发布'}
+      badge.dataset.state=plan?(plan.failed?'trash':'pending'):review?'review':deleted?'trash':!preview?'draft':preview===w?'live':'pending';
       const priority=deleted||online&&!library.admin?make('span',w.priority):button(w.priority?String(w.priority).padStart(2,'0'):'普通',()=>ask('priority',[w.id]),'priority');
       priority.classList.add('am-rank');if(w.priority)priority.classList.add('raised');
       const actions=make('div','','am-actions');
       if(deleted)actions.append(button('恢复',()=>ask('restore',[w.id]),'restore'),button('彻底删除',()=>ask('purge',[w.id]),'purge'));
       else {
         actions.append(button(review&&!mine?'审阅':'编辑',edit,'edit'));
-        if(choices([w.id]).includes('trash'))actions.append(button('删除',()=>ask('trash',[w.id]),'trash'));
+        if(planning)actions.append(button('取消',()=>ask('unschedule',[w.id]),'unschedule'));
+        else if(choices([w.id]).includes('trash'))actions.append(button('删除',()=>ask('trash',[w.id]),'trash'));
         else if(review)actions.append(button(mine?'撤回':'退回',()=>ask('return',[w.id]),'return'));
       }
       row.append(check,info,make('span',w.category||'未分类','am-category'),badge,priority,make('time',w.date.replaceAll('-','.')),actions);
       list.append(row);
     }
-    if(!rows.length)list.append(make('p',filtered.length?'没有符合条件的文章，请调整搜索词或分类。':filter==='trash'?'回收站为空。':'这里还没有文章。','am-empty'));
+    if(!rows.length)list.append(make('p',filtered.length?'没有符合条件的文章，请调整搜索词或分类。':planning?(order.value==='failed'?'暂无失败的排期。':'暂无发布排期。'):filter==='trash'?'回收站为空。':'这里还没有文章。','am-empty'));
     el('total').textContent='共 '+rows.length+' 篇';
 
     selection();
@@ -135,7 +151,7 @@ function mountManager(library,editor){
     const subject=ids.length===1?'《'+(first.title||'未命名草稿')+'》':'选中的 '+ids.length+' 篇文章';
     el('explain').textContent=subject+'。'+fields[action];
     const plans=online&&ids.filter(id=>library.rows.get(id).plan).length;
-    if(plans)el('explain').textContent+=` 此操作将取消 ${plans} 篇文章的原排期。`;
+    if(plans&&action!=='unschedule')el('explain').textContent+=` 此操作将取消 ${plans} 篇文章的原排期。`;
     if(online&&action==='publish'){
       const rows=ids.map(id=>library.rows.get(id));
       const locked=rows.filter(r=>r.protected).length,release=rows.filter(r=>r.liveProtected&&!r.protected).length;
@@ -200,6 +216,12 @@ function mountManager(library,editor){
   el('cancel').onclick=el('cancel-x').onclick=()=>dialog.close();
   for(const tab of tabs)tab.onclick=()=>{
     const direction=tabs.indexOf(tab)-tabs.findIndex(item=>item.dataset.filter===filter);
+    if(tab.dataset.filter==='plans'&&filter!=='plans'){
+      order.replaceChildren(new Option('最早发布优先','earliest'),new Option('最晚发布优先','latest'),new Option('仅排期失败','failed'));
+      order.setAttribute('aria-label','排期排序与筛选');
+    }else if(filter==='plans'&&tab.dataset.filter!=='plans'){
+      order.replaceChildren(...regularOrder);order.setAttribute('aria-label','排序方式');
+    }
     filter=tab.dataset.filter;group.value='';el('query').value='';render();
     if(direction)root.dispatchEvent(new CustomEvent('ga:filter',{detail:Math.sign(direction)}));
   };

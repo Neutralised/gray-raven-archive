@@ -116,6 +116,24 @@ window.GrayStudio=(()=>{
       editor.status('已保存阅读权限，发布后生效');
     }
   }
+  async function schedule(id,editor,doneEditing){
+      if(!await editor.flush())return;
+      const row=library.rows.get(id);if(!row)return;
+      const {sheet}=await import('/shared/sheet.js');
+      const done=await sheet(el('gray-archive-preview'),{title:row.plan?'管理排期':'定时发布',
+        caption:`《${row.working.title}》将按当前工作稿${row.protected?'加密发布':'公开发布'}。保存内容修改或调整阅读权限将取消排期。`,
+        content:'<label>发布时间 · 北京时间（UTC+8）<input name="when" type="datetime-local" required></label>'+
+          (row.plan?'<label class="gs-unschedule"><input type="checkbox" name="remove"> 取消此次排期，保留工作稿</label>':''),
+        setup(form){
+          const {when,remove}=form.elements;
+          when.value=beijing(row.plan?.due||Date.now()+3600000);
+          if(remove)remove.onchange=()=>{when.disabled=remove.checked};
+        },confirm:'确认设置',async submit({when,remove}){
+          await change(remove?'unschedule':'schedule',[id],remove?null:Date.parse(when+':00+08:00'));
+          return remove?'已取消排期':'已设置定时发布';
+        }});
+      if(done){refresh(library.rows.get(editor.active()),false);doneEditing?.();editor.status(done)}
+  }
   function setup(editor){
     const dialog=el('access'),list=el('access-list'),feedback=el('access-feedback');
     const attempt=fn=>async()=>{feedback.textContent='';try{await fn()}catch(e){feedback.textContent=e.message;editor.status(e.message,true)}};
@@ -144,24 +162,7 @@ window.GrayStudio=(()=>{
       library.members=payload.members;members();
       el('member-id').value=el('member-name').value='';
     }
-    el('schedule').onclick=attempt(async()=>{
-      if(!await editor.flush())return;
-      const id=editor.active(),row=library.rows.get(id);if(!row)return;
-      const {sheet}=await import('/shared/sheet.js');
-      const done=await sheet(el('gray-archive-preview'),{title:row.plan?'管理排期':'定时发布',
-        caption:`《${row.working.title}》将按当前工作稿${row.protected?'加密发布':'公开发布'}。保存内容修改或调整阅读权限将取消排期。`,
-        content:'<label>发布时间 · 北京时间（UTC+8）<input name="when" type="datetime-local" required></label>'+
-          (row.plan?'<label class="gs-unschedule"><input type="checkbox" name="remove"> 取消此次排期，保留工作稿</label>':''),
-        setup(form){
-          const {when,remove}=form.elements;
-          when.value=beijing(row.plan?.due||Date.now()+3600000);
-          if(remove)remove.onchange=()=>{when.disabled=remove.checked};
-        },confirm:'确认设置',async submit({when,remove}){
-          await change(remove?'unschedule':'schedule',[id],remove?null:Date.parse(when+':00+08:00'));
-          return remove?'已取消排期':'已设置定时发布';
-        }});
-      if(done){refresh(library.rows.get(id),false);editor.status(done)}
-    });
+    el('schedule').onclick=attempt(()=>schedule(editor.active(),editor));
     el('protection').onclick=attempt(()=>protection(editor.active(),editor));
     el('grant').onclick=attempt(()=>grant({id:el('member-id').value.trim(),name:el('member-name').value.trim(),role:el('member-role').value}));
     el('members').onclick=attempt(()=>{open('成员管理',true);members()});
@@ -248,5 +249,5 @@ window.GrayStudio=(()=>{
     window.addEventListener('beforeunload',event=>{if(busy||editor.dirty()){event.preventDefault();event.returnValue=true}});
     window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
   }
-  return {load,setup,change,refresh,protection,accessLabel,confirmChange,planLabel};
+  return {load,setup,change,refresh,protection,accessLabel,confirmChange,planLabel,schedule,beijing};
 })();
