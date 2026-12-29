@@ -389,54 +389,69 @@
     route.append(root.querySelector('#ga-browse-controls').content.cloneNode(true));
     const previous=route.querySelector('[data-step="-1"]');
     const next=route.querySelector('[data-step="1"]');
+    const transport=route.querySelector('.ga-transport');
     const indicator=route.querySelector('.ga-ruler i');
     const counter=route.querySelector('.ga-range');
     let stride=0;
-    let half=0,inset=4;
+    let half=0,inset=4,view=0,max=0,track=0,travel=0;
     let target=0;
     let raf=0;
     const pad=n => String(n).padStart(2,'0');
     function update() {
-      const view=viewport.clientWidth;
       if (!stride || !view) return;
-      const max=viewport.scrollWidth-view;
       const left=Math.min(max,Math.max(0,viewport.scrollLeft));
       if(integrated)populate(left,view);
-      previous.disabled=left<=1;
-      next.disabled=left>=max-1;
+      if(selected>=0||transport.hidden)return;
+      if(previous.disabled!==(left<=1))previous.disabled=left<=1;
+      if(next.disabled!==(left>=max-1))next.disabled=left>=max-1;
       viewport.toggleAttribute('data-at-end',next.disabled);
-      indicator.style.left=(100*left/viewport.scrollWidth)+'%';
-      indicator.style.width=(100*view/viewport.scrollWidth)+'%';
+      indicator.style.transform=`translateX(${travel*left}%)`;
       const start=Math.min(count,1+Math.ceil((left-inset-half)/stride));
       const end=Math.max(start,Math.min(count,1+Math.floor((left+view-inset-half)/stride)));
       const label=pad(start)+(start===end?'':'–'+pad(end))+' / '+pad(count);
       if (counter.textContent!==label) counter.textContent=label;
     }
     function measure() {
-      if (!viewport.clientWidth || !count) return;
+      view=viewport.clientWidth;
+      if (!view || !count) return;
+      max=viewport.scrollWidth-view;
       half=rail.firstElementChild.getBoundingClientRect().width/2;
       const style=getComputedStyle(rail);
       inset=parseFloat(style.paddingLeft);
       stride=half*2+parseFloat(style.columnGap);
       if(restoreLeft){viewport.scrollLeft=restoreLeft;restoreLeft=0}
       if(selected>=0)move(selected*stride,false);
-      route.querySelector('.ga-transport').hidden=viewport.scrollWidth<=viewport.clientWidth;
+      transport.hidden=selected>=0||max<=0;
+      sizeThumb();
       update();
     }
+    function sizeThumb(){
+      if(track&&max>0&&!transport.hidden){
+        // Use the thumb's own width for percentage translations, even at the 3px minimum.
+        const width=Math.max(3,track*view/(view+max));
+        indicator.style.width=width+'px';
+        travel=100*(track-width)/(width*max);
+        indicator.style.transform=`translateX(${travel*viewport.scrollLeft}%)`;
+      }
+    }
+    new ResizeObserver(([{contentRect}])=>{
+      track=contentRect.width;
+      sizeThumb();
+    }).observe(indicator.parentElement);
     function move(left,animated=true) {
       cancelAnimationFrame(raf);
-      target=Math.max(0,Math.min(left,viewport.scrollWidth-viewport.clientWidth));
-      const tick=()=>{
-        const delta=target-viewport.scrollLeft;
-        if (reduce.matches || root.hasAttribute('data-still') || !animated || Math.abs(delta)<2.5) {
-          viewport.scrollLeft=target;
-          raf=0;
-        } else {
-          viewport.scrollLeft+=delta*.29;
-          raf=requestAnimationFrame(tick);
-        }
+      target=Math.max(0,Math.min(left,max));
+      if(!animated||reduce.matches||root.hasAttribute('data-still')){
+        viewport.scrollLeft=target;raf=0;return;
+      }
+      const delta=target-viewport.scrollLeft,begin=performance.now();
+      // A fixed duration avoids a long tail on slower displays and subpixel stalls.
+      const tick=now=>{
+        const t=reduce.matches||root.hasAttribute('data-still')?1:Math.min(1,Math.max(0,(now-begin)/210));
+        viewport.scrollLeft=target-delta*(1-t)**3;
+        raf=t<1?requestAnimationFrame(tick):0;
       };
-      tick();
+      raf=requestAnimationFrame(tick);
     }
     const cancel=()=>{cancelAnimationFrame(raf);raf=0;};
     viewport.addEventListener('pointerdown',cancel);
@@ -446,7 +461,6 @@
       if (Math.abs(event.deltaX)>=Math.abs(event.deltaY)) {cancel();return;}
       const step=event.deltaY*(event.deltaMode===1?18:event.deltaMode===2?viewport.clientWidth:1);
       const current=raf?target:viewport.scrollLeft;
-      const max=viewport.scrollWidth-viewport.clientWidth;
       if (max<=1 || (step<0 && current<=1) || (step>0 && current>=max-1)) return;
       event.preventDefault();
       // A physical mouse notch moves one entry. Preserve precise trackpad deltas.
@@ -486,13 +500,14 @@
     let detail;
     function select(index,keepFocus=false){
       if(index<0||index>=count)return;
+      if(index===selected){move(index*stride);return}
       ++readVersion;
       const opening=selected<0;
       if(!opening)cells.get(selected).querySelector('a').setAttribute('aria-expanded','false');
       selected=index;
       const [name,post]=records[index],link=illustrate(index).querySelector('a');
       link.setAttribute('aria-expanded','true');
-      detail.hidden=false;route.setAttribute('data-peek','');
+      if(opening){detail.hidden=false;route.setAttribute('data-peek','')}
       const title=element('h2',post.title),body=element('div','','gs-summary');
       title.tabIndex=-1;title.id='gs-outline-title';
       body.append(element('time',dateText(post.date)+'　'+post.tag),title);
@@ -503,8 +518,8 @@
         const jump=element('button',label);jump.prepend(element('span',pad(i+1)));
         jump.onclick=()=>read(name,link,false,i);body.append(jump);
       }
-      detail.querySelector('.gs-outline-scroll').replaceChildren(body);
-      detail.querySelector('.gs-outline-scroll').scrollTop=0;
+      const scroll=detail.querySelector('.gs-outline-scroll');
+      scroll.replaceChildren(body);
       const action=detail.querySelector('a');
       action.href=link.href;action.firstChild.textContent=post.locked?'解锁文章':'开始阅读';
       action.onclick=e=>{
@@ -514,6 +529,7 @@
       for(const b of detail.querySelectorAll('[data-by]'))b.disabled=!records[index+Number(b.dataset.by)];
       if(published)history.replaceState({...history.state,node:name},'');
       if(opening)measure();else move(index*stride);
+      scroll.scrollTop=0;
       (keepFocus?link:title).focus({preventScroll:true});
       if(opening)route.scrollIntoView({block:'nearest'});
     }
@@ -568,7 +584,8 @@
         anchor.addEventListener('blur',()=>anchor.removeAttribute('data-located'),{once:true});
       });
     }
-    new ResizeObserver(measure).observe(viewport);
+    // Opening/closing already measures synchronously. Ignore the duplicate resize delivery.
+    new ResizeObserver(()=>{if(viewport.clientWidth!==view)measure()}).observe(viewport);
     measure();
   }
   const homeRail=root.querySelector('[data-home-window]');

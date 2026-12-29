@@ -80,6 +80,8 @@ async function sample(browser,width,count){
     const last=await survey(home,count-1);
     assert(Math.abs(last.left+last.view-last.width)<2);
     assert.equal(last.visible.at(-1),count-2);
+    const ruler=home.locator('..').locator('.ga-ruler');
+    assert(await ruler.evaluate(el=>Math.abs(el.getBoundingClientRect().right-el.firstElementChild.getBoundingClientRect().right)<1),'thumb reaches the end even at minimum width');
     assert(await home.evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:99,cancelable:true}))));
     await page.keyboard.press('Enter');
     await page.locator('[data-back]').click();
