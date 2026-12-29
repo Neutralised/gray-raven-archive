@@ -24,7 +24,7 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
     sealed BLOB NOT NULL, verified_at INTEGER NOT NULL, agreement TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS phone_budget(at INTEGER NOT NULL,recipient TEXT NOT NULL,source TEXT NOT NULL,invitation TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS phone_window ON phone_budget(at)`);
-  const pending=new Map(),day=86400000;
+  const pending=new Map(),day=86400000,cap=20;
   const linked=id=>!!one('SELECT 1 FROM verified_phones WHERE account=?',id);
   function clean(now){run('DELETE FROM phone_budget WHERE at<=?',now-day)}
   clean(clock());
@@ -43,7 +43,7 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
       const usage=one(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE source=?) AS ip,
         COUNT(*) FILTER(WHERE invitation=?) AS invites,COUNT(*) FILTER(WHERE recipient=?) AS sent,
         MAX(at) FILTER(WHERE recipient=?) AS last FROM phone_budget`,source,invitation,recipient,recipient);
-      check(usage.total<20&&usage.ip<6&&usage.invites<3&&usage.sent<3&&(usage.last===null||now-usage.last>=60000),'已达到发送限制，请稍后再试。',429);
+      check(usage.total<cap&&usage.ip<6&&usage.invites<3&&usage.sent<3&&(usage.last===null||now-usage.last>=60000),'已达到发送限制，请稍后再试。',429);
       run('INSERT INTO phone_budget VALUES(?,?,?,?)',now,recipient,source,invitation);
     });
     for(const [k,p] of pending)if(p.expires<=now)pending.delete(k);
@@ -73,6 +73,10 @@ function openPhones({db,one,run,atomic},options,clock=Date.now){
       run('INSERT INTO verified_phones VALUES(?,?,?,?,?)',id,recipient,bytes,clock(),consent);
     };
   }
-  return {issue,verify,linked,bind:(id,attach)=>atomic(()=>attach(id)),prune:()=>clean(clock())};
+  function budget(){
+    const {used}=one('SELECT COUNT(*) AS used FROM phone_budget WHERE at>?',clock()-day);
+    return {used,cap};
+  }
+  return {issue,verify,linked,budget,bind:(id,attach)=>atomic(()=>attach(id)),prune:()=>clean(clock())};
 }
 module.exports={openPhones,configuration};

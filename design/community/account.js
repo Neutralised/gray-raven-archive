@@ -7,6 +7,7 @@ const notice=one('[data-notice]');
 if(notice)notice.onclick=()=>sheet(root,{title:'使用与隐私说明',caption:brand+' · 个人博客',cancel:'关闭',
   content:`<div class="gu-notice">
     <h3>阅读与使用</h3><p>公开文章可直接阅读。请尊重作者署名和版权。请勿发布违法、侵权、骚扰信息或他人隐私。${root.hasAttribute('data-owner-only')?'当前仅站长发布文章，公众注册、投稿、评论、回复和点赞暂未开放。':'评论和回复会自动审核，站长可隐藏违规内容。'}</p>
+    ${root.hasAttribute('data-phone-signup')&&root.dataset.registration==='invite'?'<p>注册需一次性邀请码及本人手机短信验证。验证后可在开放互动的文章下评论、回复或点赞。请勿冒用身份、刷屏或操纵点赞。违规内容可被拒发或删除，重复或严重违规可被限制互动或停用账号。可通过下方邮箱提出申诉。</p>':''}
     <h3>账号与互动</h3><p>登录使用会话 Cookie。站点保存账号资料、密码校验信息或已绑定的 GitHub 标识，以及评论、点赞和举报记录。昵称、头像与发言会向有阅读权限的人展示，点赞会通知对方。</p>
     ${root.hasAttribute('data-phone-enabled')?'<h3>手机验证</h3><p>绑定时通过阿里云号码认证服务发送、核验短信。本站加密保存绑定号码，用于账号去重和互动身份核验，注销后删除。号码不会公开。可通过下方邮箱申请撤回同意。</p>':''}
     <h3>访问与保存</h3><p>服务器使用 IP 地址限制请求频率。为保障安全，本站记录访问时间、网络地址和端口、请求标识、操作类型、结果及相关账号编号。被替换、撤回或彻底删除的已发布文章及删除的评论不再以原版本公开展示，安全记录中保留相关文本和处置记录。上述安全记录按 190 天轮换，备份可能延后清除。安全日志不记录密码、登录凭据或完整查询参数。浏览器会记住外观和动效设置。使用 GitHub 登录或加载第三方媒体时，对应服务会收到访问请求。站内数据保存在阿里云，删除后的数据可能短期保留在轮换备份中。</p>
@@ -123,7 +124,7 @@ function inviteField(){
 async function sign(join,returnView,resetDone=false){
   if(root.hasAttribute('data-owner-only')){
     const confirmed=await sheet(root,{title:'登录'+brand,caption:signinError||'当前仅限站长通过 GitHub 登录。',
-      confirm:'使用 GitHub 登录',submit:()=>true});
+      confirm:'使用 GitHub 登录',setup:form=>form.classList.add('gu-signin'),submit:()=>true});
     if(confirmed)location.assign('/auth/login');
     else if(returnView)one('.ga-brand').click();
     return;
@@ -150,6 +151,7 @@ async function sign(join,returnView,resetDone=false){
     ${join?'':'<div class="gu-choices"></div>'}`,
     setup(form,finish){
       if(join)return;
+      form.classList.add('gu-signin');
       const choices=form.querySelector('.gu-choices');
       if(accounts)choices.append(button(simulated?'模拟 GitHub 登录':'使用 GitHub 登录',()=>location.assign('/auth/login')));
       else{

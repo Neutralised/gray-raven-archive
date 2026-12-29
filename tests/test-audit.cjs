@@ -63,6 +63,13 @@ async function test(){
     browser=await chromium.launch({channel:'msedge'});const p=await browser.newPage({viewport:{width:320,height:740}});
     p.setDefaultTimeout(5000);await p.goto(origin+'/posts/'+seed[1].id+'/');await p.click('.gu-login');
     await p.waitForSelector('dialog[open]');assert.equal(await p.locator('dialog[open] input,.gu-like').count(),0);
+    const github=p.getByRole('button',{name:'使用 GitHub 登录'});
+    for(const width of [320,390,768,1440,1920]){
+      await p.setViewportSize({width,height:740});
+      assert(await github.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length===1&&el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth}));
+      if(process.argv.includes('--screenshots'))await p.locator('dialog[open] .gs-submit').screenshot({path:`.gray/github-owner-${width}.png`});
+    }
+    await p.setViewportSize({width:320,height:740});
     await p.click('dialog[open] [type=submit]');await p.waitForSelector('.gu-trigger');
     await p.goto(origin+'/#settings');await p.waitForSelector('.gu-settings');assert(await p.locator('.gu-settings input:disabled').count()>=8);
     await stop();

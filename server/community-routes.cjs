@@ -53,6 +53,9 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
   return {
     loginPage:'/#login',site,
     before(req,res,route,send){
+      if(branding?.police&&route==='/account/community/police.png'&&['GET','HEAD'].includes(req.method)){
+        send('police.png',read('community/police.png'));return true;
+      }
       const p=policy.current();
       if(!p.indexing||p.maintenance)res.setHeader('X-Robots-Tag','noindex, nofollow');
       if(!p.maintenance||login.accountId(req)==='1')return false;
@@ -174,6 +177,13 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(post&&key==='logout'){login.logout(req,res);return json(null)}
       if((!identity&&key==='security')||(!sample&&key==='sample'))check(false,'没有此操作',404);
       check(a,'请先登录',401);
+      if(key==='readers'&&store.extension.readers){
+        check(a.id==='1','仅站长可管理读者。');
+        if(!post)return json(store.extension.readers.list(params.before));
+        store.extension.readers.change(input);
+        if(input.state!=='limited')login.revoke(input.id);
+        return json({ok:true});
+      }
       if(key==='settings'||key==='invite'){
         check(a.id==='1','仅站长可以管理站点设置。');
         if(key==='settings'){

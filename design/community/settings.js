@@ -7,7 +7,7 @@ const groups=[
     ['github','GitHub 登录','选择「仅站长」后，其他用户可用站内密码登录，暂时无法绑定 GitHub。',[['linked','已绑定账号'],['owner','仅站长']]]
   ]],
   ['互动与投稿',[
-    ['comments','评论与回复','暂停后仍可查看、举报和删除已有评论。',[['members','登录用户'],['closed','暂停']]],
+    ['comments','评论、回复与点赞','暂停后仍可查看、举报和删除已有评论。',[['members','登录用户'],['closed','暂停']]],
     ['applications','写作权限申请','暂停后仍可审核或撤回已提交的申请。',[[true,'开放'],[false,'暂停']]]
   ]],
   ['站点访问',[
@@ -82,6 +82,43 @@ export function render(target,saved,{api,root,sheet,button,node,refresh}){
       row.append(text,options);body.append(row);if(key==='registration')body.append(invite);
     }
     panel.append(group);
+  }
+  if(root.hasAttribute('data-phone-enabled')){
+    const section=node('section','','gu-policy-group'),title=node('h2','读者管理'),body=node('div');
+    title.prepend(node('small','04'));section.append(title,body);panel.append(section);
+    const names={normal:'正常',limited:'限制互动',blocked:'停用'};
+    let cursor='',history=[],version=0;
+    async function load(){
+      const ticket=++version;
+      const {budget,items,more}=await api('readers?before='+cursor);
+      if(version!==ticket)return;
+      const top=node('div','','gu-policy-row'),summary=node('div');
+      summary.append(node('strong',`短信请求　${budget.used} / ${budget.cap}`),
+        node('p',`近 24 小时，含失败请求。按每条 0.06 元估算，全部送达约 ¥${(budget.used*.06).toFixed(2)}，以云端账单为准。`));
+      top.append(summary,button('刷新',load));body.replaceChildren(top);
+      if(!items.length)body.append(node('p','暂无普通读者。','gu-policy-row'));
+      for(const item of items){
+        const row=node('div','','gu-policy-row'),text=node('div'),actions=node('div','','gu-reader-actions');
+        text.append(node('strong',item.name+'　#'+item.id),node('p',names[item.state]+' · '+(item.verified?'手机已验证':'未验证手机')));
+        for(const state of ['limited','blocked','normal']){
+          if(state===item.state||item.state==='blocked'&&state==='limited')continue;
+          const label=state==='normal'?'恢复':names[state];
+          actions.append(button(label,async()=>{
+            const restore=state==='normal';
+            const done=await sheet(root,{title:({normal:'恢复读者权限',blocked:'停用读者账号',limited:'限制读者互动'})[state],caption:`${item.name}（#${item.id}） · `+({normal:'申诉复核通过后恢复权限，需要重新登录。',limited:'将暂停发言、点赞及资料修改。',blocked:'将退出所有设备并禁止登录，保留号码绑定。'})[state],
+              content:restore?'':'<select name="reason" aria-label="处置事由" required><option value="">请选择处置事由</option><option value="spam">垃圾信息</option><option value="abuse">攻击或骚扰</option><option value="privacy">泄露隐私</option><option value="danger">危险内容</option></select>',
+              confirm:'确认'+label,submit:({reason})=>api('readers',{id:item.id,state,reason:restore?'appeal':reason,changed:item.changed})});
+            if(done)await load();
+          }));
+        }
+        row.append(text,actions);body.append(row);
+      }
+      const pager=node('div','','gu-policy-row');
+      if(history.length)pager.append(button('上一页',()=>{cursor=history.pop();return load()}));
+      if(more)pager.append(button('下一页',()=>{history.push(cursor);cursor=items.at(-1).id;return load()}));
+      if(pager.childElementCount)body.append(pager);
+    }
+    load().catch(e=>body.append(node('p',e.message,'gu-policy-row'),button('重试',load)));
   }
   sync();panel.append(bar);target.replaceChildren(panel);
 }

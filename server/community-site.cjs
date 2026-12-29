@@ -36,7 +36,8 @@ function siteStore(options){
     check(!options.phone||!recovery,'手机注册与邮箱注册不可同时启用。',400);
     const phones=require('./phone.cjs').openPhones(store,options.phone,options.clock);
     const audit=require('./audit.cjs').openAudit(store,options.trustProxy);
-    return {accounts,identity,recovery,phones,audit,readerState:require('./reader-controls.cjs').controls(store),comments:discussion(store,accounts,'1',audit),
+    const readers=phones&&require('./reader-controls.cjs').dashboard(store,phones);
+    return {accounts,identity,recovery,phones,audit,readers,readerState:require('./reader-controls.cjs').controls(store),comments:discussion(store,accounts,'1',audit),
       onMemberChange:accounts.onMemberChange,ownerName:()=>accounts.account('1').name};
   }};
   return {...options,owner:'1',ownerName,team:true,addon};

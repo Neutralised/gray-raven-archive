@@ -13,7 +13,26 @@ function controls({db,one}){
     return row?.state||'normal';
   };
 }
-function operate(db,id,state,reason,confirm){
+function dashboard({db,query},phones){
+  function list(before){
+    check(!before||/^[1-9]\d{0,14}$/.test(before),'无效页码。',400);
+    const items=query(`SELECT CAST(a.id AS TEXT) AS id,a.name,COALESCE(c.state,'normal') AS state,
+      COALESCE(c.changed,0) AS changed,v.account IS NOT NULL AS verified
+      FROM accounts a LEFT JOIN reader_controls c ON a.id=c.account
+      LEFT JOIN verified_phones v ON a.id=v.account
+      WHERE a.id>1 AND a.id<? AND COALESCE(c.state,'normal')!='closed'
+      AND NOT EXISTS(SELECT 1 FROM members m WHERE m.id=CAST(a.id AS TEXT))
+      ORDER BY a.id DESC LIMIT 21`,before||Number.MAX_SAFE_INTEGER);
+    return {budget:phones.budget(),items:items.slice(0,20),more:items.length>20};
+  }
+  function change({id,state,reason,changed}){
+    check(['normal','limited','blocked'].includes(state)&&Number.isSafeInteger(changed)&&
+      (state==='normal'?reason==='appeal':['spam','abuse','privacy','danger'].includes(reason)),'请核对账号和事由。',400);
+    operate(db,id,state,reason,undefined,changed);
+  }
+  return {list,change};
+}
+function operate(db,id,state,reason,confirm,expected){
   check(typeof id==='string'&&/^[1-9]\d{0,14}$/.test(id)&&id!=='1','仅处理普通读者账号。');
   check(['normal','limited','blocked','closed','unbind'].includes(state),'未知操作。');
   check(['abuse','spam','privacy','danger','appeal','request'].includes(reason),'请指定处置事由。');
@@ -24,7 +43,9 @@ function operate(db,id,state,reason,confirm){
   try{
     check(get("SELECT 1 FROM settings WHERE key='phone_registration'")&&get('SELECT 1 FROM accounts WHERE id=?',id)&&
       !get('SELECT 1 FROM members WHERE id=?',id)&&!get("SELECT 1 FROM articles WHERE json_extract(data,'$.owner')=?",id),'仅处理手机站点无文章的读者账号。');
-    const prior=get('SELECT state FROM reader_controls WHERE account=?',id)?.state||'normal';
+    const current=get('SELECT state,changed FROM reader_controls WHERE account=?',id);
+    const prior=current?.state||'normal';
+    if(expected!==undefined)check(expected===(current?.changed||0)&&prior!==state&&(prior!=='blocked'||state==='normal'),'账号状态已变化，请刷新。',409);
     check(prior!=='closed'&&(!erase||prior==='normal'),'请先核实当前处置状态。');
     if(state==='unbind')check(run('DELETE FROM verified_phones WHERE account=?',id).changes,'该账号没有绑定号码。');
     if(state==='closed'){
@@ -49,4 +70,4 @@ if(require.main===module){
     db=new DatabaseSync(filename);operate(db,...process.argv.slice(2));console.log('已记录并应用处置。');
   }catch(e){console.error(e.status?e.message:'未完成，请检查站点与数据库配置。');process.exitCode=1}finally{db?.close()}
 }
-module.exports={controls,operate};
+module.exports={controls,operate,dashboard};

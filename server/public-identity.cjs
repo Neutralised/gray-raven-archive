@@ -7,7 +7,7 @@ function publicIdentity({title,icp,contact,police}={}){
   check(!police||/^[\u4e00-\u9fff]+公网安备 ?\d{14}号$/.test(police),'请核对 GRAY_POLICE 网站公安备案号',400);
   const external='target="_blank" rel="noopener noreferrer"';
   const links=[icp&&`<a href="https://beian.miit.gov.cn/" ${external}>${icp}</a>`,
-    police&&`<a href="https://beian.mps.gov.cn/#/query/webSearch?code=${police.match(/\d+/)[0]}" ${external}>${police}</a>`].filter(Boolean).join('');
+    police&&`<a href="https://beian.mps.gov.cn/#/query/webSearch?code=${police.match(/\d+/)[0]}" ${external}><img src="/account/community/police.png" width="18" height="20" alt="">${police}</a>`].filter(Boolean).join('');
   const footer=links||contact?`<div class="gu-filing">${links}${contact?`<button type="button" data-notice="${contact}" aria-haspopup="dialog">使用与隐私说明</button><a href="mailto:${contact}">联系与举报</a>`:''}</div>`:'';
   return {brand,footer,links};
 }

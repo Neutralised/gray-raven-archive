@@ -6,7 +6,8 @@
   & h2 small {color:var(--ga-blue);font:600 14px var(--ga-mono)}
   & .gu-policy-row,& .gu-invite {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:19px clamp(20px,2.3vw,38px)}
   & .gu-policy-row+*,& .gu-invite+* {border-top:1px solid var(--ga-line)}
-  & strong {font-size:17px;line-height:1.5}
+  & .gu-reader-actions {display:flex;gap:8px;flex-wrap:wrap}
+  & strong {overflow-wrap:anywhere;font-size:17px;line-height:1.5}
   & p {margin-top:4px;color:var(--ga-steel);font-size:14px;line-height:1.65}
   & .gu-policy-options {display:flex;position:relative;flex:none;box-shadow:inset 0 0 0 1px var(--ga-control-edge);background:var(--ga-control-fill)}
   & label {position:relative;flex:1 0 auto;cursor:pointer;min-width:84px}
