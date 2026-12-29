@@ -25,6 +25,8 @@
 !design/community/*.css
 !design/community/police.png
 !design/community/*.js
+!design/extensions/*.js
+!design/extensions/*.css
 !design/shared/*.css
 !design/shared/*.js
 !design/shared/vendor/*.js

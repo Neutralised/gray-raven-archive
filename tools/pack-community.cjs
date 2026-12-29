@@ -12,6 +12,7 @@ function pack(){
     return patterns.reduce((include,rule)=>path.posix.matchesGlob(file,rule.replace(/^!/,''))?rule.startsWith('!'):include,false);
   });
   for(const name of ['server/community-site.cjs','tools/deploy-community.cjs','design/reading-preview.html','server/package-lock.json',
+    'server/public-cards.cjs','design/extensions/card.js','design/extensions/card.css','design/extensions/static-card.js',
     'theme/author-template.cjs','theme/site-template.cjs','theme/covers-template.cjs','theme/http-assets.cjs','theme/migration.cjs']){
     if(!files.includes(name))throw Error('Missing '+name);
   }
