@@ -1,6 +1,8 @@
 /* v0.5 — the long-form layout keeps the article measure independent of the page. */
 #gray-archive-preview .ga-reader {
-  --ga-line-width: 710px;
+  /* Center both columns as a unit. Keep the extra desktop space in the article. */
+  --ga-spread-width: clamp(1180px,86cqi,1600px);
+  --ga-line-width: calc(var(--ga-spread-width) - var(--ga-index-width) - var(--ga-gap) - 2 * var(--ga-gutter));
   --ga-leading: 1.9;
   --ga-text-size: 16px;
   --ga-gutter: clamp(34px,4.35cqi,58px);
@@ -8,7 +10,7 @@
   --ga-gap: clamp(22px,2.5cqi,38px);
   --ga-reader-line: #bccdd9;
   --ga-reader-muted: #486174;
-  width: min(calc(100% - 2 * var(--ga-pad)), calc(var(--ga-line-width) + 2 * var(--ga-gutter) + var(--ga-index-width) + var(--ga-gap)));
+  width: min(calc(100% - 2 * var(--ga-pad)), var(--ga-spread-width));
   padding-top: 10px;
 }
 #gray-archive-preview .ga-reader[data-brief] { max-width: calc(var(--ga-line-width) + 2 * var(--ga-gutter)); }
@@ -342,7 +344,7 @@ html:has(#gray-archive-preview .ga-lightbox[open]), #ga-reader-stage:has(.ga-lig
   & :is(.ga-masthead,.ga-footer,.ga-breadcrumb) {display:none}
   & :is(.ga-sky,.ga-contours) {visibility:hidden}
   & :is(.ga-facet,.ga-contour) {animation-play-state:paused}
-  & .ga-reader {max-width:calc(var(--ga-line-width) + 2 * var(--ga-gutter));padding-top:0}
+  & .ga-reader {--ga-line-width:calc(clamp(1000px,80cqi,1490px) - 2 * var(--ga-gutter));max-width:calc(var(--ga-line-width) + 2 * var(--ga-gutter));padding-top:0}
   & .ga-reader .ga-spread {display:block}
   & .ga-reader .ga-reading-surface {box-shadow:none;background:transparent}
   & .ga-reader .ga-reading-surface::before {display:none}

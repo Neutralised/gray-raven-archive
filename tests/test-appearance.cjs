@@ -96,7 +96,13 @@ async function run(){
     assert(!await q('[data-contents-toggle]').isVisible());await page.keyboard.press('Escape');
     assert(await q('.ga-masthead').isVisible());
 
-    for(const width of [1440,940,736,390,320]){
+    const measure=()=>page.evaluate(()=>{
+      const rect=s=>document.querySelector(s).getBoundingClientRect();
+      const root=rect('#gray-archive-preview'),spread=rect('.ga-spread');
+      return {marginDelta:Math.abs((spread.left-root.left)-(root.right-spread.right)),
+        fraction:spread.width/root.width,prose:rect('.ga-reader .ga-reading-prose').width};
+    });
+    for(const width of [1690,1440,940,736,390,320]){
       await page.setViewportSize({width,height:810});await page.goto(article);await mode('dark');
       await page.evaluate(()=>document.fonts.ready);
       if(width===390){await openMenu();await shot('mobile');await page.keyboard.press('Escape')}
@@ -106,11 +112,15 @@ async function run(){
         const tops=await page.evaluate(()=>['.ga-immerse','[data-contents-toggle]','.gs-steps'].map(s=>document.querySelector(s).getBoundingClientRect().top));
         assert(Math.max(...tops)-Math.min(...tops)<2,`sticky bar wrapped at ${width}`);
       }
+      const standard=await measure();assert(standard.marginDelta<1);
+      if(width===1690)assert(Math.abs(standard.fraction-.86)<.01);
       const marker=q('.ga-chapter h2').nth(2);
       await marker.evaluate(h=>scrollBy(0,h.getBoundingClientRect().top-240));
       const before=await marker.evaluate(h=>h.getBoundingClientRect().top);
       await q('.ga-immerse').click();await q('[data-immersive]').waitFor();
       assert(!await q('.ga-masthead').isVisible());
+      const immersive=await measure();assert(immersive.marginDelta<1);
+      if(width===1690)assert(Math.abs(immersive.fraction-.80)<.01&&immersive.prose>standard.prose);
       const offset=async()=>Math.abs(await marker.evaluate(h=>h.getBoundingClientRect().top)-before);
       assert(await offset()<45,`enter at ${width}, drift ${await offset()}`);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
