@@ -134,8 +134,8 @@
 #gray-archive-preview a.ga-primary:is(:hover,:focus-visible)::after { transform:translateX(190px) skewX(-23deg); transition:transform 375ms var(--ga-ease); }
 #gray-archive-preview .ga-feature-corner { transition:translate var(--ga-action) var(--ga-ease),border-color var(--ga-quick); }
 #gray-archive-preview .ga-feature:has(.ga-primary:is(:hover,:focus-visible)) .ga-feature-corner { translate:-6px -6px; border-color:var(--ga-blue); }
-#gray-archive-preview:has(.ga-workspace,[data-account]) .ga-search-button {color:#35516b;gap:3px;}
-#gray-archive-preview:has(.ga-workspace,[data-account]) .ga-search-button .ga-search-icon {color:inherit;background:transparent;box-shadow:none;}
+#gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-search-button {color:#35516b;gap:3px;}
+#gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-search-button .ga-search-icon {color:inherit;background:transparent;box-shadow:none;}
 #gray-archive-preview .ga-search-button .ga-search-icon {transition:color var(--ga-quick),translate var(--ga-action) var(--ga-ease);}
 #gray-archive-preview .ga-search-button:is(:hover,:focus-visible) .ga-search-icon {color:var(--ga-blue);translate:0 -2px;}
 #gray-archive-preview :is(.ga-switch,.ga-tag-picker,.ga-options) button { position:relative; overflow:hidden; }
@@ -266,36 +266,36 @@
 #gray-archive-preview .ga-workspace {display:flex;gap:8px;}
 #gray-archive-preview .ga-workspace svg {transition:translate var(--ga-quick);}
 #gray-archive-preview .ga-workspace a:is(:hover,:focus-visible) svg {translate:1px -2px;}
-#gray-archive-preview:has(.ga-workspace,[data-account]) .ga-header-inner {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);}
+#gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-header-inner {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);}
 @container ga (max-width:1120px) {
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-tools {gap:12px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-search-button kbd {display:none;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-navigation a {min-width:60px;padding-inline:8px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-tools {gap:12px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-search-button kbd {display:none;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-navigation a {min-width:60px;padding-inline:8px;}
 }
 @container ga (max-width:990px) {
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-motion-toggle span, #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-search-button>span:not(.ga-search-icon) {display:none;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-tools {gap:4px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) :is(.ga-motion-toggle,.ga-search-button) {min-width:40px;min-height:44px;justify-content:center;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-navigation a {min-width:50px;padding-inline:7px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-motion-toggle span, #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-search-button>span:not(.ga-search-icon) {display:none;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-tools {gap:4px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) :is(.ga-motion-toggle,.ga-search-button) {min-width:40px;min-height:44px;justify-content:center;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-navigation a {min-width:50px;padding-inline:7px;}
   #gray-archive-preview .ga-workspace {--ga-control-pad:9px;}
 }
 @container ga (max-width:790px) {
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-header-inner {grid-template-columns:1fr auto;min-height:0;gap:0 4px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-tools {grid-row:1;grid-column:2;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-brand {min-height:56px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-navigation {grid-column:1/-1;grid-row:2;border-top:1px solid #d3dddd;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-navigation a {flex:1;min-height:44px;min-width:0;padding:0 2px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-header-inner {grid-template-columns:1fr auto;min-height:0;gap:0 4px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-tools {grid-row:1;grid-column:2;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-brand {min-height:56px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-navigation {grid-column:1/-1;grid-row:2;border-top:1px solid #d3dddd;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-navigation a {flex:1;min-height:44px;min-width:0;padding:0 2px;}
   #gray-archive-preview .ga-workspace {--ga-control-size:13px;--ga-control-height:40px;}
 }
 @container ga (max-width:470px) {
   #gray-archive-preview .ga-workspace {gap:5px;}
   #gray-archive-preview .ga-workspace svg {display:none;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-tools {gap:0;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-brand {gap:6px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) :is(.ga-motion-toggle,.ga-search-button) {min-width:36px;width:36px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-wordmark span {font-size:15px;}
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-wordmark small {font-size:9px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-tools {gap:0;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-brand {gap:6px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) :is(.ga-motion-toggle,.ga-search-button) {min-width:36px;width:36px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-wordmark span {font-size:15px;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-wordmark small {font-size:9px;}
 }
 @container ga (max-width:375px) {
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-wordmark {display:none;}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-wordmark {display:none;}
 }

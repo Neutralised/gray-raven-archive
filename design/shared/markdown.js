@@ -178,7 +178,7 @@ function createMarkdown(window) {
     return '</div><div class="ga-track-actions">'+actions+'</div></div>\n';
   };
 
-  let mathReady;
+  let mathReady,mathLoaded=!!window.katex?.renderToString;
   function loadMath() {
     if (mathReady) return mathReady;
     const css = document.createElement('link');
@@ -188,9 +188,15 @@ function createMarkdown(window) {
     script.src = 'shared/vendor/katex.min.js';
     mathReady = Promise.all([css,script].map(el=>new Promise((resolve,reject)=>{
       el.onload=resolve;
-      el.onerror=reject;
+      el.onerror=()=>reject(Error('Math unavailable'));
       document.head.append(el);
-    })));
+    }))).then(()=>{
+      if(!window.katex?.renderToString)throw Error('KaTeX did not initialise');
+      mathLoaded=true;
+    }).catch(error=>{
+      css.remove();script.remove();mathReady=null;
+      throw error;
+    });
     return mathReady;
   }
   const pairs=new Map([['$', '$'],['$$', '$$'],['\\(', '\\)'],['\\[', '\\]']]);
@@ -237,7 +243,7 @@ function createMarkdown(window) {
   md.renderer.rules.formula=(tokens,i,options,env)=>{
     const {markup,content}=tokens[i];
     const fallback=()=>escape(markup+content+pairs.get(markup));
-    if (!window.katex) {env.needsMath=true;return fallback()}
+    if (!mathLoaded) {env.needsMath=true;return fallback()}
     try {
       return window.katex.renderToString(content,{displayMode:markup==='$$'||markup==='\\[',trust:false,
         throwOnError:true,maxSize:20,maxExpand:500,strict:'ignore'});
@@ -269,7 +275,7 @@ function createMarkdown(window) {
       for(const img of output.querySelectorAll('.ga-track-art[data-src]'))img.src=img.dataset.src;
     },600);
   }
-  return async (source,output,indicator,allowAlbum=false)=>{
+  return async (source,output,indicator,allowAlbum=false,valid=()=>true)=>{
     const current=++generation;
     const env={editor};
     if(allowAlbum&&editor&&window.GrayStudio)env.sleeve=id=>'/studio/art/albums/'+id+'.jpg';
@@ -279,12 +285,11 @@ function createMarkdown(window) {
     indicator.textContent='正在排版公式';
     try {
       await loadMath();
-      if (generation!==current) return;
-      if (!window.katex?.renderToString) throw Error('KaTeX did not initialise');
+      if (generation!==current||!valid()) return;
       preview(output,md.render(source,env));
       indicator.textContent=env.invalid?'公式待补全':'已同步';
     } catch {
-      if (generation===current) indicator.textContent='公式资源缺失，显示原文';
+      if (generation===current&&valid()) indicator.textContent='公式资源缺失，显示原文';
     }
   };
 }

@@ -79,7 +79,7 @@ function mountSite(root,entries,renderList,element) {
     if(name) document.title=name+' · '+(root.hasAttribute('data-public')?GrayPublic.title:'灰域档案');
   });
   const excerptLength=65;
-  let recent,searchable,fullText,loading,request=0;
+  let recent,searchable,fullText,loading,previous,request=0;
   // Walk the original template, preserving the reader's math markup and skipping its duplicate source.
   function* articleText(id,post){
     yield post.lead+' ';
@@ -125,7 +125,7 @@ function mountSite(root,entries,renderList,element) {
   }
   async function search(query) {
     const ticket=++request;
-    if(query && root.hasAttribute('data-public') && !fullText){
+    if(query && root.hasAttribute('data-public') && !searchable&&!fullText){
       one('[data-hits]').textContent='正在载入全文索引…';
       try {
         loading??=fetch(GrayPublic.root+'search.json').then(r=>{if(!r.ok)throw Error();return r.json()});
@@ -139,11 +139,21 @@ function mountSite(root,entries,renderList,element) {
     }
     const words=query.split(/\s+/).filter(Boolean);
     // With an empty query only the first five excerpts are visible.
-    const matches=words.length ? (searchable??=entries.map(indexPost)).filter(row=>words.every(word=>row.text.includes(word)))
-      : (recent??=entries.slice(0,5).map(previewPost));
+    let matches;
+    if(words.length){
+      recent??=entries.slice(0,5).map(previewPost);
+      searchable??=entries.map(indexPost);
+      // A longer prefix can only narrow the previous hit set. Release the raw
+      // JSON and its resolved promise after building the reusable search index.
+      fullText=loading=null;
+      const rows=previous&&query.startsWith(previous.query)?previous.matches:searchable;
+      matches=rows.filter(row=>words.every(word=>row.text.includes(word)));
+      previous={query,matches};
+    }else matches=recent??=entries.slice(0,5).map(previewPost);
     reset.hidden=!words.length;
     one('[data-hits]').textContent=query ? `找到 ${matches.length} 篇文章` : '最近发布';
-    renderList(results,matches.map(row=>[row.id,row.post]));
+    const fragment=document.createDocumentFragment();
+    renderList(fragment,matches.map(row=>[row.id,row.post]));
     results.scrollTop=0;
     if(!matches.length) {
       const empty=element('div','','gs-empty');
@@ -157,7 +167,7 @@ function mountSite(root,entries,renderList,element) {
       results.replaceChildren(empty);
       return;
     }
-    for (const [i,link] of [...results.children].entries()) {
+    for (const [i,link] of [...fragment.children].entries()) {
       const {summary}=matches[i];
       const lower=words.length?summary.toLocaleLowerCase():'';
       const hit=words.find(word=>lower.includes(word));
@@ -167,9 +177,11 @@ function mountSite(root,entries,renderList,element) {
       link.append(excerpt);
       if (words.length) for(const node of link.querySelectorAll('strong,.ga-row-tag,p')) emphasize(node,words);
     }
+    results.replaceChildren(fragment);
   }
   one('.ga-search-dialog').addEventListener('keydown',event=>{
     if (event.isComposing||event.metaKey||event.altKey||event.ctrlKey) return;
+    if(!['Enter','ArrowDown','ArrowUp'].includes(event.key))return;
     const rows=[...results.querySelectorAll('a')];
     if(!rows.length) return;
     const pos=rows.indexOf(event.target);

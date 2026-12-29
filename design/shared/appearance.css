@@ -40,7 +40,7 @@ html[data-palette=dark] #gray-archive-preview .ga-appearance-menu {background:li
   #gray-archive-preview .ga-navigation a {flex:1;min-width:0;min-height:44px;padding-inline:2px}
 }
 @container ga (max-width:510px) {
-  #gray-archive-preview:has(.ga-workspace,[data-account]) .ga-wordmark {display:none}
+  #gray-archive-preview:is([data-editable],[data-community],:where([data-motion-preview]:not([data-public],[data-author]))) .ga-wordmark {display:none}
   #gray-archive-preview .ga-workspace svg {display:none}
 }
 @container ga (max-width:380px) {

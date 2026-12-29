@@ -77,22 +77,36 @@ function mountManager(library,editor){
   // A version change replaces the row object. Failed images are retried on redraw.
   const thumbnails=new WeakMap();
   function thumbnail(w){
-    const item=online&&w.style==='custom'&&library.rows.get(w.id);
-    if(item&&thumbnails.has(item))return thumbnails.get(item);
-    const img=new Image(100,46);img.alt='';img.loading='lazy';
-    if(item){
-      thumbnails.set(item,img);
-      img.onerror=()=>thumbnails.delete(item);
-      img.src=`/api/article-cover?id=${w.id}&v=${item.version}`;
-    }else img.src=GrayCovers.source(GrayLibrary.cover(w),{compact:true});
+    const item=library.rows.get(w.id);
+    if(thumbnails.has(item))return thumbnails.get(item);
+    const img=new Image(100,46);img.alt='';img.loading='lazy';img.decoding='async';
+    thumbnails.set(item,img);
+    img.onerror=()=>thumbnails.delete(item);
+    img.src=online&&w.style==='custom'?`/api/article-cover?id=${w.id}&v=${item.version}`:GrayCovers.source(GrayLibrary.cover(w),{compact:true});
     return img;
+  }
+  const searchText=new WeakMap();
+  function matchesQuery(row,words){
+    if(!words.length)return true;
+    const w=row.working;
+    if(!searchText.has(row))searchText.set(row,GrayLibrary.keyOf([w.title,w.category,...w.tags,row.byline||''].join(' ')));
+    const text=searchText.get(row);
+    return words.every(word=>text.includes(word));
   }
   function render(){
     selected.clear();
     const all=[...library.rows.values()];
+    const counts={all:0,live:0,draft:0,trash:0,review:0,plans:0};
+    for(const row of all){
+      if(row.review)counts.review++;
+      if(row.deleted){counts.trash++;continue}
+      counts.all++;counts[row.preview?'live':'draft']++;
+      if(row.plan)counts.plans++;
+    }
     for(const tab of tabs){
       tab.setAttribute('aria-pressed',String(filter===tab.dataset.filter));
-      tab.querySelector('b').textContent=all.filter(row=>matches(row,tab.dataset.filter)).length;
+      const badge=tab.querySelector('b'),count=String(counts[tab.dataset.filter]);
+      if(badge.textContent!==count)badge.textContent=count;
     }
     const planning=filter==='plans';
     tip.textContent=planning?'按北京时间显示。点击发布时间即可改期或取消，刷新页面可同步发布结果。':regularTip;
@@ -101,17 +115,14 @@ function mountManager(library,editor){
     const previous=group.value;
     group.replaceChildren(new Option('全部分类',''),...[...categories].map(c=>new Option(c,c)));
     if(categories.has(previous))group.value=previous;
-    const words=GrayLibrary.keyOf(el('query').value).split(/\s+/);
-    const rows=filtered.filter(({working:w})=>{
-      const text=GrayLibrary.keyOf([w.title,w.category,...w.tags,library.rows.get(w.id).byline||''].join(' '));
-      return (!group.value||(w.category||'未分类')===group.value)&&words.every(word=>text.includes(word));
-    });
+    const words=GrayLibrary.keyOf(el('query').value).split(/\s+/).filter(Boolean);
+    const rows=filtered.filter(row=>(!group.value||(row.working.category||'未分类')===group.value)&&matchesQuery(row,words));
     if(planning)rows.sort((a,b)=>(a.plan.due-b.plan.due)*(order.value==='latest'?-1:1));
     else rows.sort(({working:a},{working:b})=>{
       if(el('order').value==='name')return a.title.localeCompare(b.title,'zh');
       return (el('order').value==='priority'&&b.priority-a.priority)||b.date.localeCompare(a.date);
     });
-    list.replaceChildren();
+    const fragment=document.createDocumentFragment();
     for(const {working:w,preview,deleted,review,byline,mine,plan} of rows){
       const title=w.title.trim()||'未命名草稿';
       const row=make('div','','am-grid am-row');row.dataset.id=w.id;
@@ -151,8 +162,9 @@ function mountManager(library,editor){
         else if(review)actions.append(button(mine?'撤回':'退回',()=>ask('return',[w.id]),'return'));
       }
       row.append(check,info,make('span',w.category||'未分类','am-category'),badge,priority,make('time',w.date.replaceAll('-','.')),actions);
-      list.append(row);
+      fragment.append(row);
     }
+    list.replaceChildren(fragment);
     if(!rows.length)list.append(make('p',filtered.length?'没有符合条件的文章，请调整搜索词或分类。':planning?(order.value==='failed'?'暂无失败的排期。':'暂无发布排期。'):filter==='trash'?'回收站为空。':'这里还没有文章。','am-empty'));
     el('total').textContent='共 '+rows.length+' 篇';
 

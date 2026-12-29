@@ -84,11 +84,27 @@ async function httpSession(){
     assert.equal((await fetch(origin+'/api/logout',{method:'POST',headers:{cookie:session}})).status,403);
     assert.equal((await req('/api/members',session,{id:'2',name:'测试',role:'author'})).status,200);
     const user=await login('2');assert.equal((await req('/api/library',user)).status,200);
+    const asset=(etag='')=>fetch(origin+'/studio/author/workspace.js',{headers:{cookie:user,'Accept-Encoding':'gzip','If-None-Match':etag}});
+    const script=await asset(),tag=script.headers.get('etag');
+    assert.equal(script.status,200);assert(tag);
+    assert.equal(script.headers.get('content-encoding'),'gzip');
+    assert.equal(script.headers.get('cache-control'),'private, no-cache');
+    assert.match(script.headers.get('vary'),/Cookie/);
+    assert.match(await script.text(),/GrayStudio/);
+    assert.equal((await asset(tag)).status,304);
+    for(const url of ['/studio/','/api/library','/api/article?id='+seed[0].id]){
+      const response=await req(url,session);
+      assert.equal(response.status,200);
+      assert.match(response.headers.get('cache-control'),/no-store/);
+      assert(!response.headers.has('etag'));
+      await response.arrayBuffer();
+    }
     const route='/api/article?id='+seed[0].id;
     assert.equal((await req(route,user)).status,403);
     const detail=await req(route,session);assert.match(detail.headers.get('cache-control'),/no-store/);
     assert.equal((await detail.json()).working.body,seed[0].body);
     await req('/api/members',session,{id:'2',role:'revoke'});assert.equal((await req(route,user)).status,401);assert.equal((await req('/api/library',user)).status,401);
+    assert.equal((await asset(tag)).status,401);
     await req('/api/logout',session,{});assert.equal((await req('/api/library',session)).status,401);
   }finally{server.close()}
 }

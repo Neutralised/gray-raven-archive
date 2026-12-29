@@ -153,19 +153,37 @@
     lastCover=signature;
     el('cover').src=custom?custom.src:GrayCovers.source(post);
   }
-  function updateBody() {
+  let paint,previewTimer,generation=0,deferredPreview=false;
+  const single=matchMedia('(max-width:860px)');
+  const output=el('rendered'),indicator=el('preview-state');
+  async function updateBody(){
+    const ticket=++generation;
+    clearTimeout(previewTimer);cancelAnimationFrame(paint);
     el('count').textContent=body.value.replace(/\s/g,'').length+' 字符';
+    deferredPreview=!!online&&single.matches&&root.dataset.pane==='edit';
+    if(deferredPreview)return;
     const row=online&&library.rows.get(active);
-    renderDraft(body.value,el('rendered'),el('preview-state'),!row?.protected&&!row?.liveProtected);
+    try{
+      const render=online?await online.preview():renderDraft;
+      if(ticket===generation)await render(body.value,output,indicator,!row?.protected&&!row?.liveProtected,()=>ticket===generation);
+    }catch(error){if(ticket===generation)indicator.textContent=error.message}
   }
-  let paint;
+  function resumePreview(){
+    if(deferredPreview&&!root.hasAttribute('data-manage'))updateBody();
+  }
+  single.addEventListener('change',resumePreview);
+  root.addEventListener('ga:pane',resumePreview);
+  root.addEventListener('ga:workspace',resumePreview);
+  function queuePreview(){
+    ++generation;cancelAnimationFrame(paint);clearTimeout(previewTimer);
+    if(body.value.length>4000){
+      previewTimer=setTimeout(()=>{paint=requestAnimationFrame(updateBody)},120);
+    }else paint=requestAnimationFrame(updateBody);
+  }
   function change(event) {
     if(event.isComposing) return;
     if(event.target===el('title')&&drafts.selectedOptions.length)drafts.selectedOptions[0].textContent=el('title').value.trim()||'未命名草稿';
-    if(event.target===body) {
-      cancelAnimationFrame(paint);
-      paint=requestAnimationFrame(updateBody);
-    } else updateHeader();
+    if(event.target===body)queuePreview();else updateHeader();
     schedule();
   }
   // A manager selection is just an id. Never put a list projection into the form.
@@ -184,7 +202,9 @@
     }finally{root.inert=false}
   }
   function open(data) {
-    revision++;
+    revision++;generation++;deferredPreview=false;
+    clearTimeout(previewTimer);cancelAnimationFrame(paint);
+    output.replaceChildren();indicator.textContent='等待预览';
     clearTimeout(timer);clearTimeout(retryTimer);retry=0;dirty=false;
     if(active!==data?.id)online?.release(active);
     active=data?.id;
@@ -201,8 +221,8 @@
     expandFields(true);
     refreshList();
     updateHeader();
-    updateBody();
     showPane('edit');
+    updateBody();
   }
   for (const field of [...textFields,'visible']) {
     el(field).addEventListener('input',change);

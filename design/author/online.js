@@ -5,7 +5,7 @@ window.GrayStudio=(()=>{
   const library={rows:new Map(),terms:{category:[],tags:[]}};
   let busy=false;
   async function api(route,input,signal){
-    const response=await fetch('/api/'+route,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify({...input,studioUser:library.user?.id})}:{signal}).catch(()=>{throw Object.assign(Error('网络中断，请检查连接并重试。'),{network:true})});
+    const response=await fetch('/api/'+route,input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify({...input,studioUser:library.user?.id})}:{signal,credentials:'include'}).catch(()=>{throw Object.assign(Error('网络中断，请检查连接并重试。'),{network:true})});
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'连接失败，请重试');
     return data;
@@ -39,6 +39,17 @@ window.GrayStudio=(()=>{
     const {user,team,members,items}=payload;
     Object.assign(library,{user,team,members,admin:user.role==='owner',author:user.role==='author'});
     library.rows=new Map(items.map(row=>[row.working.id,normalize(row)]));
+  }
+  let parser;
+  function preview(){
+    if(!parser)parser=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='author/preview.js';
+      script.onload=()=>typeof renderDraft==='function'?resolve(renderDraft):script.onerror();
+      script.onerror=()=>{parser=null;script.remove();reject(Error('预览资源未加载，编辑后重试'))};
+      document.head.append(script);
+    });
+    return parser;
   }
   async function load(){
     const main=document.querySelector('.aw-main');main.inert=true;
@@ -266,5 +277,5 @@ window.GrayStudio=(()=>{
     window.addEventListener('beforeunload',event=>{if(busy||editor.dirty()){event.preventDefault();event.returnValue=true}});
     window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
   }
-  return {load,detail,release,setup,change,refresh,protection,accessLabel,confirmChange,planLabel,schedule,beijing};
+  return {load,preview,detail,release,setup,change,refresh,protection,accessLabel,confirmChange,planLabel,schedule,beijing};
 })();

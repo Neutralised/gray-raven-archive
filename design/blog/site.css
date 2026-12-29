@@ -18,7 +18,7 @@
   & .gs-months button, & .ga-tag-picker button, & .gs-empty button {display:flex;align-items:center;gap:12px;min-height:40px;background:#f5faffed;border:1px solid var(--gs-edge);color:#224159;font-size:14px;font-weight:650;padding:8px 15px;}
   & :is(.gs-months,.ga-tag-picker,.gs-empty) button:is(:hover,:focus-visible,[aria-pressed=true]) {color:#115d97;background:#e5f3ff;border-color:#2071b0;}
   & :is(.gs-months,.ga-tag-picker) small {font:600 13px/1 var(--ga-mono);border-left:1px solid #a2baca;color:#456988;padding-left:11px;}
-  &:has([data-archive-list][hidden]) .gs-months {display:none;}
+  & .gs-months:has(+ [data-archive-list][hidden]) {display:none;}
   & .ga-archive-layout .ga-period {scroll-margin-top:28px;}
   & .ga-archive-row {background:#fbfdffde;}
   & .ga-archive-row:is(:hover,:focus-visible) {box-shadow:inset 4px 0 #1472b4;background:#e7f3ff;}
@@ -105,10 +105,7 @@
     display:grid; grid-template-columns:minmax(0,1fr) auto auto; background:#1e3649;
   }
   #gray-archive-preview[data-site] [data-contents-toggle] {min-width:0;white-space:nowrap;padding-inline:12px;gap:7px;}
-  #gray-archive-preview[data-site] [data-contents-toggle]::after {display:none;}
-  #gray-archive-preview[data-site] .ga-index::after {
-    content:'';position:absolute;inset:auto auto 0 0;height:3px;width:var(--ga-progress,0%);background:#74cbff;pointer-events:none;
-  }
+  #gray-archive-preview[data-site] .ga-reader[data-brief] .ga-index > .ga-progress-bar {display:block;}
   #gray-archive-preview[data-site] .gs-steps {display:flex;align-items:center;}
   #gray-archive-preview[data-site] .gs-steps button {
     display:grid;place-items:center;position:relative;background:transparent;color:#e1effa;border:0;width:44px;height:48px;

@@ -80,7 +80,8 @@
 #gray-archive-preview .ga-gauge > div:first-child {display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:#466276;}
 #gray-archive-preview [data-percentage] {font:700 14px var(--ga-mono); color:#155d91;}
 #gray-archive-preview .ga-meter {height:9px;margin-top:9px;background:repeating-linear-gradient(90deg,#91acbf 0 1px,transparent 1px 5px);}
-#gray-archive-preview .ga-meter i {display:block;width:var(--ga-progress,0%);height:100%;background:#1766a7;}
+#gray-archive-preview .ga-progress-bar {display:none;position:absolute;bottom:0;left:0;height:3px;width:100%;background:#74cbff;pointer-events:none;transform-origin:left;transform:scaleX(0);}
+#gray-archive-preview .ga-meter i {display:block;width:100%;transform-origin:left;transform:scaleX(0);height:100%;background:#1766a7;}
 #gray-archive-preview [data-to-top] {display:flex;align-items:center;justify-content:center;gap:9px;font-size:13px;min-height:44px;color:#3c596e;font-weight:620;}
 #gray-archive-preview [data-to-top]:hover {color:var(--ga-blue);}
 
@@ -179,7 +180,7 @@ html:has(#gray-archive-preview .ga-lightbox[open]), #ga-reader-stage:has(.ga-lig
   #gray-archive-preview .ga-index {top:0;}
   #gray-archive-preview [data-contents-toggle] {position:relative; width:100%;display:flex;gap:10px;align-items:center;background:#1e3649;color:#f2f8fc;min-height:48px;padding:0 16px;font-size:14px;font-weight:660;border:0;}
   #gray-archive-preview [data-contents-toggle]:active {scale:1;}
-  #gray-archive-preview [data-contents-toggle]::after {position:absolute;content:'';height:3px;bottom:0;left:0;width:var(--ga-progress,0%);background:#74cbff;}
+  #gray-archive-preview .ga-reader:not([data-brief]) .ga-index > .ga-progress-bar {display:block;}
   #gray-archive-preview [data-contents-toggle] svg {flex:none;}
   #gray-archive-preview [data-contents-toggle] i {flex:none;width:8px;height:8px;rotate:45deg;border:solid #b9d8ea;border-width:0 1.5px 1.5px 0;margin:0 1px 3px;}
   #gray-archive-preview [data-open] [data-contents-toggle] i {rotate:225deg;margin-bottom:-3px;}
@@ -354,7 +355,7 @@ html:has(#gray-archive-preview .ga-lightbox[open]), #ga-reader-stage:has(.ga-lig
   & .ga-immerse path:first-child {display:none}
   & .ga-immerse path:last-child {display:inline}
   & .ga-reader[data-brief] .ga-index::before {content:'阅读进度 ' attr(data-progress);margin-right:auto;align-self:center;padding-left:16px;color:#c6e6fb;font-size:13px}
-  & .ga-reader .ga-index::after {content:'';position:absolute;inset:auto auto 0 0;height:2px;width:var(--ga-progress,0%);background:#74cbff;pointer-events:none}
+  & .ga-reader .ga-index > .ga-progress-bar {display:block;height:2px}
 }
 @container ga (min-width:871px) {
   #gray-archive-preview[data-immersive] .ga-reader:not([data-brief]) .ga-index {

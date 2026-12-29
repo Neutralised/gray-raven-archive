@@ -18,7 +18,7 @@ function encoding(header,canCompress){
   const weight=name=>q.get(name)??(name==='identity'?(q.get('*')===0?0:0.001):(q.get('*')??0));
   return (canCompress?['br','gzip','identity']:['identity']).filter(key=>weight(key)>0).sort((a,b)=>weight(b)-weight(a))[0];
 }
-// Only fixed public files can use shared variants. Never retain personalized HTML.
+// Only fixed assets may share compressed variants. Never retain private responses.
 function delivery(){
   const cache=new Map(),pending=new Map(),digests=new WeakMap();
   let size=0;
@@ -42,13 +42,14 @@ function delivery(){
     const bytes=Buffer.isBuffer(data)?data:Buffer.from(data);
     const compressible=/\.(?:html|css|js|json|svg)$/.test(file)&&bytes.length>=1024;
     const method=encoding(req.headers['accept-encoding'],compressible);
-    res.setHeader('Vary','Accept-Encoding');
+    const memberOnly=cacheable==='private';
+    res.setHeader('Vary',memberOnly?'Accept-Encoding, Cookie':'Accept-Encoding');
     if(!method){res.writeHead(406,{'Cache-Control':'no-store'});return res.end()}
     let digest;
     if(cacheable){
       digest=digests.get(bytes)||createHash('sha256').update(bytes).digest('base64url');
       digests.set(bytes,digest);
-      res.setHeader('Cache-Control',cacheable==='immutable'?'public, max-age=31536000, immutable':cachePolicy(file));
+      res.setHeader('Cache-Control',memberOnly?'private, no-cache':cacheable==='immutable'?'public, max-age=31536000, immutable':cachePolicy(file));
       res.setHeader('ETag',`W/"${digest}"`);
       if((req.headers['if-none-match']||'').split(',').some(tag=>['*',`"${digest}"`].includes(tag.trim().replace(/^W\//,'')))){
         res.writeHead(304);return res.end();

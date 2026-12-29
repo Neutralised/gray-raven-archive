@@ -109,41 +109,56 @@ function* grayArticleText(content){
       nav.scrollTop = link ? nav.scrollTop + link.getBoundingClientRect().top - nav.getBoundingClientRect().top - nav.clientHeight/3 : 0;
     }
   }
+  const percentage=$('[data-percentage]'),small=$('[data-small-progress]');
+  const meter=$('.ga-meter i'),bar=make('i','','ga-progress-bar');
+  bar.setAttribute('aria-hidden','true');index.append(bar);
+  const position=$('[data-position]'),currentLabel=$('[data-current-label]');
   function track() {
-    scheduled = false;
-    if (panel.hidden) return;
-    const height = scroller.clientHeight;
-    const line = Math.max(compact() ? 82 : 34, Math.min(height * .22, 145));
-    const end = scroller.scrollHeight - height - scroller.scrollTop < 2 || relativeY(prose) + prose.offsetHeight <= height;
-    const at = end ? locations.at(-1) : locations.findLast(loc => relativeY(loc.heading) <= line) || locations[0];
-    if (at && current !== at) {
-      current = at;
-      if(steps.length){steps[0].disabled=at.i===0;steps[1].disabled=at.i===chapters.length-1}
-      for (const loc of locations) {
-        if (loc === at) loc.link.setAttribute('aria-current', 'location');
-        else loc.link.removeAttribute('aria-current');
-      }
-      for (const [i, part] of chapters.entries()) {
-        part.section.toggleAttribute('data-current', i === at.i);
-        part.item.toggleAttribute('data-current', i === at.i);
-        part.item.toggleAttribute('data-read', i < at.i);
-      }
-      if (!compact() && nav.scrollHeight > nav.clientHeight) {
-        const box = nav.getBoundingClientRect();
-        const linkBox = at.link.getBoundingClientRect();
-        if (linkBox.top < box.top || linkBox.bottom > box.bottom) nav.scrollTop += linkBox.top - box.top - box.height / 2;
-      }
-      $('[data-position]').textContent = `${pad(at.i+1)} / ${pad(chapters.length)}`;
-      $('[data-current-label]').textContent = pad(at.i+1) + '　' + chapters[at.i].name;
+    scheduled=false;
+    if(panel.hidden)return;
+    const height=scroller.clientHeight,mobile=compact();
+    const line=Math.max(mobile?82:34,Math.min(height*.22,145));
+    const offset=stage?.getBoundingClientRect().top||0;
+    const top=prose.getBoundingClientRect().top-offset,size=prose.offsetHeight;
+    const end=scroller.scrollHeight-height-scroller.scrollTop<2||top+size<=height;
+    // Probe live positions so folding code and late images cannot stale the index.
+    let lo=0,hi=locations.length;
+    while(!end&&lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(locations[mid].heading.getBoundingClientRect().top<=offset+line)lo=mid+1;
+      else hi=mid;
     }
-    const distance = Math.max(1, prose.offsetHeight - height + line);
-    const percent = end ? 100 : Math.round(Math.max(0, Math.min(1, (line - relativeY(prose)) / distance)) * 100);
-    const value = `${percent}%`;
-    if ($('[data-percentage]').textContent !== value) {
+    const at=locations[end?locations.length-1:Math.max(0,lo-1)];
+    if(at&&current!==at){
+      let scroll;
+      if(!mobile&&nav.scrollHeight>nav.clientHeight){
+        const box=nav.getBoundingClientRect(),link=at.link.getBoundingClientRect();
+        if(link.top<box.top||link.bottom>box.bottom)scroll=nav.scrollTop+link.top-box.top-box.height/2;
+      }
+      current?.link.removeAttribute('aria-current');at.link.setAttribute('aria-current','location');
+      if(current?.i!==at.i){
+        const from=current?.i??0;
+        if(current){
+          chapters[from].section.removeAttribute('data-current');
+          chapters[from].item.removeAttribute('data-current');
+        }
+        for(let i=Math.min(from,at.i);i<Math.max(from,at.i);i++)chapters[i].item.toggleAttribute('data-read',i<at.i);
+        chapters[at.i].section.setAttribute('data-current','');
+        chapters[at.i].item.setAttribute('data-current','');
+        if(steps.length){steps[0].disabled=at.i===0;steps[1].disabled=at.i===chapters.length-1}
+        position.textContent=`${pad(at.i+1)} / ${pad(chapters.length)}`;
+        currentLabel.textContent=pad(at.i+1)+'　'+chapters[at.i].name;
+      }
+      if(scroll!==undefined)nav.scrollTop=scroll;
+      current=at;
+    }
+    const distance=Math.max(1,size-height+line);
+    const percent=end?100:Math.round(Math.max(0,Math.min(1,(line-top)/distance))*100);
+    const value=`${percent}%`;
+    if(percentage.textContent!==value){
       index.dataset.progress=value;
-      index.style.setProperty('--ga-progress', value);
-      $('[data-percentage]').textContent = value;
-      $('[data-small-progress]').textContent = value;
+      meter.style.transform=bar.style.transform=`scaleX(${percent/100})`;
+      percentage.textContent=small.textContent=value;
     }
   }
   function schedule() {

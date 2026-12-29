@@ -11,10 +11,13 @@ function build({online=false}={}) {
     return template.slice(from,to).trim();
   };
   const shell=read('author/template.html').replaceAll('\r\n','\n');
-  for(const slot of ['catalog','editor','management','original article','sky','brand','motion']){
+  for(const slot of ['catalog','editor','markdown','management','original article','sky','brand','motion']){
     if(shell.split(`<!-- ${slot} -->`).length!==2)throw Error('Invalid studio slot '+slot);
   }
+  const scripts=online?'<link rel="preload" as="fetch" href="/api/library" crossorigin="use-credentials">\n  ':'';
   return shell
+    .replace('<script src="shared/appearance.js">',scripts+'<script src="shared/appearance.js">')
+    .replace('  <!-- markdown -->',online?'':'  <script defer src="shared/vendor/markdown-it.min.js"></script>\n  <script defer src="shared/markdown.js"></script>')
     .replace('<!-- catalog -->',online?'<link rel="stylesheet" href="author/online.css">':'<script defer src="shared/catalog.js"></script>')
     .replace('<!-- editor -->',(online?'<script defer src="author/online.js"></script>\n  ':'')+'<script defer src="author/editor.js"></script>')
     .replace('    <!-- management -->',()=>(online?read('author/online.html')+'\n':'')+read('author/manager.html').replaceAll('\r\n','\n').trimEnd())
@@ -24,4 +27,22 @@ function build({online=false}={}) {
     .replace('<!-- brand -->',piece('<a class="ga-brand"','<nav class="ga-navigation"').replace('#ga-home-title','site-preview.html'))
     .replace('<!-- motion -->',piece('<button class="ga-motion-toggle"','<button class="ga-search-button'));
 }
-module.exports={build};
+// Keep the original script order and CSS cascade. Bundle only fixed, authenticated
+// files in a sibling directory so ../art/ and import('./compare.js') still work.
+function bundleStudio(html,files,shared){
+  const css=[],js=[];
+  const head=html.slice(0,html.indexOf('</head>')).replace(/<link rel="stylesheet" href="([^"/][^"]*)">|<script defer src="([^"/][^"]*)"><\/script>/g,(tag,style,script)=>{
+    const name=style||script;
+    const bytes=files.get(name)||shared(name);
+    if(!bytes)throw Error('Unknown studio asset '+name);
+    const group=style?css:js;
+    group.push(bytes);
+    if(group.length>1)return '';
+    return style?'<link rel="stylesheet" href="author/workspace.css">':'<script defer src="author/workspace.js"></script>';
+  });
+  if(!css.length||!js.length)throw Error('Missing studio assets');
+  files.set('author/workspace.css',Buffer.from(css.join('\n')));
+  files.set('author/workspace.js',Buffer.from(js.join('\n;\n')));
+  return head+html.slice(html.indexOf('</head>'));
+}
+module.exports={build,bundleStudio};

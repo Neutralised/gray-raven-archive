@@ -1,4 +1,4 @@
-#gray-archive-preview:has(.gu-account){
+#gray-archive-preview[data-community]{
   & .ga-masthead {position:relative;z-index:8}
   & .gu-account {position:relative;display:flex;align-items:center;gap:4px;font-weight:650;color:#365570;min-height:44px}
   & .gu-login,& .gu-trigger {display:flex;align-items:center;gap:10px;padding:0 6px;min-height:44px;background:transparent;border:0;color:#1e415f;font:650 15px/1 var(--ga-sans)}
@@ -52,7 +52,7 @@
   & .aw-actions .gu-account {order:9}
 }
 @media(max-width:790px){
-  #gray-archive-preview:has(.gu-account){
+  #gray-archive-preview[data-community]{
     & .gu-identity {flex-wrap:wrap;gap:16px}
     & .gu-identity>div:not(.gu-buttons) {flex:1;min-width:100px}
     & .gu-identity small {font-size:10px;letter-spacing:.02em}
@@ -71,7 +71,7 @@
   }
 }
 @media(max-width:470px){
-  #gray-archive-preview:has(.gu-account) {
+  #gray-archive-preview[data-community] {
     & .gu-trigger {padding:0 4px;gap:6px}
     & .gu-login {padding:0 2px;font-size:14px}
     & .aw-actions .gu-trigger>span {display:none}
@@ -105,7 +105,7 @@
 }
 
 /* Account activity reuses the paper surface and blue focus line of the archive. */
-#gray-archive-preview:has(.gu-account){
+#gray-archive-preview[data-community]{
   & .gu-history-link {display:block;color:#185888;font-weight:650;outline-offset:4px}
   & .gu-history-link span {display:inline-block;margin-left:6px;font-size:16px}
   & .gu-history-link:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:4px}
@@ -235,7 +235,7 @@
   #gray-archive-preview dialog.ga-sheet[open] .gs-fields input[name=handle] {padding-inline:10px}
 }
 
-html[data-palette=dark] #gray-archive-preview:has(.gu-account) {
+html[data-palette=dark] #gray-archive-preview[data-community] {
   & :is(.gu-account,.gu-login,.gu-trigger,.gu-menu-title strong,.gu-menu :is(a,button),.gu-stats strong,.gu-origin,.gu-event p) {color:var(--ga-ink)}
   & :is(.gu-menu-title span,[data-role],.gu-history-link,.gu-history-link:hover strong,.gu-text,.gu-current,.gu-security-status,.gu-remaining,.gu-tools b,a.gu-origin:hover) {color:var(--ga-blue)}
   & :is(.gu-menu,.gu-profile,.gu-event,.gu-line,.gu-storage) {background:var(--ga-paper);color:var(--ga-ink);border-color:var(--ga-line)}

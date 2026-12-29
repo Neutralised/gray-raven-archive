@@ -73,7 +73,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         .replace('<footer class="ga-end">','<section class="gu-comments" hidden aria-label="文章评论"></section><footer class="ga-end">');
     },
     studio(html){
-      return html.replaceAll('灰域档案',()=>brand).replace('</head>',head).replace('data-author ', 'data-author '+flags+' ').replace('<button id="manage-toggle"',menu+'<button hidden id="manage-toggle"')
+      return html.replaceAll('灰域档案',()=>brand).replace('</head>',head).replace('data-author ', 'data-author data-community '+flags+' ').replace('<button id="manage-toggle"',menu+'<button hidden id="manage-toggle"')
         .replaceAll('GitHub 数字 ID','站内编号')
         .replace('按站内编号授权。','按个人主页上的站内编号授权。')
         .replace('<button class="aw-btn" id="logout"','<button hidden class="aw-btn" id="logout"');

@@ -9,7 +9,7 @@ const {describe}=require('./audit.cjs');
 const {personalize,read,isThemeAsset,isReaderBundle}=require('../theme/render.cjs');
 const {delivery,mime}=require('../theme/http-assets.cjs');
 const privateFiles=['shared/library.js','author/editor.js','author/manager.js','author/metadata.js','author/editor.css','author/manager.css',
-  'author/online.js','author/compare.js','author/online.css','shared/vendor/markdown-it.min.js','shared/vendor/katex.min.js','shared/markdown.js'];
+  'author/online.js','author/compare.js','author/online.css','shared/vendor/katex.min.js'];
 function studio(){
   return require('../theme/author-template.cjs').build({online:true})
     .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
@@ -43,8 +43,11 @@ function createServer(options,provider=github(options),setup){
     if(!resources.has(file))resources.set(file,read(file));
     return deliver(req,res,file,resources.get(file),true);
   }
-  const desk=extension?.studio?extension.studio(studio()):studio();
   const scripts=new Map(privateFiles.map(file=>[file,read(file)]));
+  const shell=require('../theme/author-template.cjs').bundleStudio(studio(),scripts,file=>isThemeAsset(file)&&store.site().get(file));
+  const desk=extension?.studio?extension.studio(shell):shell;
+  // One classic script preserves Markdown-it's UMD global and renderer order.
+  scripts.set('author/preview.js',Buffer.concat([read('shared/vendor/markdown-it.min.js'),Buffer.from('\n;\n'),read('shared/markdown.js')]));
   const album=options.album||require('../theme/album-art.cjs').albumCache(path.join(path.dirname(options.filename),'albums'));
   let snapshot;
   const previews=new Map();
@@ -69,6 +72,8 @@ function createServer(options,provider=github(options),setup){
       res.writeHead(status,{'Content-Type':mime(file)});res.end(data);
     }
     const json=(obj,status)=>send('data.json',JSON.stringify(obj),status);
+    // No shared digest or compressed variant for any user-specific response.
+    const privateJson=data=>deliver(req,res,'data.json',JSON.stringify(data),false);
     const go=location=>{res.writeHead(303,{Location:location});res.end()};
     try {
       check(req.headers.host===new URL(origin).host,'不支持的站点地址',400);
@@ -97,8 +102,8 @@ function createServer(options,provider=github(options),setup){
         const user=login.current(req);check(user,'请重新登录后再试',401);
         if(post&&input?.studioUser!==undefined)check(input.studioUser===user.id,'登录账号已变化，请先导出草稿并刷新。',409);
         if(route==='/api/media')return json(post?store.removeMedia(user,input.name):store.mediaList(user,url.searchParams.get('before')));
-        if(!post&&route==='/api/library')return json(store.list(user));
-        if(!post&&route==='/api/article')return json(store.detail(user,url.searchParams.get('id')));
+        if(!post&&route==='/api/library')return await privateJson(store.list(user));
+        if(!post&&route==='/api/article')return await privateJson(store.detail(user,url.searchParams.get('id')));
         if(!post&&route==='/api/article-cover'){
           const {file,bytes}=store.draftCover(user,url.searchParams.get('id'),url.searchParams.get('v'));
           return send(file,bytes);
@@ -124,7 +129,7 @@ function createServer(options,provider=github(options),setup){
           return json(store.change(user,input));
         }
         if(post&&route==='/api/members'){
-          store.changeMember(user,input);login.revoke(input.id);return json(store.list(user));
+          store.changeMember(user,input);login.revoke(input.id);return await privateJson(store.list(user));
         }
         return json({error:'没有此操作'},404);
       }
@@ -145,10 +150,10 @@ function createServer(options,provider=github(options),setup){
         if(!user&&route==='/studio/')return go(extension?.loginPage||'/auth/login');
         check(user,'请先登录',401);
         const file=route.slice(8);
-        if(!file)return send('index.html',desk);
-        if(scripts.has(file))return send(file,scripts.get(file));
+        if(!file)return await deliver(req,res,'index.html',desk,false);
+        if(scripts.has(file))return await deliver(req,res,file,scripts.get(file),'private');
         if(/^media\/[a-f0-9]{64}\.(png|webp|jpg)$/.test(file))return send(file,store.image(user,file.slice(6)));
-        if(store.site().has(file)&&/^(shared|katex|art|blog)\//.test(file))return send(file,store.site().get(file));
+        if(isThemeAsset(file))return await deliver(req,res,file,store.site().get(file),'private');
       }
       if(route==='/shared/sheet.js')return await publicAsset(req,res,'shared/sheet.js');
       if(/^\/\d{4}\//.test(route)){
