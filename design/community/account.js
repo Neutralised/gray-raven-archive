@@ -38,8 +38,8 @@ function avatar({id,publicId,name,avatar:src}){
   }
   return el;
 }
-async function api(path,input){
-  const r=await fetch(new URL(path,endpoint),input?{method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify(input)}:{});
+async function api(path,input,signal){
+  const r=await fetch(new URL(path,endpoint),input?{signal,method:'POST',headers:{'Content-Type':'application/json','X-Gray-Studio':'1'},body:JSON.stringify(input)}:{signal});
   const result=await r.json();if(!r.ok)throw Error(result.error||'请稍后重试');return result;
 }
 function report(error){
@@ -53,19 +53,41 @@ function button(text,click,cls='aw-btn'){
 }
 if(studio)for(const dialog of root.querySelectorAll('#operation,#output,#access'))decorateGrayDialog(dialog);
 const hasCards=!studio&&root.hasAttribute('data-user-cards');
-let cardRequest=0;
+let pendingCard,lastPortrait,bylineId;
+function cardPortrait(person){
+  if(!person.avatar)return null;
+  if(lastPortrait?.getAttribute('src')===person.avatar&&(!lastPortrait.complete||lastPortrait.naturalWidth))return lastPortrait;
+  const image=new Image();image.alt='';image.onerror=()=>image.remove();image.src=person.avatar;return image;
+}
+function cancelCard(){
+  pendingCard?.controller.abort();pendingCard=null;
+}
 async function openCard(publicId,link){
-  const ticket=++cardRequest,valid=()=>ticket===cardRequest;
+  if(pendingCard?.publicId===publicId||document.querySelector('dialog[open]'))return;
+  cancelCard();
+  const controller=new AbortController(),valid=()=>pendingCard?.controller===controller;
+  pendingCard={publicId,controller};
   try{
-    const [mod,person]=await Promise.all([import('../extensions/card.js'),api('card?id='+encodeURIComponent(publicId)),ready]);
+    const module=import('../extensions/card.js').then(async mod=>{await mod.styles();return mod});
+    const details=api('card?id='+encodeURIComponent(publicId),null,controller.signal).then(person=>{
+      if(valid())lastPortrait=cardPortrait(person);
+      return person;
+    });
+    const [mod,person]=await Promise.all([module,details,ready]);
+    if(!valid())return;
     const own=user?.publicId===publicId;
-    const edit=own?()=>{if(one('[data-panel=me]').hidden)location.assign('/#me');else one('[data-rename]').click()}:null;
+    const saveBio=own?bio=>api('bio',{bio,publicId},AbortSignal.timeout(12000)):null;
+    if(publicId===bylineId){
+      const byline=one('[data-byline] .gu-avatar');
+      if(byline&&(byline.querySelector('img')?.getAttribute('src')||null)!==person.avatar)byline.replaceWith(avatar(person));
+    }
     const flag=!own&&user&&person.bio?safe(async()=>{
       const result=await sheet(root,{title:'举报这段介绍？',caption:person.bio,confirm:'举报',submit:()=>api('report-bio',{publicId,body:person.bio})});
       if(result)report(Error('已提交站长核查。'));
     }):null;
-    await mod.showCard(root,person,{valid,edit,report:flag,color:avatarColor(person)});
-  }catch(error){if(valid()){if(link)location.assign(link);else report(error)}}
+    await mod.showCard(root,person,{valid,saveBio,report:flag,color:avatarColor(person),portrait:lastPortrait});
+  }catch(error){if(valid()){lastPortrait=null;if(link)location.assign(link);else report(error)}}
+  finally{if(valid())cancelCard()}
 }
 function personButton(person){
   const el=button('',()=>openCard(person.publicId),'gu-person');
@@ -89,6 +111,9 @@ account.addEventListener('keydown',e=>{
 const icons={settings:'M3 6h5m4 0h9M3 12h12m4 0h2M3 18h3m4 0h11 M8 4h4v4H8z M15 10h4v4h-4z M6 16h4v4H6z',me:'M4 4h16v16H4z M8 9h8 M8 14h5',messages:'M3 5h18v14H3z M3 6l9 7 9-7',
   write:'M5 15l12-12 4 4L9 19l-6 2z M15 5l4 4',manage:'M3 5h4v4H3z M3 15h4v4H3z M11 7h10 M11 17h10',logout:'M12 4H4v16h8 M10 12h11 M16 7l5 5-5 5'};
 function header(next){
+  if(user?.publicId!==next?.publicId||user?.avatar!==next?.avatar){
+    lastPortrait=null;if(user)cancelCard();
+  }
   user=next;account.replaceChildren();
   if(!user){
     account.append(button('登录',()=>sign(false),'gu-login'));
@@ -228,12 +253,8 @@ function showProfile(data){
   const edit=options=>safe(async()=>{const result=await sheet(root,options);if(result){header(result.user);showProfile(result)}});
   if(hasCards){
     const actions=one('.gu-profile .gu-buttons');
-    actions.querySelectorAll('[data-card-action]').forEach(b=>b.remove());
-    const add=(label,fn)=>{const b=button(label,fn);b.dataset.cardAction='';actions.append(b)};
-    add('我的名片',()=>openCard(u.publicId));
-    if(data.bio!==undefined)add('一句话介绍',edit({title:'一句话介绍自己',caption:'最多 32 个字符，审核通过后公开。留空恢复「请多多指教」。',
-        content:'<input name="bio" maxlength="512" aria-label="一句话介绍" placeholder="请多多指教" autofocus>',
-        setup:f=>{f.elements.bio.value=data.bio},submit:v=>api('bio',v)}));
+    actions.querySelector('[data-card-action]')?.remove();
+    const card=button('我的名片',()=>openCard(u.publicId));card.dataset.cardAction='';actions.append(card);
   }
   const apply=one('[data-apply]');apply.hidden=u.role!=='reader';apply.textContent=request?'撤回申请':'申请写作权限';
   if(u.role==='reader'&&!request&&root.dataset.applications==='false'){
@@ -347,9 +368,10 @@ if(!studio){
   }
   const box=one('.gu-comments');let observer,serial=0;
   function watch(article,comment){
-    observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
+    bylineId=null;observer?.disconnect();const version=++serial;box.hidden=true;box.replaceChildren();
     one('.ga-metadata .gu-like')?.remove();
     if(!article||(article.locked&&!article.unlocked))return;
+    bylineId=article.profile;
     if(hasCards&&article.profile&&article.byline){
       const link=one('[data-byline]'),url=link.href;
       link.setAttribute('aria-haspopup','dialog');
@@ -374,7 +396,7 @@ if(!studio){
     observer.observe(box);
   }
   const fragment=()=>/^#comment-(\d+)$/.exec(location.hash)?.[1];
-  if(hasCards)for(const event of ['ga:article','ga:view','ga:relock'])root.addEventListener(event,()=>++cardRequest);
+  if(hasCards)for(const event of ['ga:article','ga:view','ga:relock'])root.addEventListener(event,cancelCard);
   root.addEventListener('ga:relock',()=>watch());
   root.addEventListener('ga:article',({detail})=>watch(detail.article,detail.comment||(detail.initial&&fragment())));
   root.addEventListener('ga:view',e=>{if(e.detail.view!=='reading')watch()});

@@ -115,7 +115,7 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
       if(cards&&!post&&key==='card')return json(cards.read(url.searchParams.get('id'),a?.id));
       if(cards&&!post&&key.startsWith('portrait/')){
         const ref=/^portrait\/([a-f0-9-]{36})\.png$/.exec(key)?.[1];
-        const bytes=cards.image(ref,a?.id);return send('avatar.png',bytes,bytes?200:204);
+        const bytes=cards.image(ref,a?.id,url.searchParams.get('v'));return send('avatar.png',bytes,bytes?200:204);
       }
       if(!post&&phones&&key==='github-registration'){
         const {ref,remote}=login.registration(req);return json({ref,subject:remote});
@@ -206,7 +206,8 @@ function community(store,login,{branding,prefix='/account/',flags='',sample,site
         limit(key+':'+a.id,6);
         if(key==='report-bio'){cards.report(input.publicId,a.id,input.body);return json({ok:true})}
         if(phones&&input.bio)check(phones.linked(a.id),'请先绑定手机。');
-        cards.save(a.id,input.bio);return json(details(a));
+        if(input.publicId!==undefined)check(input.publicId===cards.profile(a.id),'登录账号已更改，请刷新页面。',409);
+        cards.save(a.id,input.bio);return json(input.publicId?{ok:true}:details(a));
       }
       if(key==='readers' &&store.extension.readers){
         check(a.id==='1','仅站长可管理读者。');

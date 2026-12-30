@@ -16,23 +16,27 @@ function publicCards(store,{accounts,readerState},bio){
   const {db,one,query,run,profile,member}=store;
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS public_profile_ref ON settings(value) WHERE key GLOB 'profile/*'`);
   if(bio)db.exec(`CREATE TABLE IF NOT EXISTS introductions(account INTEGER PRIMARY KEY REFERENCES accounts(id),body TEXT NOT NULL,revision TEXT NOT NULL,reported INTEGER NOT NULL DEFAULT 0)`);
-  let prior,posts,generations,authors;
+  let prior,publicPosts,generations,authors;
+  const serialize=posts=>JSON.stringify(Object.fromEntries(posts.map(p=>[p.id,p.generation])));
   function refresh(){
-    if(prior===store.site()&&posts)return;
-    posts=[...store.discussionIndex().values()].filter(p=>!p.stamp);
-    posts.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-    authors=new Set(posts.map(p=>p.author));
-    generations=JSON.stringify(Object.fromEntries(posts.map(p=>[p.id,p.generation])));
+    if(prior===store.site()&&publicPosts)return;
+    const posts=[...store.discussionIndex().values()].filter(p=>!p.stamp);
+    publicPosts=new Set(posts.map(p=>p.id));
+    authors=Map.groupBy(posts.sort((a,b)=>String(b.date).localeCompare(String(a.date))),p=>p.author);
+    for(const [id,list] of authors)authors.set(id,{list,keys:serialize(list)});
+    generations=serialize(posts);
     prior=store.site();
   }
-  const visible=`FROM comments c JOIN json_each(?) j ON j.key=c.post AND j.value=c.generation
-    WHERE c.account=? AND c.state='published'`;
+  // Parse the public generation map once per query, not once per comment.
+  const live='WITH live AS MATERIALIZED (SELECT key,value FROM json_each(?)) ';
+  const visible=`FROM comments c JOIN live j ON j.key=c.post AND j.value=c.generation
+    WHERE c.state='published' AND c.account`;
   function resolve(ref,self){
     check(typeof ref==='string'&&/^[a-f0-9-]{36}$/.test(ref),'名片不可用。',404);
     const id=one("SELECT substr(key,9) AS id FROM settings WHERE key GLOB 'profile/*' AND value=?",ref)?.id;
     check(id&&!['blocked','closed'].includes(readerState(id)),'名片不可用。',404);
     refresh();
-    check(id===self||authors.has(id)||one('SELECT 1 '+visible+' LIMIT 1',generations,id),'名片不可用。',404);
+    check(id===self||authors.has(id)||one(live+'SELECT 1 '+visible+'=? LIMIT 1',generations,id),'名片不可用。',404);
     return id;
   }
   // A locked discussion or private notification alone must not publish a reader's identity.
@@ -44,9 +48,11 @@ function publicCards(store,{accounts,readerState},bio){
     const rows=query(`SELECT p.id,s.value AS ref,r.state FROM profiles p
       LEFT JOIN settings s ON s.key='profile/'||p.id LEFT JOIN reader_controls r ON r.account=p.uid
       WHERE p.uid IN (SELECT value FROM json_each(?))`,JSON.stringify(ids));
+    const candidates=publicThread?[]:rows.map(r=>r.id).filter(id=>id!==self&&!authors.has(id));
+    const commenters=new Set(candidates.length?query(live+'SELECT DISTINCT c.account '+visible+' IN (SELECT value FROM json_each(?))',generations,JSON.stringify(candidates)).map(r=>String(r.account)):[]);
     for(const {id,ref,state} of rows){
       if(state==='closed'||state==='blocked')continue;
-      if(!publicThread&&id!==self&&!authors.has(id)&&!one('SELECT 1 '+visible+' LIMIT 1',generations,id))continue;
+      if(!publicThread&&id!==self&&!authors.has(id)&&!commenters.has(id))continue;
       refs.set(id,ref||profile(id));
     }
     for(const item of items){
@@ -54,19 +60,18 @@ function publicCards(store,{accounts,readerState},bio){
       const id=item.id;delete item.id;
       item.mine=id===self;
       item.publicId=refs.get(id)||null;
-      item.avatar=item.avatar&&item.publicId?portrait(item.publicId):null;
+      item.avatar=item.avatar&&item.publicId?portrait(item.publicId,item.avatar):null;
     }
   }
-  const thread=(items,self,post)=>{refresh();project(items,self,posts.some(p=>p.id===post))};
-  const portrait=ref=>'/account/portrait/'+ref+'.png';
+  const thread=(items,self,post)=>{refresh();project(items,self,publicPosts.has(post))};
+  const portrait=(ref,url)=>'/account/portrait/'+ref+'.png?v='+url.split('/').pop().slice(0,-4);
   function read(ref,self){
     const id=resolve(ref,self),a=accounts.account(id);
     check(a,'名片不可用。',404);
-    const authored=posts.filter(p=>p.author===id);
-    const own=JSON.stringify(Object.fromEntries(authored.map(p=>[p.id,p.generation])));
+    const {list:authored,keys:own}=authors.get(id)||{list:[],keys:'{}'};
     const articles=one(`SELECT count(*) AS n FROM json_each(?) j JOIN likes l ON l.post=j.key AND l.generation=j.value AND l.no=0 WHERE l.account<>?`,own,id);
-    const comments=one(`SELECT coalesce(sum((SELECT count(*) FROM likes l WHERE l.post=c.post AND l.generation=c.generation AND l.no=c.no AND l.account<>c.account)),0) AS n `+visible,generations,id);
-    return {publicId:ref,name:a.name,avatar:a.avatar?portrait(ref):null,identity:({owner:'站长',editor:'编辑',author:'作者'})[member(id)?.role]||'',
+    const comments=one(live+`SELECT coalesce(sum((SELECT count(*) FROM likes l WHERE l.post=c.post AND l.generation=c.generation AND l.no=c.no AND l.account<>c.account)),0) AS n `+visible+'=?',generations,id);
+    return {publicId:ref,name:a.name,avatar:a.avatar?portrait(ref,a.avatar):null,identity:({owner:'站长',editor:'编辑',author:'作者'})[member(id)?.role]||'',
       ...(bio?{bio:getBio(id)}:{}),publishedCount:authored.length,recent:authored.slice(0,3).map(({id,title,date})=>({id,title,date})),likesReceived:articles.n+comments.n};
   }
   const getBio=id=>one('SELECT body FROM introductions WHERE account=?',id)?.body||'';
@@ -82,7 +87,10 @@ function publicCards(store,{accounts,readerState},bio){
     run('UPDATE introductions SET reported=1 WHERE account=?',id);
   }
   return {read,project,thread,bio,getBio,save,report,profile,
-    image(ref,self){return one('SELECT data FROM avatars WHERE account=?',resolve(ref,self))?.data},
+    image(ref,self,version){
+      const id=resolve(ref,self);
+      return one('SELECT data FROM avatars WHERE account=? AND (? IS NULL OR substr(url,-68)=?)',id,version,version+'.png')?.data;
+    },
     count:()=>bio?one('SELECT count(*) AS n FROM introductions WHERE reported=1').n:0,
     reports:()=>query('SELECT a.name,i.body,i.revision FROM introductions i JOIN accounts a ON a.id=i.account WHERE i.reported=1 LIMIT 30'),
     decide({revision,clear}){

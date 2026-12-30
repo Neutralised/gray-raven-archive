@@ -1,6 +1,6 @@
 // Static hosts expose only the public catalog. There is no account API.
 const root=document.getElementById('gray-archive-preview');
-let version=0;
+let version=0,byAuthor;
 function bind(article){
   ++version;
   if(!article?.profile||article.locked)return;
@@ -16,8 +16,17 @@ function bind(article){
     const current=++version,valid=()=>current===version;
     try{
       const {showCard}=await import('./card.js');
-      const publishedCount=Object.values(GrayPublic.articles).filter(p=>!p.locked&&p.profile===article.profile).length;
-      await showCard(root,{name:article.byline,publicId:article.profile,publishedCount},{valid});
+      if(!byAuthor){
+        byAuthor=new Map();
+        for(const p of Object.values(GrayPublic.articles)){
+          if(p.locked||!p.profile)continue;
+          if(!byAuthor.has(p.profile))byAuthor.set(p.profile,[]);
+          byAuthor.get(p.profile).push(p);
+        }
+        for(const list of byAuthor.values())list.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+      }
+      const posts=byAuthor.get(article.profile)||[];
+      await showCard(root,{name:article.byline,publicId:article.profile,publishedCount:posts.length},{valid,posts});
     }catch{if(valid())location.assign(fallback)}
   };
 }

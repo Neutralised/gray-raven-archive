@@ -38,7 +38,9 @@ async function run(){
     await api(guest,card,null,404);
     const avatar=await require('sharp')({create:{width:256,height:256,channels:3,background:'#267493'}}).png().toBuffer();
     await api(owner,'avatar',{image:'data:image/png;base64,'+avatar.toString('base64')});
-    const portrait=(await api(guest,author)).avatar;assert.equal(portrait,'/account/portrait/'+host.publicId+'.png');
+    const portrait=(await api(guest,author)).avatar;assert(portrait.startsWith('/account/portrait/'+host.publicId+'.png?v='));
+    assert.equal((await guest.get(origin+portrait+'0')).status(),204);
+    await api(owner,'bio',{bio:'切号测试',publicId:who.publicId},409);
     assert.equal((await guest.get(origin+portrait)).status(),200);await api(owner,'avatar',{image:null});
     assert.equal((await guest.get(origin+portrait)).status(),204);
     const recent=(await api(guest,author)).recent;assert(recent.length&&recent.length<=3&&recent.every(p=>p.date&&p.title&&p.id));
@@ -76,16 +78,52 @@ async function run(){
     assert.equal(await staticPage.innerText('#guc-name'),'岑川');await staticPage.close();
     const personal=await browser.newPage({storageState:await reader.storageState(),viewport:{width:390,height:844}});
     personal.setDefaultTimeout(4500);await personal.goto(origin+'/#me');
-    await personal.getByRole('button',{name:'一句话介绍'}).click();await personal.fill('[name=bio]','新的开始');
-    await personal.click('.gs-submit [type=submit]');await personal.waitForSelector('dialog[open]',{state:'hidden'});
+    const writes=[],reads=[];
+    personal.on('request',r=>{if(r.url()===origin+'/account/bio')writes.push(r.postDataJSON());if(r.url().includes('/account/card?'))reads.push(r.url())});
+    await personal.locator('[data-card-action]').evaluate(b=>{for(let i=0;i<6;i++)b.click()});
+    await personal.waitForSelector('.guc-edit');assert.equal(reads.length,1);
+    assert.equal(await personal.getByText('编辑资料',{exact:true}).count(),0);
+    assert.equal(await personal.getByRole('button',{name:'一句话介绍',exact:true}).count(),0);
+    const field=personal.locator('[name=bio]');
+    await personal.click('.guc-edit');await field.fill('未提交');
+    await field.dispatchEvent('keydown',{key:'Enter',isComposing:true});assert(await field.isVisible());
+    await field.press('Escape');assert.equal(await personal.innerText('.guc-edit'),'请多多指教');
+    await personal.click('.guc-edit');await field.fill('https://example.com');assert.equal(writes.length,0);
+    await field.press('Enter');await personal.getByText(/回车重试/).waitFor();assert.equal(await field.inputValue(),'https://example.com');
+    await field.fill('  新的开始  ');assert.equal(writes.length,1);
+    if(process.argv.includes('--screenshots'))await personal.screenshot({path:'.gray/live-edit-390.png',animations:'disabled'});
+    await personal.mouse.click(55,200);assert.equal(await personal.innerText('.guc-edit'),'新的开始');
+    await personal.click('.guc-edit');await field.fill('新的开始　 ');await field.press('Enter');
+    await personal.click('.gs-cross');await personal.waitForSelector('.guc-card',{state:'detached'});
+    assert.deepEqual(writes[1],{bio:'新的开始',publicId:who.publicId});assert.equal(writes.length,2);
+    if(process.argv.includes('--screenshots')){
+      await personal.click('[data-card-action]');await personal.waitForSelector('.guc-edit');
+      await personal.screenshot({path:'.gray/live-own-390.png',animations:'disabled'});
+      await personal.click('.guc-card .gs-cross');await personal.waitForSelector('.guc-card',{state:'detached'});
+    }
     await personal.click('[data-choose]');await personal.setInputFiles('.gu-crop input[type=file]',{name:'avatar.png',mimeType:'image/png',buffer:avatar});
     await personal.waitForSelector('.gu-crop canvas');await personal.click('.gs-submit [type=submit]');await personal.waitForSelector('[data-avatar] img');
-    assert((await api(guest,card)).avatar);await api(reader,'avatar',{image:null});
+    const photo=(await api(guest,card)).avatar;assert(photo);
+    const images=[];personal.on('request',r=>{if(r.url()===origin+photo)images.push(r.url())});
+    for(let n=0;n<2;n++){
+      await personal.click('[data-card-action]');await personal.locator('.guc-avatar img').evaluate(img=>img.decode());
+      await personal.click('.guc-card .gs-cross');await personal.waitForSelector('.guc-card',{state:'detached'});
+    }
+    assert.equal(images.length,1);await api(reader,'avatar',{image:null});
     await personal.getByRole('button',{name:'我的名片'}).click();assert.equal(await personal.innerText('.guc-bio'),'新的开始');
-    await personal.click('.guc-card .gu-text');await personal.waitForSelector('[name=name]');await personal.close();
+    assert.equal(await personal.locator('.guc-avatar img').count(),0);
+    await personal.click('.guc-card .gs-cross');await personal.click('[data-rename]');await personal.waitForSelector('[name=name]');await personal.close();
     const admin=await browser.newPage({storageState:await owner.storageState()});admin.setDefaultTimeout(5000);
+    await admin.goto(origin+'/#me');await admin.click('[data-card-action]');
+    const ownBio=admin.locator('[name=bio]');
+    await admin.click('.guc-edit');await ownBio.fill('https://example.com');await admin.click('.guc-card .gs-cross');
+    await admin.getByText('放弃修改').click();assert.equal(await admin.innerText('.guc-edit'),'请多多指教');
+    await admin.click('.guc-edit');await ownBio.fill('测试保存');await ownBio.press('Enter');
+    assert.equal(await admin.innerText('.guc-edit'),'测试保存');
+    await admin.click('.guc-edit');await ownBio.fill(' ');await admin.click('.guc-card .gs-cross');
+    await admin.waitForSelector('.guc-card',{state:'detached'});assert.equal((await api(guest,author)).bio,'');
     await admin.goto(origin+'/#messages');await admin.locator('.gu-inbox .gu-person').first().click();
-    assert.equal(await admin.innerText('#guc-name'),who.name);await admin.click('.guc-card .gu-text');
+    assert.equal(await admin.innerText('#guc-name'),who.name);assert.equal(await admin.locator('.guc-edit').count(),0);await admin.click('.guc-card .gu-text');
     await admin.click('.gs-submit [type=submit]');await admin.waitForSelector('dialog[open]',{state:'hidden'});
     await admin.locator('.gu-tools [data-view=moderation]').click();
     const pending=admin.locator('[data-panel=moderation] section').filter({hasText:'待审简介'});
@@ -98,6 +136,14 @@ async function run(){
       await page.goto(origin+'/posts/'+post+'/');await page.waitForSelector('[data-byline] .gu-avatar');
       assert(!calls.some(url=>url.includes('/extensions/')||url.includes('/card?')));
       const shot=async name=>{assert(await page.evaluate(()=>{const el=document.querySelector('.guc-card .gs-panel');return el.scrollWidth<=el.clientWidth}));if(process.argv.includes('--screenshots'))await page.screenshot({path:`.gray/live-${name}-${width}.png`,animations:'disabled'})};
+      if(width===1366){
+        await page.evaluate(()=>{
+          document.querySelector('[data-byline]').click();
+          document.querySelector('#gray-archive-preview').dispatchEvent(new CustomEvent('ga:view',{detail:{view:'reading'}}));
+        });
+        await page.waitForFunction(()=>!!document.querySelector('link[href$="card.css"]')?.sheet);
+        assert.equal(await page.locator('.guc-card').count(),0);assert.equal(page.url(),origin+'/posts/'+post+'/');
+      }
       await page.click('[data-byline]');await page.waitForSelector('.guc-card[open]');assert.equal(await page.innerText('#guc-name'),'岑川');await shot('author');
       await page.keyboard.press('Escape');await page.waitForSelector('.guc-card',{state:'detached'});
       await page.locator('.gu-comments').scrollIntoViewIfNeeded();await page.locator('.gu-person').first().click();await page.waitForSelector('.guc-reader');await shot('reader');

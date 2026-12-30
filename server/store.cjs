@@ -125,7 +125,7 @@ function initialize(db,{owner,origin,userCards=false,team=false,title,descriptio
     return {html:render(p.body,{root,assets,include:()=>{}}),lead:p.description,tag:p.tags[0]||p.category||'未分类',
       show_cover:p.visible,cover_type:p.style,cover:cover?root+'cover':null};
   }
-  let site,extension,redirects,albums;
+  let site,extension,redirects,albums,indexedSite,discussionPosts;
   function atomic(fn){
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -348,12 +348,15 @@ function initialize(db,{owner,origin,userCards=false,team=false,title,descriptio
   }
   // Internal only. A reused slug must not inherit a permanently deleted post's discussion.
   function discussionIndex(){
+    if(discussionPosts&&indexedSite===site)return discussionPosts;
     const rows=query(`SELECT id, json_extract(data,'$.owner') AS author, json_extract(data,'$.preview.title') AS title, json_extract(data,'$.preview.date') AS date,
       (SELECT stamp FROM article_access WHERE article_access.id=articles.id) AS stamp,
       COALESCE(purges,0) AS generation FROM articles LEFT JOIN
       (SELECT target,COUNT(*) AS purges FROM events WHERE action='purge' GROUP BY target) ON target=id
       WHERE json_extract(data,'$.deleted')=0 AND json_extract(data,'$.preview') IS NOT NULL`);
-    return new Map(rows.map(row=>[row.id,row]));
+    indexedSite=site;
+    discussionPosts=new Map(rows.map(row=>[row.id,row]));
+    return discussionPosts;
   }
   return {member,list,detail,change,publishDue,changeMember,published,discussionIndex,extension,storage:quota.usage,protectedPost,
     draftCover(user,id,version){
